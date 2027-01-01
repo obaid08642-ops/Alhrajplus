@@ -506,13 +506,13 @@ export function RentalActionMobile(props) { const { palette } = useThemeMode(); 
                 busy={isBusy} submitLabel={submitLabel}>
                 <Text style={s.label} accessibilityRole="text"
                     accessibilityLabel={startLabel}>{startLabel}</Text>
-                <TextInput value={cleanStart}
+                <TextInput placeholderTextColor={palette.textMuted} value={cleanStart}
                     onChangeText={boundedSetter(setStart, 10)}
                     accessibilityRole="text" accessibilityLabel={startLabel}
                     placeholder={isoDayOffset(0)} style={s.input} />
                 <Text style={s.label} accessibilityRole="text"
                     accessibilityLabel={endLabel}>{endLabel}</Text>
-                <TextInput value={cleanEnd}
+                <TextInput placeholderTextColor={palette.textMuted} value={cleanEnd}
                     onChangeText={boundedSetter(setEnd, 10)}
                     accessibilityRole="text" accessibilityLabel={endLabel}
                     placeholder={isoDayOffset(2)} style={s.input} />
@@ -977,7 +977,7 @@ export function AuctionRoomPanelMobile(props) { const { palette } = useThemeMode
                 </Text>
             ))}
             <View style={s.sendRow}>
-                <TextInput value={cleanDraft}
+                <TextInput placeholderTextColor={palette.textMuted} value={cleanDraft}
                     onChangeText={boundedSetter(setDraft, 300)}
                     accessibilityRole="text"
                     accessibilityLabel={draftPlaceholder}
@@ -1174,7 +1174,7 @@ export function AdjacentModeFieldMobile(props) { const { palette } = useThemeMod
                     <Text style={s.label} accessibilityRole="text"
                         accessibilityLabel={wantTextLabel}>
                         {wantTextLabel}</Text>
-                    <TextInput value={wantText}
+                    <TextInput placeholderTextColor={palette.textMuted} value={wantText}
                         maxLength={200}
                         accessibilityRole="text"
                         accessibilityLabel={wantTextLabel}

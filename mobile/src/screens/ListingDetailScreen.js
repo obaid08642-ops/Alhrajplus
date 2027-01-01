@@ -58,6 +58,8 @@ import { trackEvent } from "../analytics";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { guestGate, createPendingAction, PENDING_ACTION_KEY } from "../guestGate";
 import SafetyNoticeMobile from "../components/SafetyNoticeMobile";
+import { DemoListingBadgeMobile } from "../components/DemoListingBadgeMobile";
+import { isDemoListing } from "../demoListing";
 // --- watch-0457 hardening helpers (correct-data behaviour preserved) ---
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const arrOf = (v) => (Array.isArray(v) ? v : []);
@@ -383,6 +385,11 @@ export default function ListingDetailScreen({
   if (!listing && loadError) return <View style={{ flex: 1, backgroundColor: palette.bg, justifyContent: "center" }} testID="listing-detail-error">{backButton}<ErrorState title={t("تعذر تحميل الإعلان")} retryLabel={t("إعادة المحاولة")} testID="listing-detail-retry" onRetry={() => { setLoadError(false); setReloadKey(k => k + 1); }} /></View>;
   if (!listing) return <View style={{ flex: 1, backgroundColor: palette.bg }} testID="listing-detail-loading-skeleton">{backButton}<View testID="listing-detail-loading"><Skeleton variant="card" /><View style={{ paddingHorizontal: 14, gap: 10 }}><Skeleton variant="text" lines={3} /><Skeleton variant="list" lines={2} /></View></View></View>;
   const isOwner = user && user.id === listing.user_id;
+  // Sample listing (is_demo=1): labeled sample, never for sale —
+  // phone/offer/bid stay visible but disabled with explicit text
+  // and their handlers refuse before any network/nav. Messaging
+  // the sample account stays allowed (owner decision 2027-01-01).
+  const isDemo = isDemoListing(listing);
 
   // Phase 2 safety: ensure phone_full is a dial-coded international number
   // even for legacy DB rows that still have e.g. "SA501234567" instead of
@@ -432,7 +439,7 @@ export default function ListingDetailScreen({
       } catch (_) {}
       await Share.share({
         title: listing.title,
-        message: `${listing.title}\n${priceLabel(listing, t)}\n${url}`,
+        message: `${isDemo ? `${t("عيّنة للعرض — ليست للبيع")}\n` : ""}${listing.title}\n${priceLabel(listing, t)}\n${url}`,
         url
       });
     } catch (_) {}
@@ -587,6 +594,7 @@ export default function ListingDetailScreen({
     }
   };
   const submitOffer = async () => {
+    if (isDemo) { setOfferOpen(false); return; } // sample: no offers, ever
     if (offerBusy || !tapGuard("listing-offer")) return; // double-tap guard
     const amount = moneyOf(offerVal) ?? 0;
     if (!amount || amount <= 0) {
@@ -696,7 +704,7 @@ export default function ListingDetailScreen({
   const sellerHeading = isSeekerListing(listing)
     ? t("معلومات الباحث عن عمل")
     : isJobListing(listing) ? t("معلومات جهة التوظيف") : t("معلومات البائع");
-  const showPhone = listing.show_phone !== false && !isOwner && (
+  const showPhone = !isDemo && listing.show_phone !== false && !isOwner && (
     listing.seller?.has_phone === true
     || listing.seller?.phone_reveal_available === true
     || !!_payloadPhone || !!revealedPhone);
@@ -719,6 +727,7 @@ export default function ListingDetailScreen({
     return true;
   };
   const revealNumber = async () => {
+    if (isDemo) return ""; // sample: no phone to reveal
     if (gateGuest("reveal_number")) return "";
     if (_normalizedPhone) { setNumberShown(true); return _normalizedPhone; }
     if (revealBusy) return "";
@@ -763,7 +772,7 @@ export default function ListingDetailScreen({
   };
   const reportListing = () => setReportDialog({ kind: "listing" });
   resumeActionRef.current = { revealNumber, openChat,
-    offer: () => setOfferOpen(true),
+    offer: () => { if (!isDemo) setOfferOpen(true); },
     report: () => reportListing(),
     // Guest intents that used to land back on the listing with no
     // replay: reopen the exact control the guest tapped. Watch
@@ -947,6 +956,13 @@ export default function ListingDetailScreen({
                 </ScrollView>}
 
             <View style={styles.body}>
+                {isDemo && <View testID="listing-demo-banner" style={{ borderWidth: 1, borderColor: palette.warning, backgroundColor: palette.warningBg, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 12 }}>
+                        <DemoListingBadgeMobile listing={listing} large />
+                        <Text style={{ color: palette.text, fontSize: 14, lineHeight: 20, fontWeight: "700" }}>{t("هذا إعلان عيّنة للعرض فقط وليس للبيع، لذلك الهاتف والعروض والمزايدة غير متاحة.")}</Text>
+                        {!isOwner && <TouchableOpacity onPress={() => goNav(navigation, "Post")} style={{ alignSelf: "flex-start", marginTop: 10, backgroundColor: palette.primary, borderRadius: 999, paddingHorizontal: 16, minHeight: 44, justifyContent: "center" }} testID="listing-demo-post-cta" accessibilityRole="button">
+                                <Text style={{ color: palette.onPrimary, fontSize: 14, fontWeight: "900" }}>{t("انشر إعلانك مجانًا")}</Text>
+                            </TouchableOpacity>}
+                    </View>}
                 {listing.status === "paused" && <View style={styles.pausedBanner} testID="listing-paused-banner">
                         <Text style={styles.pausedBannerText}>{t("هذا الإعلان موقوف مؤقتاً")}</Text>
                     </View>}
@@ -1028,10 +1044,13 @@ export default function ListingDetailScreen({
                 </TouchableOpacity>
 
                 {!isOwner && listing.seller?.id && <View style={styles.contactRow}>
-                        <TouchableOpacity onPress={openChat} style={styles.contactPrimary} testID="mobile-contact-seller-btn" activeOpacity={0.88} accessibilityRole="button">
+                       {<TouchableOpacity onPress={openChat} style={styles.contactPrimary} testID="mobile-contact-seller-btn" activeOpacity={0.88} accessibilityRole="button">
                             <MessageCircle size={20} color={palette.onPrimary} strokeWidth={2.6} />
                             <Text style={styles.contactSellerText}>{isSeekerListing(listing) ? t("تواصل") : isJobListing(listing) ? t("تواصل مع جهة التوظيف") : listing.category === "services" ? t("تواصل") : t("تواصل مع البائع")}</Text>
                         </TouchableOpacity>
+                        {isDemo && <TouchableOpacity disabled style={[styles.contactIconBtn, { backgroundColor: palette.surfaceElevated, opacity: 0.75 }]} testID="mobile-call-demo-disabled" accessibilityLabel={t("الهاتف غير متاح لإعلان العيّنة")} accessibilityRole="button" accessibilityState={{ disabled: true }}>
+                                <Phone size={20} color={palette.textMuted} />
+                            </TouchableOpacity>}
                         {showPhone && <TouchableOpacity onPress={call} style={[styles.contactIconBtn, { backgroundColor: palette.success }]} testID="mobile-call-btn" accessibilityLabel={t("اتصال مباشر")} accessibilityRole="button">
                                 <Phone size={20} color={palette.onSuccess} />
                             </TouchableOpacity>}
@@ -1042,6 +1061,10 @@ export default function ListingDetailScreen({
                             <MoreHorizontal size={20} color={palette.primary} />
                         </TouchableOpacity>
                     </View>}
+                {!isOwner && isDemo && <TouchableOpacity disabled style={[styles.moreBtn, { opacity: 0.75 }]} testID="mobile-show-number-demo-disabled" accessibilityRole="button" accessibilityState={{ disabled: true }} accessibilityLabel={t("الهاتف غير متاح لإعلان العيّنة")}>
+                        <Phone size={16} color={palette.textMuted} />
+                        <Text style={[styles.moreBtnText, { color: palette.textMuted }]}>{t("الهاتف غير متاح لإعلان العيّنة")}</Text>
+                    </TouchableOpacity>}
                 {!isOwner && showPhone && <TouchableOpacity onPress={() => revealNumber()} disabled={revealBusy} style={styles.moreBtn} testID="mobile-show-number-btn" accessibilityRole="button">
                         <Phone size={16} color={palette.primary} />
                         <Text style={styles.moreBtnText}>{numberShown && _normalizedPhone ? _normalizedPhone : t("إظهار الرقم")}</Text>
@@ -1053,7 +1076,11 @@ export default function ListingDetailScreen({
                         <TouchableOpacity onPress={shareAd} style={styles.moreBtn} testID="mobile-share-btn" accessibilityRole="button">
                             <Share2 size={16} color={palette.primary} /><Text style={styles.moreBtnText}>{t("مشاركة الإعلان")}</Text>
                         </TouchableOpacity>
-                        {!isOwner && canOfferOrAlert(listing) && modeOf(listing) === "standard" && !isReserved(listing) && <TouchableOpacity onPress={() => { if (!gateGuest("offer")) setOfferOpen(true); }} style={styles.moreBtn} testID="mobile-make-offer" accessibilityRole="button">
+                        {!isOwner && isDemo && modeOf(listing) === "standard" && <TouchableOpacity disabled style={[styles.moreBtn, { opacity: 0.75 }]} testID="mobile-make-offer-demo-disabled" accessibilityRole="button" accessibilityState={{ disabled: true }} accessibilityLabel={t("العرض غير متاح لإعلان العيّنة")}>
+                                <Tag size={16} color={palette.textMuted} />
+                                <Text style={[styles.moreBtnText, { color: palette.textMuted }]}>{t("العرض غير متاح لإعلان العيّنة")}</Text>
+                            </TouchableOpacity>}
+                        {!isOwner && !isDemo && canOfferOrAlert(listing) && modeOf(listing) === "standard" && !isReserved(listing) && <TouchableOpacity onPress={() => { if (!gateGuest("offer")) setOfferOpen(true); }} style={styles.moreBtn} testID="mobile-make-offer" accessibilityRole="button">
                                 <Tag size={16} color={palette.primary} />
                                 <Text style={styles.moreBtnText}>{t("قدم عرض سعر")}</Text>
                             </TouchableOpacity>}
@@ -1218,7 +1245,7 @@ export default function ListingDetailScreen({
                             <TextInput value={offerVal} onChangeText={v => setOfferVal(v.replace(/[^0-9.]/g, ""))} keyboardType="numeric" style={styles.priceModalInput} testID="mobile-offer-input" maxLength={2000} autoFocus returnKeyType="next" accessibilityLabel={t("قدم عرض سعر")} />
                             <Text style={styles.priceModalCurrency}>{listing.currency || t("ر.س")}</Text>
                         </View>
-                        <TextInput value={offerMessage} onChangeText={v => setOfferMessage(String(v || "").slice(0, 1000))} multiline maxLength={1000} placeholder={t("رسالة اختيارية")} accessibilityLabel={t("رسالة اختيارية")} testID="mobile-offer-message" style={[styles.priceModalInput, { marginTop: 10, minHeight: 64, textAlignVertical: "top" }]} />
+                        <TextInput placeholderTextColor={palette.textMuted} value={offerMessage} onChangeText={v => setOfferMessage(String(v || "").slice(0, 1000))} multiline maxLength={1000} placeholder={t("رسالة اختيارية")} accessibilityLabel={t("رسالة اختيارية")} testID="mobile-offer-message" style={[styles.priceModalInput, { marginTop: 10, minHeight: 64, textAlignVertical: "top" }]} />
                         <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
                             <TouchableOpacity onPress={() => setOfferOpen(false)} style={[styles.priceModalBtn, styles.priceModalBtnCancel]} accessibilityRole="button">
                                 <Text style={styles.priceModalBtnTextCancel}>{t("إلغاء")}</Text>
@@ -1257,6 +1284,11 @@ export default function ListingDetailScreen({
             <TouchableOpacity onPress={toggleFav} style={styles.stickyIconBtn} testID="listing-sticky-fav-btn" accessibilityLabel={t("حفظ في المفضلة")} accessibilityRole="button">
               <Heart size={22} color={fav ? palette.notify : palette.textMuted} fill={fav ? palette.notify : "transparent"} strokeWidth={2.4} />
             </TouchableOpacity>
+            {!isAuction && isDemo && (
+              <TouchableOpacity disabled style={[styles.stickyIconBtn, { backgroundColor: palette.surfaceElevated, opacity: 0.75 }]} testID="listing-sticky-call-demo-disabled" accessibilityLabel={t("الهاتف غير متاح لإعلان العيّنة")} accessibilityRole="button" accessibilityState={{ disabled: true }}>
+                <Phone size={21} color={palette.textMuted} />
+              </TouchableOpacity>
+            )}
             {!isAuction && showPhone && (
               <TouchableOpacity onPress={call} style={[styles.stickyIconBtn, { backgroundColor: palette.success }]} testID="listing-sticky-call-btn" accessibilityLabel={t("اتصال مباشر")} accessibilityRole="button">
                 <Phone size={21} color={palette.onSuccess} />
@@ -1267,7 +1299,17 @@ export default function ListingDetailScreen({
                 <MessageCircle size={21} color={palette.onSuccess} />
               </TouchableOpacity>
             )}
-            {isJobListing(listing) && !isSeekerListing(listing) ? (
+            {isDemo && isAuction ? (
+              <TouchableOpacity
+                disabled
+                style={[styles.stickyBtnContact, { flex: 1, backgroundColor: palette.surfaceElevated, opacity: 0.85 }]}
+                testID="listing-sticky-bid-demo-disabled"
+                accessibilityRole="button" accessibilityState={{ disabled: true }}
+                accessibilityLabel={t("المزايدة غير متاحة لإعلان العيّنة")}>
+                <Gavel size={22} color={palette.textMuted} strokeWidth={2.4} />
+                <Text style={[styles.stickyBtnText, { color: palette.textMuted }]}>{t("المزايدة غير متاحة لإعلان العيّنة")}</Text>
+              </TouchableOpacity>
+            ) : isJobListing(listing) && !isSeekerListing(listing) ? (
               <TouchableOpacity
                 onPress={() => { if (!gateGuest("apply")) setShowApply(true); }}
                 style={[styles.stickyBtnContact, { flex: 1 }]}

@@ -117,7 +117,7 @@ function LicenceRow({ item, onDone }) {
                     className="flex-1 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none font-arabic text-sm" />
                 <label className="flex items-center gap-2 text-xs font-arabic text-[var(--text-muted)]">
                     {tr("صلاحية التوثيق (يوم)")}
-                    <input type="number" min={1} max={366} value={expiresDays}
+                    <input type="number" inputMode="numeric" min={1} max={366} value={expiresDays}
                         onChange={(e) => setExpiresDays(e.target.value)}
                         className="w-24 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none text-sm" />
                 </label>

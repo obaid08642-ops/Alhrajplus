@@ -51,6 +51,7 @@
 //    foreign entities are plain 404s. Guests get 401 on private
 //    routes; a supplied-but-invalid token never downgrades to
 //    guest on public routes.
+import { DEMO_LISTING_CODE, isDemoListing } from './demo-guard.ts';
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import {
@@ -1263,6 +1264,7 @@ export async function qualifyReferrals(
       'WHERE l.seller_id = e.invitee_id ' +
       'AND l.country_code = e.country_code ' +
       'AND l.published_at IS NOT NULL AND l.deleted_at IS NULL ' +
+      'AND COALESCE(l.is_demo, 0) = 0 ' +
       "AND l.status IN ('active', 'paused', 'sold', 'expired')) " +
       'ORDER BY e.created_at ASC LIMIT 50',
     ).bind(
@@ -1471,6 +1473,7 @@ async function coinsMe(actor: Actor): Promise<Response> {
   const approvedRow = await tryFirst<{ n: number }>(actor.db,
     'SELECT COUNT(*) AS n FROM listings WHERE seller_id = ? ' +
     'AND country_code = ? AND deleted_at IS NULL ' +
+    'AND COALESCE(is_demo, 0) = 0 ' +
     "AND status IN ('active', 'paused', 'sold', 'expired')",
     [uid, cc]);
   const approvedListings = safeCount(approvedRow?.n);
@@ -1482,7 +1485,8 @@ async function coinsMe(actor: Actor): Promise<Response> {
   const verified = await isVerified(actor.db, uid, cc, now);
   const featuredRow = await tryFirst<{ n: number }>(actor.db,
     'SELECT COUNT(*) AS n FROM listings WHERE seller_id = ? ' +
-    'AND country_code = ? AND status = \'active\' ' +
+    'AND country_code = ? AND COALESCE(is_demo, 0) = 0 ' +
+    'AND status = \'active\' ' +
     'AND deleted_at IS NULL AND boost_kind IS NOT NULL ' +
     'AND boosted_until IS NOT NULL AND boosted_until > ? ' +
     'AND (expires_at IS NULL OR expires_at > ?)',
@@ -1755,6 +1759,10 @@ async function spendOnListing(
       (listing.expires_at !== null && listing.expires_at <= now)) {
     return err(409, 'listing_not_active', { status: listing.status });
   }
+  // Earned coins never upgrade a sample listing.
+  if (await isDemoListing(actor.db, actor.user.country_code, listingId)) {
+    return err(403, DEMO_LISTING_CODE);
+  }
 
   const ledgerId = newId();
   const durationMs = product.duration_hours * 60 * 60 * 1000;
@@ -1984,6 +1992,9 @@ async function listingBoostQuote(
   if (!listing || listing.seller_id !== actor.user.id ||
       listing.deleted_at !== null) {
     return err(404, 'listing_not_found');
+  }
+  if (await isDemoListing(actor.db, actor.user.country_code, listingId)) {
+    return err(403, DEMO_LISTING_CODE);
   }
   const until = safeTs(listing.boosted_until) ? listing.boosted_until : null;
   const active = until !== null && until > now &&

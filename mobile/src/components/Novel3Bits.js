@@ -502,7 +502,7 @@ export function Novel3Hub(props) { const { palette } = useThemeMode(); const s =
             <View style={s.card}>
                 <Text style={s.cardTitle} accessibilityRole="header"
                     accessibilityLabel={guardTitle}>{guardTitle}</Text>
-                <TextInput style={s.input} value={guardText}
+                <TextInput placeholderTextColor={palette.textMuted} style={s.input} value={guardText}
                     onChangeText={setGuardText} multiline
                     accessibilityLabel={guardPlaceholder}
                     placeholder={guardPlaceholder} />
@@ -526,7 +526,7 @@ export function Novel3Hub(props) { const { palette } = useThemeMode(); const s =
                                 {t(p.warning_ar)}
                             </Text>
                         ))}
-                        <TextInput style={s.input} value={otherId}
+                        <TextInput placeholderTextColor={palette.textMuted} style={s.input} value={otherId}
                             onChangeText={setOtherId}
                             accessibilityLabel={otherLabel}
                             placeholder={otherLabel} />
@@ -589,7 +589,7 @@ export function Novel3Hub(props) { const { palette } = useThemeMode(); const s =
             <View style={s.card}>
                 <Text style={s.cardTitle} accessibilityRole="header"
                     accessibilityLabel={agreementTitle}>{agreementTitle}</Text>
-                <TextInput style={s.input} value={otherId}
+                <TextInput placeholderTextColor={palette.textMuted} style={s.input} value={otherId}
                     onChangeText={setOtherId}
                     accessibilityLabel={otherLabel}
                     placeholder={otherLabel} />
@@ -614,11 +614,11 @@ export function Novel3Hub(props) { const { palette } = useThemeMode(); const s =
                     options={waitCats} selectedKey={waitCat}
                     valueLabel={(waitCats.find((c) => c.key === waitCat) || {}).label || waitCat}
                     onChange={(o) => setWaitCat(o.key)} />
-                <TextInput style={s.input} value={waitPrice}
+                <TextInput placeholderTextColor={palette.textMuted} style={s.input} value={waitPrice}
                     onChangeText={setWaitPrice} keyboardType="numeric"
                     accessibilityLabel={waitPriceLabel}
                     placeholder={waitPriceLabel} />
-                <TextInput style={s.input} value={waitId}
+                <TextInput placeholderTextColor={palette.textMuted} style={s.input} value={waitId}
                     onChangeText={setWaitId}
                     accessibilityLabel={waitIdLabel}
                     placeholder={waitIdLabel} />
@@ -670,23 +670,23 @@ export function Novel3Hub(props) { const { palette } = useThemeMode(); const s =
             <View style={s.card}>
                 <Text style={s.cardTitle} accessibilityRole="header"
                     accessibilityLabel={actionsTitle}>{actionsTitle}</Text>
-                <TextInput style={s.input} value={deadline}
+                <TextInput placeholderTextColor={palette.textMuted} style={s.input} value={deadline}
                     onChangeText={setDeadline}
                     accessibilityLabel={deadlineLabel}
                     placeholder={deadlineLabel} />
-                <TextInput style={s.input} value={discount}
+                <TextInput placeholderTextColor={palette.textMuted} style={s.input} value={discount}
                     onChangeText={setDiscount} keyboardType="numeric"
                     accessibilityLabel={discountLabel}
                     placeholder={discountLabel} />
-                <TextInput style={s.input} value={hours}
+                <TextInput placeholderTextColor={palette.textMuted} style={s.input} value={hours}
                     onChangeText={setHours} keyboardType="numeric"
                     accessibilityLabel={hoursLabel}
                     placeholder={hoursLabel} />
-                <TextInput style={s.input} value={km}
+                <TextInput placeholderTextColor={palette.textMuted} style={s.input} value={km}
                     onChangeText={setKm} keyboardType="numeric"
                     accessibilityLabel={kmLabel}
                     placeholder={kmLabel} />
-                <TextInput style={s.input} value={dealId}
+                <TextInput placeholderTextColor={palette.textMuted} style={s.input} value={dealId}
                     onChangeText={setDealId}
                     accessibilityLabel={dealLabel}
                     placeholder={dealLabel} />

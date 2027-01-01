@@ -3382,4 +3382,9 @@ module.exports = {
   "رجوع": "Retour",
   "تعذر تحميل الفئات": "Impossible de charger les catégories",
   "لا توجد فلاتر لهذه الفئة": "Aucun filtre pour cette catégorie",
+  "عيّنة للعرض — ليست للبيع": "Annonce d'exemple — pas à vendre",
+  "هذا إعلان عيّنة للعرض فقط وليس للبيع، لذلك الهاتف والعروض والمزايدة غير متاحة.": "Ceci est une annonce d'exemple à titre d'illustration uniquement et n'est pas à vendre ; le téléphone, les offres et les enchères sont donc indisponibles.",
+  "الهاتف غير متاح لإعلان العيّنة": "Téléphone indisponible pour une annonce d'exemple",
+  "العرض غير متاح لإعلان العيّنة": "Offres indisponibles pour une annonce d'exemple",
+  "المزايدة غير متاحة لإعلان العيّنة": "Enchères indisponibles pour une annonce d'exemple",
 };

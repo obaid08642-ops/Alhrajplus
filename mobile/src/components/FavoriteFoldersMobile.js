@@ -65,7 +65,7 @@ export default function FavoriteFoldersMobile({ favorites }) { const { palette }
         <View testID="favorite-folders" style={s.box}>
             <Text style={s.title}>{t("مجلداتي الخاصة")}</Text>
             <View style={s.row}>
-                <TextInput value={name} onChangeText={setName} maxLength={80}
+                <TextInput placeholderTextColor={palette.textMuted} value={name} onChangeText={setName} maxLength={80}
                     placeholder={t("اسم مجلد جديد")} style={s.input}
                     testID="folder-name-input" />
                 <TouchableOpacity onPress={create} disabled={busy || !name.trim()}

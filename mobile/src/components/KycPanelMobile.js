@@ -356,7 +356,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
   card: { borderRadius: (Number.isFinite(safeGet(radius, "lg")) && safeGet(radius, "lg") > 0 ? safeGet(radius, "lg") : 20), padding: 16, marginHorizontal: 16, marginBottom: 14 },
   title: { fontSize: 16, fontWeight: "700" },
   body: { fontSize: 12, lineHeight: 20, marginTop: 8 },
-  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
+  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
   chip: { borderWidth: 1, borderColor: kycColorOf(safeGet(colors, "border")), borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   chipActive: { backgroundColor: palette.success, borderColor: palette.success },
   chipText: { fontSize: 12, fontWeight: "700", color: kycColorOf(safeGet(colors, "text")) },

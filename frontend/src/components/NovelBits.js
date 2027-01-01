@@ -172,19 +172,19 @@ export function PriceDropPanel({ listing }) {
             <div className="grid grid-cols-3 gap-2">
                 <label className="text-xs font-arabic-body text-[var(--text-muted)]">
                     {tr("النسبة %")}
-                    <input type="number" min="1" max="30" className={field}
+                    <input type="number" inputMode="numeric" min="1" max="30" className={field}
                         value={form.pct}
                         onChange={(e) => setForm({ ...form, pct: safeText(e?.target?.value, 20) })} />
                 </label>
                 <label className="text-xs font-arabic-body text-[var(--text-muted)]">
                     {tr("كل كم يوم")}
-                    <input type="number" min="1" max="30" className={field}
+                    <input type="number" inputMode="numeric" min="1" max="30" className={field}
                         value={form.interval_days}
                         onChange={(e) => setForm({ ...form, interval_days: safeText(e?.target?.value, 20) })} />
                 </label>
                 <label className="text-xs font-arabic-body text-[var(--text-muted)]">
                     {tr("الحد الأدنى للسعر")}
-                    <input type="number" min="0" className={field}
+                    <input type="number" inputMode="numeric" min="0" className={field}
                         value={form.floor_price}
                         onChange={(e) => setForm({ ...form, floor_price: safeText(e?.target?.value, 20) })} />
                 </label>

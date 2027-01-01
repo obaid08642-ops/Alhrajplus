@@ -2058,7 +2058,7 @@ const s = makeStyles(palette);
             ) : null}
             <SafetyNoticeMobile testID="chat-safety-notice" />
             <View style={{ paddingHorizontal: 12, paddingVertical: 6, backgroundColor: palette.surface }}>
-                <TextInput value={threadSearch.q} onChangeText={runThreadSearch} testID="chat-thread-search"
+                <TextInput placeholderTextColor={palette.textMuted} value={threadSearch.q} onChangeText={runThreadSearch} testID="chat-thread-search"
                     accessibilityLabel={t("بحث في المحادثة")} placeholder={t("بحث في المحادثة")}
                     style={{ borderWidth: 1, borderColor: palette.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, color: palette.text }} maxLength={2000} />
                 {threadSearch.results ? <Text style={{ fontSize: 12, color: palette.textMuted, marginTop: 4 }} testID="chat-thread-search-results">{threadSearch.results.length}</Text> : null}
@@ -2159,9 +2159,9 @@ const s = makeStyles(palette);
                 </View>}
 
             {blocked && <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: palette.surfaceElevated }} testID="chat-blocked-banner">
-                <Text style={{ flex: 1, color: palette.danger, fontSize: 12.5, fontWeight: "700" }}>{t("هذا المستخدم محظور")}</Text>
+                <Text style={{ flex: 1, color: palette.danger, fontSize: 14, fontWeight: "700" }}>{t("هذا المستخدم محظور")}</Text>
                 <TouchableOpacity onPress={toggleBlock} testID="chat-unblock-btn" accessibilityRole="button">
-                    <Text style={{ color: palette.danger, fontWeight: "700", fontSize: 12.5 }}>{t("إلغاء حظر المستخدم")}</Text>
+                    <Text style={{ color: palette.danger, fontWeight: "700", fontSize: 14 }}>{t("إلغاء حظر المستخدم")}</Text>
                 </TouchableOpacity>
             </View>}
 
@@ -2840,7 +2840,7 @@ const makeStyles = (palette) => StyleSheet.create({
   searchInput: {
     flex: 1,
     color: palette.text,
-    fontSize: 14,
+    fontSize: 16,
     paddingVertical: 0
   },
   convoRow: {
@@ -2894,7 +2894,7 @@ const makeStyles = (palette) => StyleSheet.create({
     justifyContent: "space-between"
   },
   convoName: {
-    fontSize: 14.5,
+    fontSize: 16,
     fontWeight: "800",
     color: palette.text,
     flex: 1,
@@ -2913,7 +2913,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   convoMsg: {
     flex: 1,
-    fontSize: 12.5,
+    fontSize: 14,
     color: palette.textMuted
   },
   unreadBadge: {
@@ -3058,7 +3058,7 @@ const makeStyles = (palette) => StyleSheet.create({
     borderBottomStartRadius: 6
   },
   bubbleText: {
-    fontSize: 14.5,
+    fontSize: 16,
     color: palette.text,
     lineHeight: 20
   },
@@ -3138,7 +3138,7 @@ const makeStyles = (palette) => StyleSheet.create({
     borderRadius: 22,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    fontSize: 14,
+    fontSize: 16,
     color: palette.text,
     maxHeight: 100,
     minHeight: 48
@@ -3368,7 +3368,7 @@ const makeStyles = (palette) => StyleSheet.create({
     color: palette.primary
   },
   replyBoxText: {
-    fontSize: 12.5,
+    fontSize: 14,
     color: palette.textMuted,
     marginTop: 1
   },

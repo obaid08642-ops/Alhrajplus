@@ -32464,5 +32464,19 @@
     "hi": "'से' कीमत 'तक' कीमत से अधिक है — परिणाम दिखाते समय हम उन्हें बदल देंगे",
     "bn": "'থেকে' দাম 'পর্যন্ত' দামের চেয়ে বেশি — ফলাফল দেখানোর সময় আমরা সেগুলো বদলে দেব",
     "fr": "Le prix de départ est supérieur au prix maximum — nous les inverserons à l'affichage des résultats"
+  },
+  "عيّنة للعرض — ليست للبيع": {
+    "en": "Sample listing — not for sale",
+    "ur": "نمونہ اشتہار — فروخت کے لیے نہیں",
+    "hi": "नमूना विज्ञापन — बिक्री के लिए नहीं",
+    "bn": "নমুনা বিজ্ঞাপন — বিক্রির জন্য নয়",
+    "fr": "Annonce d'exemple — non destinée à la vente"
+  },
+  "هذا إعلان عيّنة لعرض شكل المنصة فقط وليس للبيع. يمكنك إرسال رسالة، لكن الهاتف وعروض الأسعار والمزايدة غير متاحة عليه.": {
+    "en": "This is a sample listing to show how the platform looks; it is not for sale. You can send a message, but phone, price offers and bidding are not available on it.",
+    "ur": "یہ صرف پلیٹ فارم کی شکل دکھانے کے لیے نمونہ اشتہار ہے اور فروخت کے لیے نہیں۔ آپ پیغام بھیج سکتے ہیں، لیکن اس پر فون، قیمت کی پیشکش اور بولی دستیاب نہیں۔",
+    "hi": "यह केवल प्लेटफ़ॉर्म का स्वरूप दिखाने के लिए नमूना विज्ञापन है और बिक्री के लिए नहीं है। आप संदेश भेज सकते हैं, लेकिन इस पर फ़ोन, मूल्य प्रस्ताव और बोली उपलब्ध नहीं हैं।",
+    "bn": "এটি শুধু প্ল্যাটফর্মের রূপ দেখানোর জন্য নমুনা বিজ্ঞাপন এবং বিক্রির জন্য নয়। আপনি বার্তা পাঠাতে পারেন, কিন্তু এতে ফোন, দামের প্রস্তাব ও বিড উপলব্ধ নয়।",
+    "fr": "Ceci est une annonce d'exemple pour montrer la plateforme ; elle n'est pas à vendre. Vous pouvez envoyer un message, mais le téléphone, les offres de prix et les enchères n'y sont pas disponibles."
   }
 }

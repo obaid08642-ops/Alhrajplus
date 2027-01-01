@@ -416,10 +416,10 @@ export default function ReauditGapsPage({ embedded = false } = {}) {
 
             <Section title={tr("حاسبة تمويل توضيحية")} testId="finance-calc">
                 <div className="grid grid-cols-2 gap-2">
-                    <input aria-label={tr("السعر")} className={inputCls} type="number" placeholder={tr("السعر")} value={calc.price} onChange={(e) => setCalc({ ...calc, price: e.target.value })} />
-                    <input aria-label={tr("الدفعة الأولى")} className={inputCls} type="number" placeholder={tr("الدفعة الأولى")} value={calc.down_payment} onChange={(e) => setCalc({ ...calc, down_payment: e.target.value })} />
-                    <input aria-label={tr("عدد الأشهر")} className={inputCls} type="number" placeholder={tr("عدد الأشهر")} value={calc.months} onChange={(e) => setCalc({ ...calc, months: e.target.value })} />
-                    <input aria-label={tr("النسبة السنوية")} className={inputCls} type="number" placeholder={tr("النسبة السنوية")} value={calc.annual_rate_pct} onChange={(e) => setCalc({ ...calc, annual_rate_pct: e.target.value })} />
+                    <input aria-label={tr("السعر")} className={inputCls} type="number" inputMode="numeric" placeholder={tr("السعر")} value={calc.price} onChange={(e) => setCalc({ ...calc, price: e.target.value })} />
+                    <input aria-label={tr("الدفعة الأولى")} className={inputCls} type="number" inputMode="numeric" placeholder={tr("الدفعة الأولى")} value={calc.down_payment} onChange={(e) => setCalc({ ...calc, down_payment: e.target.value })} />
+                    <input aria-label={tr("عدد الأشهر")} className={inputCls} type="number" inputMode="numeric" placeholder={tr("عدد الأشهر")} value={calc.months} onChange={(e) => setCalc({ ...calc, months: e.target.value })} />
+                    <input aria-label={tr("النسبة السنوية")} className={inputCls} type="number" inputMode="numeric" placeholder={tr("النسبة السنوية")} value={calc.annual_rate_pct} onChange={(e) => setCalc({ ...calc, annual_rate_pct: e.target.value })} />
                 </div>
                 <button type="button" className={btnCls} onClick={runCalc}>{tr("احسب")}</button>
                 {calcOut ? (
@@ -468,7 +468,7 @@ export default function ReauditGapsPage({ embedded = false } = {}) {
                 <Section title={tr("خصم حزمة معد مسبقًا")} testId="bundle-preset">
                     <div className="grid grid-cols-3 gap-2">
                         {[2, 3, 5].map((n) => (
-                            <input key={n} aria-label={`${n}+`} className={inputCls} type="number" placeholder={`${n}+ %`}
+                            <input key={n} aria-label={`${n}+`} className={inputCls} type="number" inputMode="numeric" placeholder={`${n}+ %`}
                                 value={tiers[n]} onChange={(e) => setTiers({ ...tiers, [n]: e.target.value })} />
                         ))}
                     </div>

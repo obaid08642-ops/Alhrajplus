@@ -14,6 +14,8 @@ import { useI18n } from "../I18nContext";
 import ReportDialogMobile from "./ReportDialogMobile";
 import { useThemeMode } from "../ThemeContext";
 import { AnimatedNumber } from "./ui/motion";
+import { isDemoListing } from "../demoListing";
+import { DemoListingBadgeMobile } from "./DemoListingBadgeMobile";
 
 
 const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -264,6 +266,9 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
   const listing = plainCopyOf(field(safeProps, "listing"));
   const user = isRecord(field(safeProps, "user")) ? plainCopyOf(field(safeProps, "user")) : null;
   const isOwner = field(safeProps, "isOwner") === true;
+  // Sample auction (is_demo=1): bidding/buy-now stay visible but
+  // disabled with explicit text; handlers refuse before any POST.
+  const isDemo = isDemoListing(listing);
   const aliveRef = useRef(true);
   const busyRef = useRef(false); // double-tap bid guard
   const pollSeqRef = useRef(0);
@@ -326,6 +331,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
   };
 
   const submitBid = async () => { // double-tap bid guard
+    if (isDemo) return; // sample: no bids, ever
     if (busyRef.current) return;
     if (!user) { callOf(onLogin, amount, "bid"); return; }
     if (!listingId || ended || isOwner) return;
@@ -370,6 +376,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
   };
 
   const submitBuyNow = () => { // double-tap buy-now guard
+    if (isDemo) return; // sample: no buy-now, ever
     if (busyRef.current) return;
     if (!user) { callOf(onLogin, "", "bid"); return; }
     if (!listingId || ended || isOwner || !(buyNow > 0) || topAmount >= buyNow) return;
@@ -484,6 +491,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
         <Gavel size={20} color={field(safeColors, "accent")} />
         <Text style={styles.title}>{t("المزاد")}</Text>
       </View>
+      <DemoListingBadgeMobile listing={listing} />
       <View style={styles.topBox}>
         <View>
           <Text style={styles.muted}>
@@ -564,6 +572,20 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
               <Text style={[styles.secondaryBtnText, { color: palette.danger }]}>{t("إلغاء المزاد")}</Text>
             </TouchableOpacity>
           )}
+        </>
+      ) : isDemo ? (
+        <>
+          <TouchableOpacity
+            disabled
+            accessibilityRole="button" accessibilityState={{ disabled: true }}
+            accessibilityLabel={t("المزايدة غير متاحة لإعلان العيّنة")}
+            style={[styles.buyNowBtn, { backgroundColor: field(safeColors, "surfaceElevated"), opacity: 0.85 }]}
+            testID="auction-bid-demo-disabled"
+          >
+            <Gavel size={18} color={field(safeColors, "textMuted")} />
+            <Text style={[styles.bidBtnText, { color: field(safeColors, "textMuted") }]}>{t("المزايدة غير متاحة لإعلان العيّنة")}</Text>
+          </TouchableOpacity>
+          {reportBtn}
         </>
       ) : (
         <>

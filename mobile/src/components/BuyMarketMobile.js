@@ -86,7 +86,7 @@ export default function BuyMarketMobile({ navigation }) { const { palette } = us
                         <Text style={s.done}>{t("أرسلت ردك على هذا الطلب")}</Text>
                     ) : openId === r.id ? (
                         <View>
-                            <TextInput value={message} onChangeText={setMessage}
+                            <TextInput placeholderTextColor={palette.textMuted} value={message} onChangeText={setMessage}
                                 placeholder={t("رسالتك للباحث عن المنتج")}
                                 multiline maxLength={2000} style={s.input}
                                 testID={`buy-respond-input-${r.id}`} />

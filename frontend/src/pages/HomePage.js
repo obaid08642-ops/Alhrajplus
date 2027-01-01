@@ -250,6 +250,7 @@ export default function HomePage() {
                 description={tr("شاري - سوق رقمي للإعلانات المبوبة في السعودية، الإمارات، الكويت، قطر، البحرين، عُمان ومصر. سيارات، عقارات، إلكترونيات، وظائف وخدمات.")}
                 path={homeCc ? `/${homeCc}` : "/"}
                 alternates={[...["sa", "ae", "kw", "qa", "bh", "om", "eg"].map((c) => ({ lang: `ar-${c.toUpperCase()}`, path: `/${c}` })), { lang: "x-default", path: "/" }]} />
+            <h1 className="sr-only">{tr("بيع، اشترِ، استأجر، وظّف")}</h1>
             <HomeCarousel country={homeCc} />
             <CategoriesStrip categories={liveCategories} loading={catsLoading === true} error={catsError === true} onRetry={() => setReloadKey((k) => (safeInt(k, 1000000) % 1000000) + 1)} t={t} pickName={pickName} expanded={safeShowAllCats} onToggle={() => setShowAllCats(!safeShowAllCats)} />
             <HomeChips country={homeCc} />

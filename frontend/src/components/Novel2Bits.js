@@ -371,7 +371,7 @@ export function HagglePanel(props) {
                         </label>
                         <label className={muted}>
                             {tr("القيمة")}
-                            <input type="number" min="0" maxLength={32}
+                            <input type="number" inputMode="numeric" min="0" maxLength={32}
                                 className={field}
                                 value={form.value}
                                 onChange={(e) => setForm({
@@ -587,7 +587,7 @@ export function DealReceiptPanel(props) {
                 </label>
                 <label className={muted}>
                     {tr("السعر النهائي المتفق عليه")}
-                    <input type="number" min="0" maxLength={32}
+                    <input type="number" inputMode="numeric" min="0" maxLength={32}
                         className={field}
                         value={form.final_price}
                         onChange={(e) => setForm({

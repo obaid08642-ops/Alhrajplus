@@ -130,7 +130,7 @@ export default function BuyingAgentScreen({ navigation }) {
             <TextInput style={[s.input, s.multiline]} multiline maxLength={500}
                 value={text} onChangeText={setText}
                 placeholder={t("مثال: سيارة موديل 2020 فأحدث تحت 60 ألف في الرياض")}
-                placeholderTextColor={palette.muted} />
+                placeholderTextColor={palette.textMuted} />
             <TouchableOpacity style={s.primary} onPress={parse}
                 disabled={busy || !text.trim()} accessibilityRole="button">
                 {busy ? <ActivityIndicator color={palette.onMedia} />
@@ -275,13 +275,13 @@ const makeStyles = (palette) => StyleSheet.create({
     title: { fontSize: 20, fontWeight: "800", color: palette.text },
     note: {
         marginTop: 10, padding: 12, borderRadius: 16, fontSize: 14,
-        color: palette.muted, backgroundColor: palette.surface,
+        color: palette.textMuted, backgroundColor: palette.surface,
         borderWidth: 1, borderColor: palette.border,
     },
-    label: { marginTop: 14, marginBottom: 6, fontSize: 12, fontWeight: "700", color: palette.muted },
+    label: { marginTop: 14, marginBottom: 6, fontSize: 12, fontWeight: "700", color: palette.textMuted },
     input: {
         borderWidth: 1, borderColor: palette.border, borderRadius: 12,
-        paddingHorizontal: 12, paddingVertical: 10, fontSize: 14,
+        paddingHorizontal: 12, paddingVertical: 10, fontSize: 16,
         color: palette.text, backgroundColor: palette.surface, minHeight: 48,
     },
     multiline: { minHeight: 84, textAlignVertical: "top" },
@@ -291,7 +291,7 @@ const makeStyles = (palette) => StyleSheet.create({
         justifyContent: "center",
     },
     primaryText: { color: palette.onMedia, fontWeight: "700", fontSize: 14 },
-    error: { marginTop: 10, fontSize: 14, color: palette.warning || palette.muted },
+    error: { marginTop: 10, fontSize: 14, color: palette.warning || palette.textMuted },
     card: {
         marginTop: 16, padding: 14, borderRadius: 18,
         backgroundColor: palette.surface, borderWidth: 1,

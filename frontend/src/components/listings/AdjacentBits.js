@@ -258,7 +258,7 @@ export function ReserveAction({ listing, user, onLogin }) {
                     <form onSubmit={submit}>
                         <label className="text-sm font-bold text-[var(--text)]">
                             {tr("مدة الحجز بالساعات")}
-                            <input required type="number" min="1" max="168"
+                            <input required type="number" inputMode="numeric" min="1" max="168"
                                 value={hours}
                                 onChange={(e) => setHours(e.target.value)}
                                 className={inputCls} />
@@ -442,7 +442,7 @@ export function BundleAction({ listing, user, onLogin }) {
                             </div>
                             <label className="text-sm font-bold text-[var(--text)]">
                                 {tr("نسبة الخصم المقترحة ٪")}
-                                <input required type="number" min="1" max="90"
+                                <input required type="number" inputMode="numeric" min="1" max="90"
                                     value={discount}
                                     onChange={(e) => setDiscount(e.target.value)}
                                     className={inputCls} />
@@ -527,7 +527,7 @@ export function DealConfirmAction({ listing, user, isOwner, onLogin }) {
                         )}
                         <label className="text-sm font-bold text-[var(--text)]">
                             {tr("السعر النهائي المتفق عليه")}
-                            <input required type="number" min="2" step="0.01"
+                            <input required type="number" inputMode="decimal" min="2" step="0.01"
                                 value={price}
                                 onChange={(e) => setPrice(e.target.value)}
                                 className={inputCls} />

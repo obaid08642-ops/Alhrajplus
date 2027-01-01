@@ -3173,7 +3173,7 @@ const makeStyles = (palette) => StyleSheet.create({
   aiTitle: {
     color: palette.onPrimary,
     fontWeight: "900",
-    fontSize: 14.5
+    fontSize: 16
   },
   aiSub: {
     color: palette.onMedia,
@@ -3358,12 +3358,12 @@ const makeStyles = (palette) => StyleSheet.create({
     justifyContent: "center"
   },
   inputText: {
-    fontSize: 14,
+    fontSize: 16,
     color: palette.text,
     fontWeight: "600"
   },
   inputPh: {
-    fontSize: 14,
+    fontSize: 16,
     color: palette.textMuted
   },
   priceWrap: {
@@ -3510,7 +3510,7 @@ const makeStyles = (palette) => StyleSheet.create({
     borderColor: palette.primary
   },
   toggleText: {
-    fontSize: 12.5,
+    fontSize: 14,
     color: palette.text,
     fontWeight: "700"
   },
@@ -3525,7 +3525,7 @@ const makeStyles = (palette) => StyleSheet.create({
     gap: 8
   },
   phoneBlockTitle: {
-    fontSize: 12.5,
+    fontSize: 14,
     color: palette.textMuted,
     fontWeight: "800",
     marginBottom: 2
@@ -3568,7 +3568,7 @@ const makeStyles = (palette) => StyleSheet.create({
     fontWeight: "700"
   },
   radioSub: {
-    fontSize: 12.5,
+    fontSize: 14,
     color: palette.textMuted,
     fontWeight: "600",
     marginTop: 1
@@ -3583,7 +3583,7 @@ const makeStyles = (palette) => StyleSheet.create({
     borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    fontSize: 14,
+    fontSize: 16,
     color: palette.text,
     textAlign: "right"
   },
@@ -3829,7 +3829,7 @@ const makeStyles = (palette) => StyleSheet.create({
     marginBottom: 14
   },
   detailsBoxTitle: {
-    fontSize: 12.5,
+    fontSize: 14,
     fontWeight: "900",
     color: palette.text,
     marginBottom: 10
@@ -3900,7 +3900,7 @@ const makeStyles = (palette) => StyleSheet.create({
   fieldError: { fontSize: 14, color: palette.danger, fontWeight: "700", marginTop: 5, marginBottom: 10 },
   inputError: { borderColor: palette.danger, borderWidth: 1.4 },
   suggestChip: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", borderWidth: 1, borderColor: palette.primary, borderRadius: 999, paddingHorizontal: 12, minHeight: 48, marginTop: 8 },
-  suggestChipText: { fontSize: 12.5, fontWeight: "700", color: palette.primary },
+  suggestChipText: { fontSize: 14, fontWeight: "700", color: palette.primary },
   aiReviewBox: { borderWidth: 1, borderColor: palette.border, backgroundColor: palette.primaryTintBg, borderRadius: 16, padding: 12, marginBottom: 12 },
   aiReviewTitle: { fontSize: 14, fontWeight: "700", color: palette.text },
   aiReviewDismiss: { fontSize: 12, fontWeight: "700", color: palette.textMuted },
@@ -3916,11 +3916,11 @@ const makeStyles = (palette) => StyleSheet.create({
   previewImage: { width: "100%", height: 210, borderRadius: 16, marginBottom: 12 },
   previewTitle: { fontSize: 20, fontWeight: "900", color: palette.text },
   previewPrice: { fontSize: 16, fontWeight: "700", color: palette.primary, marginTop: 5 },
-  previewMeta: { fontSize: 12.5, color: palette.textMuted, marginTop: 7, lineHeight: 17 },
+  previewMeta: { fontSize: 14, color: palette.textMuted, marginTop: 7, lineHeight: 17 },
   previewDesc: { fontSize: 14, color: palette.text, marginTop: 12, lineHeight: 20 },
   previewSpecRow: { flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: palette.border },
-  previewSpecLabel: { fontSize: 12.5, color: palette.textMuted, fontWeight: "700" },
-  previewSpecValue: { fontSize: 12.5, color: palette.text, fontWeight: "700" },
+  previewSpecLabel: { fontSize: 14, color: palette.textMuted, fontWeight: "700" },
+  previewSpecValue: { fontSize: 14, color: palette.text, fontWeight: "700" },
   svcHint: {
     fontSize: 12,
     color: palette.textMuted,

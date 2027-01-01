@@ -515,7 +515,7 @@ export function AdjacentScreen(props) { const { palette } = useThemeMode(); cons
                             {field(item, "status") === "pending"
                                 && field(item, "role") === "seller" && (
                                 <View style={s.counterRow}>
-                                    <TextInput
+                                    <TextInput placeholderTextColor={palette.textMuted}
                                         value={textOf(field(counterPct, idOf(field(item, "id"))), 6)}
                                         onChangeText={(v) => setCounterPct(
                                             (prev) => ({ ...plainCopyOf(prev),
@@ -608,7 +608,7 @@ export function AdjacentScreen(props) { const { palette } = useThemeMode(); cons
                                             {t("روابط صور الحالة (رابط في كل سطر)")}
                                         </Text>
                                     </View>
-                                    <TextInput multiline maxLength={10000}
+                                    <TextInput placeholderTextColor={palette.textMuted} multiline maxLength={10000}
                                         value={textOf(field(photoUrls, idOf(field(item, "id"))), 10000)}
                                         onChangeText={(v) => setPhotoUrls(
                                             (prev) => ({ ...plainCopyOf(prev),
@@ -739,7 +739,7 @@ export function AdjacentScreen(props) { const { palette } = useThemeMode(); cons
                                 keyboardType="numeric" style={s.input} />
                             <Text style={s.label}>
                                 {t("رسالة للزوار (اختياري)")}</Text>
-                            <TextInput value={textOf(vacMessage, 200)}
+                            <TextInput placeholderTextColor={palette.textMuted} value={textOf(vacMessage, 200)}
                                 onChangeText={(v) => setVacMessage(textOf(v, 200))}
                                 accessibilityLabel={t("رسالة للزوار (اختياري)")}
                                 maxLength={200} style={s.input}

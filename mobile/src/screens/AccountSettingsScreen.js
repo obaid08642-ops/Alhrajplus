@@ -567,7 +567,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
 
             <Section title={t("الاسم والصورة")}>
                 {avatarUri ? <Image source={{ uri: avatarUri }} style={styles.avatar} accessibilityLabel={t("صورة الحساب")} /> : null}
-                <TextInput
+                <TextInput placeholderTextColor={palette.textMuted}
                     value={name} onChangeText={(v) => setName(v.slice(0, 100))}
                     maxLength={100} style={styles.input}
                     accessibilityLabel={t("الاسم الكامل")} placeholder={t("الاسم الكامل")}
@@ -589,7 +589,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                         {t("تغيير البريد غير مفعّل حاليًا على الخادم.")}
                     </Text>
                 ) : (<>
-                <TextInput
+                <TextInput placeholderTextColor={palette.textMuted}
                     value={newEmail} onChangeText={(v) => setNewEmail(v.slice(0, 254))}
                     maxLength={254} style={styles.input} autoCapitalize="none"
                     keyboardType="email-address" autoComplete="email"
@@ -604,7 +604,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                     </TouchableOpacity>
                 ) : (
                     <>
-                        <TextInput
+                        <TextInput placeholderTextColor={palette.textMuted}
                             value={emailCode}
                             onChangeText={(v) => setEmailCode(v.replace(/\D/g, "").slice(0, 12))}
                             maxLength={12} style={styles.input} keyboardType="number-pad"
@@ -635,7 +635,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
             <Section title={t("كلمة المرور والتحقق بخطوتين")}>
                 {passwordAvailable && hasPasswordIdentity ? (
                     <>
-                        <TextInput
+                        <TextInput placeholderTextColor={palette.textMuted}
                             value={pwCurrent}
                             onChangeText={(v) => setPwCurrent(v.slice(0, PASSWORD_MAX))}
                             maxLength={PASSWORD_MAX} secureTextEntry style={styles.input}
@@ -646,7 +646,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                             returnKeyType="next"
                             onSubmitEditing={() => pwNextRef.current?.focus()}
                         />
-                        <TextInput
+                        <TextInput placeholderTextColor={palette.textMuted}
                             value={pwNext}
                             onChangeText={(v) => setPwNext(v.slice(0, PASSWORD_MAX))}
                             maxLength={PASSWORD_MAX} secureTextEntry style={styles.input}
@@ -657,7 +657,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                             ref={pwNextRef} returnKeyType="next"
                             onSubmitEditing={() => pwConfirmRef.current?.focus()}
                         />
-                        <TextInput
+                        <TextInput placeholderTextColor={palette.textMuted}
                             value={pwConfirm}
                             onChangeText={(v) => setPwConfirm(v.slice(0, PASSWORD_MAX))}
                             maxLength={PASSWORD_MAX} secureTextEntry style={styles.input}
@@ -722,7 +722,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                     <View testID="unlink-reauth-panel">
                         <Text style={styles.body}>{t("يلزم تأكيد هويتك قبل هذا الإجراء.")}</Text>
                         {reauth.methods.includes("current_password") ? (
-                            <TextInput value={reauthPw}
+                            <TextInput placeholderTextColor={palette.textMuted} value={reauthPw}
                                 onChangeText={(v) => setReauthPw(v.slice(0, PASSWORD_MAX))}
                                 maxLength={PASSWORD_MAX} secureTextEntry style={styles.input}
                                 autoComplete="current-password" autoCapitalize="none"
@@ -732,7 +732,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                         ) : null}
                         {reauth.methods.includes("otp_code") ? (
                             <>
-                                <TextInput value={reauthCode}
+                                <TextInput placeholderTextColor={palette.textMuted} value={reauthCode}
                                     onChangeText={(v) => setReauthCode(v.replace(/\D/g, "").slice(0, 12))}
                                     maxLength={12} keyboardType="number-pad" style={styles.input}
                                     autoComplete="one-time-code" textContentType="oneTimeCode"
@@ -751,7 +751,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                             </>
                         ) : null}
                         {reauth.methods.includes("mfa_code") ? (
-                            <TextInput value={reauthMfa}
+                            <TextInput placeholderTextColor={palette.textMuted} value={reauthMfa}
                                 onChangeText={(v) => setReauthMfa(v.slice(0, 32))}
                                 maxLength={32} style={styles.input}
                                 autoComplete="one-time-code" autoCapitalize="none"
@@ -785,7 +785,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                             {bioEnabled ? t("الدخول بالبصمة مفعّل على هذا الجهاز.") : t("الدخول بالبصمة غير مفعّل.")}
                         </Text>
                         {!bioEnabled && passwordAvailable ? (
-                            <TextInput
+                            <TextInput placeholderTextColor={palette.textMuted}
                                 value={bioPassword}
                                 onChangeText={(v) => setBioPassword(v.slice(0, 256))}
                                 maxLength={256} secureTextEntry style={styles.input}
@@ -898,7 +898,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                             {t("أعد تأكيد هويتك قبل الحذف؛ وسيلة واحدة تكفي.")}
                         </Text>
                         {(identities === null || deleteHasPassword) ? (
-                            <TextInput
+                            <TextInput placeholderTextColor={palette.textMuted}
                                 value={deletePassword}
                                 onChangeText={(v) => setDeletePassword(v.slice(0, 128))}
                                 maxLength={128} style={styles.input}
@@ -909,7 +909,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                             />
                         ) : null}
                         {mfaEnabled ? (
-                            <TextInput
+                            <TextInput placeholderTextColor={palette.textMuted}
                                 value={deleteMfaCode}
                                 onChangeText={(v) => setDeleteMfaCode(v.slice(0, 32))}
                                 maxLength={32} style={styles.input}
@@ -921,7 +921,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                         ) : null}
                         {(deleteOtpIdentity
                             || deleteAwaiting === "email_code") ? (
-                            <TextInput
+                            <TextInput placeholderTextColor={palette.textMuted}
                                 value={deleteCode}
                                 onChangeText={(v) => setDeleteCode(
                                     v.replace(/\D/g, "").slice(0, 12))}

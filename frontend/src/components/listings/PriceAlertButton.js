@@ -77,7 +77,7 @@ export default function PriceAlertButton({ listing, variant: rawVariant = "main"
         <form onSubmit={submit} className="mb-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3 space-y-2" data-testid={`price-alert-form-${variant}`}>
             <label htmlFor={`price-alert-target-${variant}`} className="block text-xs font-arabic font-bold text-[var(--text)]">{tr("السعر المستهدف")}</label>
             <div className="flex gap-2">
-                <input id={`price-alert-target-${variant}`} aria-label={tr("السعر المستهدف")} type="number" min="0.01" max="999999999999" step="any" required ref={targetRef} value={target} onChange={(e) => setTarget(e.target.value)}
+                <input id={`price-alert-target-${variant}`} aria-label={tr("السعر المستهدف")} type="number" inputMode="decimal" min="0.01" max="999999999999" step="any" required ref={targetRef} value={target} onChange={(e) => setTarget(e.target.value)}
                     data-testid={`price-alert-target-${variant}`}
                     className="flex-1 min-w-0 min-h-[48px] rounded-xl bg-[var(--surface)] border border-[var(--border)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]" />
                 <button type="submit" disabled={busy} className="min-h-[48px] bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-3 py-2 text-xs font-arabic font-bold disabled:opacity-50" data-testid={`price-alert-submit-${variant}`}>

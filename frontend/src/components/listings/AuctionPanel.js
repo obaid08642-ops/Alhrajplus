@@ -77,7 +77,7 @@ export function CreateAuctionPanel({ listing }) {
                 <Gavel className="w-5 h-5 text-[var(--accent-text)]" /> {tr("المزاد")}
             </h2>
             <div className="flex flex-wrap gap-2">
-                <input aria-label={tr("السعر الابتدائي")} data-testid="auction-create-start" type="number" min="1" value={start}
+                <input aria-label={tr("السعر الابتدائي")} data-testid="auction-create-start" type="number" inputMode="numeric" min="1" value={start}
                     onChange={(e) => setStart(e.target.value)}
                     className="flex-1 min-w-[140px] bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-3 text-base font-bold text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
                 <select aria-label={tr("مدة المزاد")} data-testid="auction-create-days" value={days}
@@ -326,7 +326,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin, initialA
                             {tr("مبلغ المزايدة")} <span className="text-[var(--text-muted)] font-arabic-body">({tr("الحد الأدنى")}: {fmt(minRequired)} {currency})</span>
                         </label>
                         <div className="flex gap-2">
-                            <input aria-label={tr("مبلغ المزايدة")} data-testid="auction-bid-amount" type="number" min={minRequired} value={amount} onChange={(e) => { amountTouchedRef.current = true; setAmount(e.target.value); }} placeholder={`${minRequired}`} className="flex-1 min-w-0 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-3 text-base font-bold text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
+                            <input aria-label={tr("مبلغ المزايدة")} data-testid="auction-bid-amount" type="number" inputMode="numeric" min={minRequired} value={amount} onChange={(e) => { amountTouchedRef.current = true; setAmount(e.target.value); }} placeholder={`${minRequired}`} className="flex-1 min-w-0 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-3 text-base font-bold text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
                             <button type="submit" data-testid="auction-bid-submit" disabled={busy || !amount} className="shrink-0 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] px-5 rounded-xl font-arabic font-bold text-sm disabled:opacity-50 flex items-center gap-2">
                                 <Gavel className="w-4 h-4" /> {busy ? tr("جاري الإيداع...") : tr("زايد الآن")}
                             </button>

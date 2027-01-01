@@ -54,6 +54,7 @@
 // accept / reservation accept additionally guarded by a NOT EXISTS
 // overlap clause inside the same statement, so concurrent accepts
 // cannot both win.
+import { DEMO_LISTING_CODE, anyDemoListing, isDemoListing } from './demo-guard.ts';
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import {
@@ -951,6 +952,9 @@ async function createInspectionRoute(
       !['active', 'paused', 'sold'].includes(listing.status)) {
     return notFound('listing');
   }
+  if (await isDemoListing(actor.db, country, listingId)) {
+    return forbidden(DEMO_LISTING_CODE);
+  }
   if (listingMode(listing) !== 'standard') {
     return conflict('inspection_not_applicable');
   }
@@ -1680,6 +1684,9 @@ async function respondBuyRequestRoute(
     if (listing.seller_id !== actor.user.id) {
       return forbidden('listing_not_owned');
     }
+    if (await isDemoListing(actor.db, country, listingId)) {
+      return forbidden(DEMO_LISTING_CODE);
+    }
   }
   const count = await actor.db.prepare(
     'SELECT COUNT(*) AS n FROM buy_request_responses WHERE request_id = ? ' +
@@ -2223,6 +2230,9 @@ async function createBundleRoute(
     if (!listing || !isPublicListing(listing, now)) return notFound('listing');
     listings.push(listing);
   }
+  if (await anyDemoListing(actor.db, country, listingIds)) {
+    return forbidden(DEMO_LISTING_CODE);
+  }
   const sellerIds = new Set(listings.map((l) => l.seller_id));
   if (sellerIds.size !== 1) return validationError(['bundle_one_seller']);
   const sellerId = listings[0]?.seller_id ?? '';
@@ -2377,6 +2387,12 @@ async function respondBundleRoute(
       ? 'bundle_expired' : 'bundle_invalid_transition');
   }
   if (!hit.allowed) return forbidden('bundle_forbidden_role');
+  if ((action === 'accept' || action === 'counter') &&
+      await anyDemoListing(actor.db, country,
+        jsonArray(row.listing_ids_json).filter(
+          (i): i is string => typeof i === 'string'))) {
+    return forbidden(DEMO_LISTING_CODE);
+  }
   let counterPct: number | null = row.counter_discount_percent;
   let discountAmount = row.discount_amount_minor;
   let total = row.total_minor;
@@ -2554,6 +2570,9 @@ async function respondSellerOfferRoute(
     return forbidden('interaction_blocked');
   }
   if (action === 'accept') {
+    if (await isDemoListing(actor.db, country, row.listing_id)) {
+      return forbidden(DEMO_LISTING_CODE);
+    }
     const listing = await loadListing(actor.db, country, row.listing_id);
     if (!listing || !isPublicListing(listing, now)) {
       return conflict('seller_offer_listing_unavailable');
@@ -2845,6 +2864,9 @@ async function createRentalRoute(
   if (listing.seller_id === actor.user.id) {
     return validationError(['rental_own_listing']);
   }
+  if (await isDemoListing(actor.db, country, listingId)) {
+    return forbidden(DEMO_LISTING_CODE);
+  }
   if (await blockedBetween(actor.db, actor.user.id, listing.seller_id, country)) {
     return forbidden('interaction_blocked');
   }
@@ -3006,6 +3028,9 @@ async function respondRentalRoute(
   const history = appendHistory(row.history_json, action, actor.user.id, now);
   let res: D1Result;
   if (action === 'accept') {
+    if (await isDemoListing(actor.db, country, row.listing_id)) {
+      return forbidden(DEMO_LISTING_CODE);
+    }
     const listing = await loadListing(actor.db, country, row.listing_id);
     if (!listing || !isPublicListing(listing, now) ||
         listingMode(listing) !== 'rental') {
@@ -3274,6 +3299,10 @@ async function respondReservationRoute(
   const hit = table[`${row.status}:${action}`];
   if (!hit) return conflict('reservation_invalid_transition');
   if (!hit.allowed) return forbidden('reservation_forbidden_role');
+  if ((action === 'accept' || action === 'complete') &&
+      await isDemoListing(actor.db, country, row.listing_id)) {
+    return forbidden(DEMO_LISTING_CODE);
+  }
   if (await blockedBetween(actor.db, row.buyer_id, row.seller_id, country)) {
     return forbidden('interaction_blocked');
   }

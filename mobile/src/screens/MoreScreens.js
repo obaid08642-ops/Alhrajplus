@@ -571,7 +571,7 @@ export function MfaSecurityScreen({ navigation }) {
           <Text style={s.enableBioText}>{t("أضف المفتاح التالي في تطبيق المصادقة ثم أدخل الرمز:")}</Text>
           <Text selectable style={s.staticBody}>{textOf(setup.secret, 128)}</Text>
           {textOf(setup.otpauth_url || setup.otpauth_uri, 2048).startsWith("otpauth://") ? <TouchableOpacity onPress={openOtpauth} testID="mobile-mfa-otpauth-open" accessibilityRole="button"><Text style={[s.staticBody, { color: palette.primary, fontWeight: "900" }]}>{t("فتح في تطبيق المصادقة")}</Text></TouchableOpacity> : null}
-          <TextInput placeholder={t("رمز من 6 أرقام")} value={code} onChangeText={(v) => setCode(textOf(v, 12))} maxLength={12} accessibilityLabel={t("رمز التحقق")} style={s.input} testID="mobile-mfa-enroll-code" />
+          <TextInput placeholderTextColor={palette.textMuted} placeholder={t("رمز من 6 أرقام")} value={code} onChangeText={(v) => setCode(textOf(v, 12))} maxLength={12} accessibilityLabel={t("رمز التحقق")} style={s.input} testID="mobile-mfa-enroll-code" />
           <TouchableOpacity onPress={verify} disabled={busy} style={[s.btn, busy && s.btnDisabled]} testID="mobile-mfa-enroll-verify"><Text style={s.btnText}>{t("تأكيد وتفعيل")}</Text></TouchableOpacity>
         </View>
       ) : status?.enabled ? (
@@ -579,20 +579,20 @@ export function MfaSecurityScreen({ navigation }) {
           <View style={s.enableBioBox}>
             <Text style={s.enableBioText}>{t("رموز الاسترداد")}</Text>
             <Text style={s.staticBody}>{t("أدخل رمز تطبيق المصادقة لإنشاء رموز جديدة؛ ستُلغى الرموز القديمة فورًا.")}</Text>
-            <TextInput placeholder={t("رمز من 6 أرقام")} value={recoveryCode} onChangeText={(v) => setRecoveryCode(textOf(v, 12))} maxLength={12} accessibilityLabel={t("رمز التحقق")} keyboardType="numeric" style={s.input} testID="mobile-mfa-recovery-code" />
+            <TextInput placeholderTextColor={palette.textMuted} placeholder={t("رمز من 6 أرقام")} value={recoveryCode} onChangeText={(v) => setRecoveryCode(textOf(v, 12))} maxLength={12} accessibilityLabel={t("رمز التحقق")} keyboardType="numeric" style={s.input} testID="mobile-mfa-recovery-code" />
             <TouchableOpacity onPress={regenerateRecoveryCodes} disabled={busy || !recoveryCode.trim()} style={[s.btn, (busy || !recoveryCode.trim()) && s.btnDisabled]} testID="mobile-mfa-recovery-regenerate">
               <Text style={s.btnText}>{t("إنشاء رموز استرداد جديدة")}</Text>
             </TouchableOpacity>
           </View>
           <View style={s.enableBioBox}>
-            <TextInput placeholder={t("رمز لتعطيل الحماية")} value={code} onChangeText={(v) => setCode(textOf(v, 12))} maxLength={12} accessibilityLabel={t("رمز التحقق")} style={s.input} testID="mobile-mfa-disable-code" />
+            <TextInput placeholderTextColor={palette.textMuted} placeholder={t("رمز لتعطيل الحماية")} value={code} onChangeText={(v) => setCode(textOf(v, 12))} maxLength={12} accessibilityLabel={t("رمز التحقق")} style={s.input} testID="mobile-mfa-disable-code" />
             <TouchableOpacity onPress={disable} disabled={busy} style={s.enableBioNo}><Text style={s.enableBioNoText}>{t("تعطيل التحقق بخطوتين")}</Text></TouchableOpacity>
           </View>
         </>
       ) : !setup ? (
         <View style={s.enableBioBox}>
           <Text style={s.enableBioText}>{t("أدخل كلمة المرور الحالية لتأكيد هويتك قبل تفعيل التحقق بخطوتين")}</Text>
-          <TextInput placeholder={t("كلمة المرور الحالية")} value={currentPassword} onChangeText={(v) => setCurrentPassword(textOf(v, 256))} maxLength={256} secureTextEntry autoComplete="current-password" accessibilityLabel={t("كلمة المرور الحالية")} style={s.input} testID="mobile-mfa-current-password" />
+          <TextInput placeholderTextColor={palette.textMuted} placeholder={t("كلمة المرور الحالية")} value={currentPassword} onChangeText={(v) => setCurrentPassword(textOf(v, 256))} maxLength={256} secureTextEntry autoComplete="current-password" accessibilityLabel={t("كلمة المرور الحالية")} style={s.input} testID="mobile-mfa-current-password" />
           <TouchableOpacity onPress={enroll} disabled={busy} style={[s.btn, busy && s.btnDisabled]} testID="mobile-mfa-enroll"><Text style={s.btnText}>{t("تفعيل التحقق بخطوتين")}</Text></TouchableOpacity>
         </View>
       ) : null}

@@ -255,7 +255,7 @@ export function TrustSweepScreen(props) { const { palette } = useThemeMode(); co
                                     <Text style={s.actionText}>
                                         {t("إنشاء رمز التسليم")}</Text>
                                 </TouchableOpacity>
-                                <TextInput accessibilityLabel={t("إدخال")}
+                                <TextInput placeholderTextColor={palette.textMuted} accessibilityLabel={t("إدخال")}
                                     value={textOf(pinInputs[deal.id], 12)}
                                     maxLength={12}
                                     onChangeText={(v) => setPinInputs(
@@ -304,7 +304,7 @@ export function TrustSweepScreen(props) { const { palette } = useThemeMode(); co
                                     </TouchableOpacity>
                                 ))}
                             </View>
-                            <TextInput accessibilityLabel={t("إدخال")}
+                            <TextInput placeholderTextColor={palette.textMuted} accessibilityLabel={t("إدخال")}
                                 value={textOf(comments[item.deal_id], 500)}
                                 maxLength={500}
                                 placeholder={t("تعليق (اختياري — دون بيانات تواصل)")}
@@ -423,7 +423,7 @@ export function TrustSweepScreen(props) { const { palette } = useThemeMode(); co
                                 && !event.excluded_by_appeal
                                 && event.appeal_status !== "pending" && (
                                 <View>
-                                    <TextInput accessibilityLabel={t("إدخال")}
+                                    <TextInput placeholderTextColor={palette.textMuted} accessibilityLabel={t("إدخال")}
                                         value={textOf(appealReasons[
                                             event.key], 1000)}
                                         maxLength={1000}
@@ -508,11 +508,11 @@ export function TrustSweepScreen(props) { const { palette } = useThemeMode(); co
                                     </TouchableOpacity>
                                 ))}
                         </View>
-                        <TextInput accessibilityLabel={t("إدخال")} value={textOf(licNumber, 64)} maxLength={64}
+                        <TextInput placeholderTextColor={palette.textMuted} accessibilityLabel={t("إدخال")} value={textOf(licNumber, 64)} maxLength={64}
                             onChangeText={(v) => setLicNumber(textOf(v, 64))}
                             placeholder={t("رقم الرخصة")}
                             style={s.input} />
-                        <TextInput accessibilityLabel={t("إدخال")} value={textOf(licExpiry, 10)} maxLength={10}
+                        <TextInput placeholderTextColor={palette.textMuted} accessibilityLabel={t("إدخال")} value={textOf(licExpiry, 10)} maxLength={10}
                             onChangeText={(v) => setLicExpiry(textOf(v, 10).replace(/[^0-9-]/g, ""))}
                             placeholder={t("تاريخ انتهاء الرخصة (اختياري) YYYY-MM-DD")}
                             autoCapitalize="none" style={s.input} />

@@ -383,7 +383,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderColor: palette.border
   },
   bubbleText: {
-    fontSize: 14.5,
+    fontSize: 16,
     color: palette.text,
     lineHeight: 20
   },
@@ -402,7 +402,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderRadius: 22,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    fontSize: 14,
+    fontSize: 16,
     color: palette.text,
     maxHeight: 100
   },

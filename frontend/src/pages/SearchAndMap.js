@@ -702,7 +702,7 @@ export function SearchPage() {
                                         <option value="trusted">{tr("بائع موثوق")}</option>
                                     </select>
                                 </label>
-                                <label className="text-[12px] font-arabic font-bold text-[var(--text-muted)] space-y-1">
+                                <label className="col-span-2 text-[12px] font-arabic font-bold text-[var(--text-muted)] space-y-1">
                                     <span className="block">{tr("الحد الأدنى لتقييم البائع")}</span>
                                     <select data-testid="filter-min-rating" value={safeMinRating} onChange={(e) => setMinRating(["3","3.5","4","4.5"].includes(e.target.value) ? e.target.value : "")} className="w-full min-h-12 bg-[var(--surface)] rounded-full px-4 text-sm border-2 border-[var(--border-strong)] text-[var(--text)] outline-none font-arabic">
                                         <option value="">{tr("أي تقييم")}</option>
@@ -957,8 +957,8 @@ export function MapPage() {
                         <option value="">{tr("كل المدن")}</option>
                         {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
-                    <input aria-label={tr("أدنى سعر")} data-testid="map-min-price" type="number" min="0" value={minPrice} onChange={(e) => setMinPrice(e.target.value.slice(0, 12))} placeholder={tr("أدنى سعر")} className="w-24 min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[14px] font-arabic outline-none" />
-                    <input aria-label={tr("أعلى سعر")} data-testid="map-max-price" type="number" min="0" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value.slice(0, 12))} placeholder={tr("أعلى سعر")} className="w-24 min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[14px] font-arabic outline-none" />
+                    <input aria-label={tr("أدنى سعر")} data-testid="map-min-price" type="number" inputMode="numeric" min="0" value={minPrice} onChange={(e) => setMinPrice(e.target.value.slice(0, 12))} placeholder={tr("أدنى سعر")} className="w-24 min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[14px] font-arabic outline-none" />
+                    <input aria-label={tr("أعلى سعر")} data-testid="map-max-price" type="number" inputMode="numeric" min="0" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value.slice(0, 12))} placeholder={tr("أعلى سعر")} className="w-24 min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[14px] font-arabic outline-none" />
                     <select aria-label={tr("نطاق المسافة")} data-testid="map-radius-filter" value={radiusKm} onChange={(e) => setRadiusKm(Number(e.target.value) || 0)} className="min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[14px] font-arabic">
                         <option value={0}>{tr("كل المسافات")}</option>
                         {[5, 10, 25, 50, 100].map((km) => <option key={km} value={km}>{km} {tr("كم")}</option>)}

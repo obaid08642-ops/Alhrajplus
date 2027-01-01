@@ -661,7 +661,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   heroEmail: {
     color: palette.onMedia,
-    fontSize: 12.5,
+    fontSize: 14,
     marginTop: 2
   },
   statsRow: {
@@ -764,7 +764,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   menuLabel: {
     flex: 1,
-    fontSize: 14.5,
+    fontSize: 16,
     fontWeight: "700",
     color: palette.text
   },
@@ -808,7 +808,7 @@ const makeStyles = (palette) => StyleSheet.create({
     color: palette.text
   },
   dlSub: {
-    fontSize: 12.5,
+    fontSize: 14,
     color: palette.textMuted,
     marginBottom: 12,
     lineHeight: 17

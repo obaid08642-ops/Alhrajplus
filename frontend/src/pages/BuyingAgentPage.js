@@ -212,31 +212,31 @@ export default function BuyingAgentPage() {
                         </div>
                         <div>
                             <label className={labelCls} htmlFor="ba-min">{tr("أقل سعر")}</label>
-                            <input id="ba-min" type="number" min="0" className={inputCls}
+                            <input id="ba-min" type="number" inputMode="numeric" min="0" className={inputCls}
                                 value={filters.min_price ?? ""}
                                 onChange={(e) => setF("min_price", e.target.value)} />
                         </div>
                         <div>
                             <label className={labelCls} htmlFor="ba-max">{tr("أعلى سعر")}</label>
-                            <input id="ba-max" type="number" min="0" className={inputCls}
+                            <input id="ba-max" type="number" inputMode="numeric" min="0" className={inputCls}
                                 value={filters.max_price ?? ""}
                                 onChange={(e) => setF("max_price", e.target.value)} />
                         </div>
                         <div>
                             <label className={labelCls} htmlFor="ba-year">{tr("سنة الصنع من")}</label>
-                            <input id="ba-year" type="number" className={inputCls}
+                            <input id="ba-year" type="number" inputMode="numeric" className={inputCls}
                                 value={filters.year_min ?? ""}
                                 onChange={(e) => setF("year_min", e.target.value)} />
                         </div>
                         <div>
                             <label className={labelCls} htmlFor="ba-km">{tr("الممشى حتى (كم)")}</label>
-                            <input id="ba-km" type="number" min="0" className={inputCls}
+                            <input id="ba-km" type="number" inputMode="numeric" min="0" className={inputCls}
                                 value={filters.kilometers_max ?? ""}
                                 onChange={(e) => setF("kilometers_max", e.target.value)} />
                         </div>
                         <div>
                             <label className={labelCls} htmlFor="ba-rooms">{tr("عدد الغرف من")}</label>
-                            <input id="ba-rooms" type="number" min="1" className={inputCls}
+                            <input id="ba-rooms" type="number" inputMode="numeric" min="1" className={inputCls}
                                 value={filters.rooms_min ?? ""}
                                 onChange={(e) => setF("rooms_min", e.target.value)} />
                         </div>

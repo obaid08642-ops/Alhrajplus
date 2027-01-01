@@ -445,11 +445,11 @@ export default function LocationsPanel({ country: adminCountry }) {
                         </label>
                         <label className="block">
                             <span className="text-xs font-arabic font-bold text-[var(--text-muted)]">{tr("خط العرض")}</span>
-                            <input type="number" step="any" min="-90" max="90" value={form.lat} onChange={(e) => setForm({ ...form, lat: e.target.value })} className={inputCls} dir="ltr" />
+                            <input type="number" inputMode="decimal" step="any" min="-90" max="90" value={form.lat} onChange={(e) => setForm({ ...form, lat: e.target.value })} className={inputCls} dir="ltr" />
                         </label>
                         <label className="block">
                             <span className="text-xs font-arabic font-bold text-[var(--text-muted)]">{tr("خط الطول")}</span>
-                            <input type="number" step="any" min="-180" max="180" value={form.lng} onChange={(e) => setForm({ ...form, lng: e.target.value })} className={inputCls} dir="ltr" />
+                            <input type="number" inputMode="decimal" step="any" min="-180" max="180" value={form.lng} onChange={(e) => setForm({ ...form, lng: e.target.value })} className={inputCls} dir="ltr" />
                         </label>
                     </div>
 

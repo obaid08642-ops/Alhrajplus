@@ -371,7 +371,7 @@ export function OfferToInterestedAction({ listing }) {
                         </p>
                         <label className="block text-sm font-bold text-[var(--text)]">
                             {tr("نسبة الخصم ٪")}
-                            <input type="number" min="1" max="90"
+                            <input type="number" inputMode="numeric" min="1" max="90"
                                 required value={percent}
                                 onChange={(e) => setPercent(e.target.value)}
                                 className={inputCls} />

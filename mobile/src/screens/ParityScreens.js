@@ -242,7 +242,7 @@ export function VerifySellerScreen() { const { palette } = useThemeMode(); const
         <ScrollView style={s.wrap} contentContainerStyle={s.content}>
             <Text style={s.title}>{t("التحقق من البائع")}</Text>
             <Text style={s.muted}>{t("أدخل رقم جوال البائع للتحقق من حسابه قبل التعامل معه")}</Text>
-            <TextInput testID="verify-seller-phone" accessibilityLabel={t("رقم الجوال")} style={s.input} keyboardType="phone-pad"
+            <TextInput placeholderTextColor={palette.textMuted} testID="verify-seller-phone" accessibilityLabel={t("رقم الجوال")} style={s.input} keyboardType="phone-pad"
                 placeholder="+9665xxxxxxxx" value={phone} onChangeText={(v) => setPhone(textOf(v, 40))} />
             <TouchableOpacity testID="verify-seller-check" disabled={busy || !phone.trim()} onPress={check}
                 style={[s.btn, (busy || !phone.trim()) && s.disabled]}
