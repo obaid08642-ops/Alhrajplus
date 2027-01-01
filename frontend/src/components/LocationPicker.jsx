@@ -5,7 +5,7 @@
 // callers derive region_id/city_id/district_id/location_id via
 // @/lib/locationSelection. Labels follow the UI language (name_ar/name_en).
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, X, Search as SearchIcon, MapPin, Check } from "lucide-react";
+import { Icon } from "@/components/ui";
 import api from "@/lib/api";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import useFocusOnMount from "@/hooks/useFocusOnMount";
@@ -211,12 +211,12 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
                     className="flex-1 min-h-[48px] flex items-center justify-between gap-2 px-3 py-2.5 text-sm text-[var(--text)] outline-none font-arabic-body min-w-0 disabled:cursor-not-allowed"
                 >
                     <span className="flex items-center gap-2 min-w-0 flex-1 text-start">
-                        <MapPin className="w-4 h-4 text-[var(--primary-text)] shrink-0" />
+                        <Icon name="pin" size={16} className="text-[var(--primary-text)] shrink-0" />
                         <span className={`truncate ${value ? "text-[var(--text)] font-bold" : "text-[var(--text-muted)]"}`}>
                             {value ? nodeLabel(value, lang) : disabled && disabledReason ? disabledReason : tr("اختر")}
                         </span>
                     </span>
-                    <ChevronDown className={`w-4 h-4 text-[var(--text-muted)] shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+                    <Icon name="chevronDown" size={16} className={`text-[var(--text-muted)] shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
                 </button>
                 {value && !disabled && (
                     <button
@@ -229,7 +229,7 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
                         }}
                         className="min-w-[48px] min-h-[48px] flex items-center justify-center p-1.5 me-1 rounded-md text-[var(--text-muted)] hover:text-[var(--danger)] hover:bg-[var(--surface)]"
                     >
-                        <X className="w-4 h-4" />
+                        <Icon name="close" size={16} />
                     </button>
                 )}
             </div>
@@ -237,7 +237,7 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
             {open && (
                 <div className="absolute top-full mt-1 left-0 right-0 bg-[var(--surface)] border border-[var(--border)] rounded-[20px] shadow-2xl z-50 max-h-[60vh] overflow-hidden flex flex-col">
                     <div className="px-3 py-2 border-b border-[var(--border)] flex items-center gap-2">
-                        <SearchIcon className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+                        <Icon name="search" size={16} className="text-[var(--text-muted)] shrink-0" />
                         <input
                             ref={searchRef}
                             value={q}
@@ -250,7 +250,7 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
                         />
                         {q && (
                             <button type="button" aria-label={tr("مسح")} onClick={() => setQ("")} className="min-w-[48px] min-h-[48px] flex items-center justify-center p-1 rounded hover:bg-[var(--surface-elevated)]">
-                                <X className="w-4 h-4 text-[var(--text-muted)]" />
+                                <Icon name="close" size={16} className="text-[var(--text-muted)]" />
                             </button>
                         )}
                     </div>
@@ -286,7 +286,7 @@ function LevelRow({ country: rawCountry, level: rawLevel, value: rawValue,
                                     className={`w-full min-h-[48px] text-start px-3 py-2.5 hover:bg-[var(--primary)]/10 border-b border-[var(--border)]/50 last:border-b-0 flex items-center justify-between gap-2 ${value?.id === it.id ? "bg-[var(--primary)]/10" : ""}`}
                                 >
                                     <span className="text-sm font-arabic-body text-[var(--text)] truncate">{nodeLabel(it, lang)}</span>
-                                    {value?.id === it.id && <Check className="w-4 h-4 text-[var(--primary-text)] shrink-0" />}
+                                    {value?.id === it.id && <Icon name="check" size={16} className="text-[var(--primary-text)] shrink-0" />}
                                 </button>
                             ))
                         )}
@@ -427,7 +427,7 @@ export default function LocationPicker({ country: rawCountry = "SA", value,
                         {tr("ابحث عن المدينة أو الحي")}
                     </label>
                     <div className="relative">
-                        <SearchIcon className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />
+                        <Icon name="search" size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
                         <input data-testid="location-city-search" value={cityQ}
                             maxLength={100}
                             onKeyDown={(e) => { if (e.key === "Escape") { setCityQ(""); setCityOptions([]); } }}
@@ -469,7 +469,7 @@ export default function LocationPicker({ country: rawCountry = "SA", value,
                     {selection.adm2 && (
                         <div data-testid="location-selected-summary"
                             className="mt-2 flex items-center gap-2 text-sm font-arabic-body text-[var(--text)]">
-                            <MapPin className="w-4 h-4 text-[var(--primary-text)] shrink-0" />
+                            <Icon name="pin" size={16} className="text-[var(--primary-text)] shrink-0" />
                             <span className="truncate font-bold">
                                 {[selection.adm1, selection.adm2, selection.adm3, selection.city]
                                     .filter(Boolean).map((n) => nodeLabel(n, lang)).join(" ← ")}
@@ -478,7 +478,7 @@ export default function LocationPicker({ country: rawCountry = "SA", value,
                                 aria-label={tr("مسح")}
                                 onClick={() => handleClear("adm1")}
                                 className="min-w-[48px] min-h-[48px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--danger)]">
-                                <X className="w-4 h-4" />
+                                <Icon name="close" size={16} />
                             </button>
                         </div>
                     )}

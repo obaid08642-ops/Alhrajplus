@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { handleRequest } from '../src/index.ts';
+import { handleRequest, resetSemiStaticCache } from '../src/index.ts';
 import { normalizeArabic } from '../src/logic.mjs';
 import { signSessionJwt, sha256Hex } from '../src/auth.mjs';
 import {
@@ -591,6 +591,10 @@ test('history + trending: personal only, phone refused, distinct-actor threshold
   res = await post(env, '/api/search/event', { 'content-type': 'application/json' },
     { q: 'شقه', client_id: 'guest-client-1', country_code: 'EG' });
   assert.equal((await res.json()).recorded, false);
+  // Trending rides the semi-static tier (300s fresh, D1 budget):
+  // the empty answer above is cached, so simulate the fresh window
+  // expiring before asserting the new threshold crossing.
+  resetSemiStaticCache();
   res = await handleRequest(req('/api/search/trending?country=EG'), env);
   body = await res.json();
   assert.equal(body.items.length, 1);

@@ -9,7 +9,7 @@
 // Presentational: ListingDetailScreen fetches once and shows it in
 // the seller card.
 import { View, Text, StyleSheet } from "react-native";
-import { MessageCircle } from "lucide-react-native";
+import { Icon } from "./ui/Icon";
 import { colors } from "../theme";
 import { useI18n } from "../I18nContext";
 import { useMoneyFormatter } from "./DecisionNumbersMobile";
@@ -101,7 +101,7 @@ export function SellerResponseTimeLineMobile({ data } = {}) { const { palette } 
     return (
         <View testID="seller-response-time" style={s.row} accessible
             accessibilityLabel={samplesLabel ? `${label} ${samplesLabel}` : label}>
-            <MessageCircle size={16} color={colorOf("primaryHover", palette.primary)} />
+            <Icon name="chat" size={16} color={colorOf("primaryHover", palette.primary)} />
             <Text style={s.label}>{label}</Text>
             {samples !== null && (
                 <Text style={s.samples}>{samplesLabel}</Text>

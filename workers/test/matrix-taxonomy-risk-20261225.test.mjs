@@ -73,6 +73,8 @@ function makeDb() {
     'eg-cat-cars', 'EG', 'cars', 'سيارات', CARS_SCHEMA, now, now);
   ins('INSERT INTO categories (id,country_code,parent_id,slug,name_ar,attrs_schema_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
     'eg-cat-spare_parts', 'EG', 'eg-cat-cars', 'spare_parts', 'قطع غيار', CARS_SCHEMA, now, now);
+  ins('INSERT INTO categories (id,country_code,parent_id,slug,name_ar,attrs_schema_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
+    'eg-cat-cars_used', 'EG', 'eg-cat-cars', 'cars_used', 'سيارات مستعملة', CARS_SCHEMA, now, now);
   ins('INSERT INTO categories (id,country_code,parent_id,slug,name_ar,created_at,updated_at) VALUES (?,?,NULL,?,?,?,?)',
     'eg-cat-furniture', 'EG', 'furniture', 'أثاث', now, now);
   ins("INSERT INTO locations (id,country_code,parent_id,level,slug,name_ar,created_at,updated_at) VALUES (?,?,NULL,'adm1',?,?,?,?)",
@@ -232,7 +234,7 @@ test('risk: new-account + defect signals observed, admin-only', async () => {
   // New account (<7 days), cars, no declaration: both true.
   const fresh = await createAndSignals(db, 'u-new', {
     ...base, title: 'سيارة جديدة للبيع',
-    category_id: 'eg-cat-cars', attrs: {},
+    category_id: 'eg-cat-cars_used', attrs: { brand: 'Toyota', model: 'Camry', year: 2021, transmission: 'automatic', fuel_type: 'petrol', condition: 'used' },
   });
   assert.equal(fresh.new_account_high_value, true);
   assert.equal(fresh.missing_defect_disclosure, true);
@@ -240,8 +242,10 @@ test('risk: new-account + defect signals observed, admin-only', async () => {
   seedPrior(db, 'prior-1', 'u-old');
   const seasoned = await createAndSignals(db, 'u-old', {
     ...base, title: 'سيارة أخرى للبيع',
-    category_id: 'eg-cat-cars',
-    attrs: { defects_declaration: { status: 'none_declared', items: [] } },
+    category_id: 'eg-cat-cars_used',
+    attrs: { brand: 'Toyota', model: 'Camry', year: 2021,
+      transmission: 'automatic', fuel_type: 'petrol', condition: 'used',
+      defects_declaration: { status: 'none_declared', items: [] } },
   });
   assert.equal(seasoned.new_account_high_value, false);
   assert.equal(seasoned.missing_defect_disclosure, false);
@@ -249,14 +253,16 @@ test('risk: new-account + defect signals observed, admin-only', async () => {
   // true via prior==0, disclosure not required for spare parts.
   const exempt = await createAndSignals(db, 'u-old2', {
     ...base, title: 'قطعة غيار للبيع',
-    category_id: 'eg-cat-spare_parts', attrs: {},
+    category_id: 'eg-cat-spare_parts',
+    attrs: { part_type: 'other', condition: 'used' },
   });
   assert.equal(exempt.new_account_high_value, true);
   assert.equal(exempt.missing_defect_disclosure, false);
   // Non-high-value category: both observed false.
   const plain = await createAndSignals(db, 'u-new', {
     ...base, title: 'كنبة للبيع',
-    category_id: 'eg-cat-furniture', attrs: {},
+    category_id: 'eg-cat-furniture',
+    attrs: { furniture_type: 'sofa_majlis', condition: 'used' },
   });
   assert.equal(plain.new_account_high_value, false);
   assert.equal(plain.missing_defect_disclosure, false);

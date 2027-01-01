@@ -4,7 +4,7 @@
 // always carry the exact same explicit label; renders nothing for
 // a real listing.
 import { View, Text } from "react-native";
-import { Eye } from "lucide-react-native";
+import { Icon } from "./ui/Icon";
 import { colors } from "../theme";
 import { useThemeMode } from "../ThemeContext";
 import { useI18n } from "../I18nContext";
@@ -50,7 +50,7 @@ export function DemoListingBadgeMobile(props) {
         marginBottom: 4,
       }}
     >
-      <Eye size={large ? 18 : 16} color={palette.warning} strokeWidth={2.4} />
+      <Icon name="eye" size={large ? 18 : 16} color={palette.warning} strokeWidth={2.4} />
       <Text style={{ color: palette.warning, fontSize: large ? 14 : 12, fontWeight: "900" }}>
         {label}
       </Text>

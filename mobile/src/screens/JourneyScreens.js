@@ -304,7 +304,7 @@ export function PriceAlertsScreen(props) {
 
   return (
     <View style={[s.root, { backgroundColor: field(palette, "bg") }]}>
-      <View style={s.headRow}><Bell size={23} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("تنبيهات الأسعار")}</Text></View>
+      <View style={s.headRow}><Bell size={22} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("تنبيهات الأسعار")}</Text></View>
       <FlatList
         data={rows}
         keyExtractor={(x, i) => idOf(field(x, "id")) || idOf(field(x, "listing_id")) || `alert-${i}`}
@@ -435,7 +435,7 @@ export function SessionsScreen(props) {
 
   return (
     <View style={[s.root, { backgroundColor: field(palette, "bg") }]}>
-      <View style={s.headRow}><ShieldCheck size={23} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("جلسات تسجيل الدخول")}</Text></View>
+      <View style={s.headRow}><ShieldCheck size={22} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("جلسات تسجيل الدخول")}</Text></View>
       <View style={{ paddingHorizontal: 16, paddingBottom: 8, gap: 6 }}>
         <TouchableOpacity onPress={verifyCurrent} disabled={busyId === "verify"} style={[s.revokeBtn, { minHeight: 48, justifyContent: "center", alignSelf: "flex-start" }, busyId === "verify" && { opacity: 0.5 }]} testID="session-verify" accessibilityRole="button" accessibilityLabel={t("التحقق من الجلسة الحالية")} accessibilityState={{ disabled: busyId === "verify", busy: busyId === "verify" }}>
           {busyId === "verify" ? <ActivityIndicator size="small" color={palette.danger} /> : <Text style={s.revokeText}>{t("التحقق من الجلسة الحالية")}</Text>}
@@ -565,7 +565,7 @@ export function SupportTicketDetailScreen(props) {
 
   return (
     <KeyboardAvoidingView style={[s.root, { backgroundColor: field(palette, "bg") }]} behavior={platformOSOf() === "ios" ? "padding" : undefined}>
-      <View style={s.headRow}><Headset size={23} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("تفاصيل تذكرة الدعم")}</Text></View>
+      <View style={s.headRow}><Headset size={22} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("تفاصيل تذكرة الدعم")}</Text></View>
       {loading || error || !ticket ? (
         <View style={s.content}>
           <StateBlock loading={loading} error={error} empty={!loading && !error && !ticket} emptyText={t("لا توجد بيانات بعد")} onRetry={load} testID="support-detail" />
@@ -703,7 +703,7 @@ export function CallHistoryScreen(props) {
 
   return (
     <View style={[s.root, { backgroundColor: field(palette, "bg") }]}>
-      <View style={s.headRow}><Phone size={23} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("سجل المكالمات الصوتية")}</Text></View>
+      <View style={s.headRow}><Phone size={22} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("سجل المكالمات الصوتية")}</Text></View>
       <FlatList
         data={rows}
         keyExtractor={(x, i) => idOf(field(x, "id")) || `call-${i}`}
@@ -947,7 +947,7 @@ export function StorefrontSettingsScreen(props) {
   return (
     <KeyboardAvoidingView style={[s.root, { backgroundColor: field(palette, "bg") }]} behavior={platformOSOf() === "ios" ? "padding" : undefined}>
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-        <View style={s.headRow}><Store size={23} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("إعدادات واجهة المتجر")}</Text></View>
+        <View style={s.headRow}><Store size={22} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("إعدادات واجهة المتجر")}</Text></View>
         {loading ? <ActivityIndicator color={field(safeColors, "primary")} style={{ padding: 36 }} testID="storefront-loading" /> : (
           <>
             {!!textOf(error, 300) && <Text style={[s.cardSub, { color: palette.danger, marginBottom: 10 }]} accessibilityLiveRegion="polite">{textOf(error, 300)}</Text>}
@@ -1109,7 +1109,7 @@ export function BanAppealScreen() {
   return (
     <KeyboardAvoidingView style={[s.root, { backgroundColor: field(palette, "bg") }]} behavior={platformOSOf() === "ios" ? "padding" : undefined}>
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" testID="ban-appeal-screen">
-        <View style={s.headRow}><Headset size={23} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("استئناف حظر الحساب")}</Text></View>
+        <View style={s.headRow}><Headset size={22} color={field(safeColors, "primary")} /><Text style={[s.title, { color: field(palette, "text") }]}>{t("استئناف حظر الحساب")}</Text></View>
         <Text style={[s.cardSub, { color: field(palette, "textMuted"), paddingHorizontal: 14 }]}>
           {t("إذا حُظر حسابك وترى أن القرار غير صحيح، اشرح السبب وسيُراجع استئنافك مجانًا.")}
         </Text>

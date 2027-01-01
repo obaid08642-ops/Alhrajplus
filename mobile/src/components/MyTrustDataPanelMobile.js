@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { useNavigation } from "@react-navigation/native";
-import { ShieldCheck } from "lucide-react-native";
+import { Icon } from "./ui/Icon";
 import api from "../api";
 import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
@@ -122,7 +122,7 @@ export default function MyTrustDataPanelMobile() {
       backgroundColor: colorOf(palette, "surface", safeGet(colors, "surface")),
     }]}>
       <View style={s.head}>
-        <ShieldCheck size={24} color={safeGet(colors, "primary")} />
+        <Icon name="shield" size={24} color={safeGet(colors, "primary")} />
         <Text style={[s.title, { color: text }]}>{t("بياناتي وشاراتي وخصوصيتي")}</Text>
       </View>
       <Text style={[s.body, { color: muted }]}>

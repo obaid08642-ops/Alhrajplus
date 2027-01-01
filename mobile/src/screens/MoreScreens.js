@@ -361,7 +361,7 @@ export function NotificationsScreen({
                 const { Icon, tint } = iconFor(textOf(recOf(item).type, 40));
                 return <TouchableOpacity accessibilityRole="button" accessibilityLabel={textOf(item.title, 200) || t("الإشعارات")} accessibilityState={{ selected: !item.read }} onPress={() => open(item)} style={[s.notifCard, !item.read && s.notifCardUnread]} testID={`notif-${idOf(item.id)}`}>
                   <View style={[s.notifIconWrap, { backgroundColor: `${tint}22` }]}>
-                    <Icon size={23} color={tint} strokeWidth={2.2} />
+                    <Icon size={22} color={tint} strokeWidth={2.2} />
                   </View>
                   <View style={{ flex: 1, gap: 3 }}>
                     <Text style={s.notifTitle} numberOfLines={1}>{textOf(item.title, 200)}</Text>

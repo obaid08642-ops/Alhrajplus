@@ -152,7 +152,8 @@ async function publishDraft(db, tok, payload, extra = {}) {
 const PAYLOAD = { title: 'طاولة خشبية ممتازة',
   description: 'وصف كافٍ للإعلان',
   category_id: 'eg-cat-furniture', city_id: 'city-cairo',
-  price_minor: 1_000_000 };
+  price_minor: 1_000_000,
+  attrs: { furniture_type: 'dining_table', condition: 'used' } };
 
 test('draft-publish create observes payload photos', async () => {
   const db = makeDb();

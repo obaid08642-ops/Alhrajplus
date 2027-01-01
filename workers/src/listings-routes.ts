@@ -831,6 +831,98 @@ const viewerExclusionCache = new WeakMap<object,
 // the aggregate scans.
 const facetInflight = new WeakMap<object,
   Map<string, Promise<Record<string, unknown> | null>>>();
+// Cold-isolate tier (post-754 audit): the in-isolate map above dies
+// with the isolate, so the first credentialed browse per key in a
+// fresh isolate still paid the aggregate scan synchronously (the
+// documented "cold facets blocking once per key" remainder). The
+// PUBLIC variant only (viewer has no hidden/blocked rows, so the
+// facets are viewer-independent; the key already carries the
+// country) also rides caches.default, which survives isolate
+// eviction inside the datacenter. Viewer-scoped variants never
+// enter the shared cache. The cache key is a SHA-256 of the facet
+// key on the API origin under a never-routed path, so search text
+// and filter binds never appear in a cache URL. Ages are enforced
+// from the stored timestamp with the same 60s TTL / 5min stale
+// window as the in-isolate tier; a malformed entry is ignored.
+function facetEdgeCache(): Cache | undefined {
+  try {
+    const candidate = (globalThis as { caches?: CacheStorage })
+      .caches?.default;
+    if (candidate && typeof candidate.match === 'function'
+        && typeof candidate.put === 'function') return candidate;
+  } catch { /* cache unavailable */ }
+  return undefined;
+}
+async function facetEdgeRequest(
+  origin: string, rawKey: string,
+): Promise<Request | null> {
+  try {
+    const digest = await crypto.subtle.digest(
+      'SHA-256', new TextEncoder().encode(rawKey));
+    const hex = [...new Uint8Array(digest)]
+      .map((b) => b.toString(16).padStart(2, '0')).join('');
+    return new Request(`${origin}/__facet-cache/v1/${hex}`);
+  } catch { return null; }
+}
+function validFacetPayload(
+  value: unknown,
+): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return null;
+  }
+  const v = value as Record<string, unknown>;
+  const namedOk = (rows: unknown, max: number): boolean =>
+    Array.isArray(rows) && rows.length <= max && rows.every((row) =>
+      row !== null && typeof row === 'object' && !Array.isArray(row));
+  const price = v.price as Record<string, unknown> | null;
+  if (!namedOk(v.categories, 24) || !namedOk(v.cities, 24)
+      || !namedOk(v.conditions, 3)
+      || !price || typeof price !== 'object' || Array.isArray(price)
+      || typeof price.total !== 'number'
+      || typeof price.priced !== 'number') return null;
+  return v;
+}
+async function readFacetEdge(
+  origin: string, rawKey: string,
+): Promise<{ storedAt: number; facets: Record<string, unknown> }
+  | null> {
+  const cache = facetEdgeCache();
+  if (!cache) return null;
+  const keyRequest = await facetEdgeRequest(origin, rawKey);
+  if (!keyRequest) return null;
+  try {
+    const hit: unknown = await cache.match(keyRequest);
+    if (!(hit instanceof Response)) return null;
+    const body: unknown = await hit.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return null;
+    }
+    const storedAt = (body as Record<string, unknown>).storedAt;
+    const facets = validFacetPayload(
+      (body as Record<string, unknown>).facets);
+    if (typeof storedAt !== 'number' || !Number.isFinite(storedAt)
+        || storedAt > Date.now() + 60_000 || !facets) return null;
+    return { storedAt, facets };
+  } catch { return null; }
+}
+async function writeFacetEdge(
+  origin: string, rawKey: string, facets: Record<string, unknown>,
+): Promise<void> {
+  const cache = facetEdgeCache();
+  if (!cache) return;
+  const keyRequest = await facetEdgeRequest(origin, rawKey);
+  if (!keyRequest) return;
+  try {
+    await cache.put(keyRequest, new Response(
+      JSON.stringify({ storedAt: Date.now(), facets }),
+      { headers: {
+        'content-type': 'application/json',
+        // Entry may live for the stale window; freshness is
+        // enforced from storedAt on read, never from this header.
+        'cache-control': `public, max-age=${FACET_STALE_MS / 1000}`,
+      } }));
+  } catch { /* best effort: in-isolate tier still applies */ }
+}
 async function viewerHasExclusions(
   db: D1Database, country: string, viewerId: string,
 ): Promise<boolean> {
@@ -2042,18 +2134,37 @@ async function browseListings(
       // 60s in-isolate facet cache (see facetCache above): public
       // variant unless this viewer actually has hidden/blocked rows.
       let facetKey: string | null = null;
+      // Default scoped: only a proven public variant may use the
+      // shared edge tier (see readFacetEdge above).
+      let facetViewerScoped = true;
       let facetPerDb = facetCache.get(db);
       if (!facetPerDb) { facetPerDb = new Map(); facetCache.set(db, facetPerDb); }
       try {
         const viewerScoped = hideForViewer !== null
           && await viewerHasExclusions(db, country, hideForViewer);
+        facetViewerScoped = viewerScoped;
         const rawKey = JSON.stringify([country, fts,
           viewerScoped ? hideForViewer : null,
           facetParts.filter((part) => part.name !== 'viewer')
             .map((part) => [part.name, part.text, part.binds])]);
         facetKey = rawKey.length <= 4096 ? rawKey : null;
       } catch { facetKey = null; }
-      const facetHit = facetKey ? facetPerDb.get(facetKey) : undefined;
+      let facetHit = facetKey ? facetPerDb.get(facetKey) : undefined;
+      if (facetKey && !facetViewerScoped
+          && !(facetHit
+            && Date.now() - facetHit.storedAt <= FACET_CACHE_TTL_MS)) {
+        // Cold isolate (or expired in-isolate entry): the shared
+        // edge tier may still hold this public variant. A fresh
+        // edge entry skips the scan entirely; a stale one feeds
+        // the stale-while-revalidate path below.
+        const edgeHit = await readFacetEdge(url.origin, facetKey);
+        if (edgeHit && (!facetHit
+            || edgeHit.storedAt > facetHit.storedAt)) {
+          facetHit = edgeHit;
+          evictOldest(facetPerDb, FACET_CACHE_MAX);
+          facetPerDb.set(facetKey, edgeHit);
+        }
+      }
       if (facetHit
           && Date.now() - facetHit.storedAt <= FACET_CACHE_TTL_MS) {
         facets = facetHit.facets;
@@ -2217,6 +2328,9 @@ async function browseListings(
             evictOldest(facetPerDb, FACET_CACHE_MAX);
             facetPerDb.set(facetKey,
               { storedAt: Date.now(), facets: value });
+            if (!facetViewerScoped) {
+              void writeFacetEdge(url.origin, facetKey, value);
+            }
           }
         };
         if (facetKey) {

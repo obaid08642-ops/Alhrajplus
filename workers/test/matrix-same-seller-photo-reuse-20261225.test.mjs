@@ -266,7 +266,7 @@ test('preview/create/partial-hash honesty; dedupe replay safe', async () => {
   const body = { title: 'كنبة جديدة للبيع',
     description: 'وصف كافٍ للإعلان',
     category_id: 'eg-cat-furniture', city_id: 'city-cairo',
-    price_minor: 1_000_000, price_type: 'fixed', attrs: {},
+    price_minor: 1_000_000, price_type: 'fixed', attrs: { furniture_type: 'dining_table', condition: 'used' },
     client_id: 'reuse-dedupe-2212' };
   const created = await call(db, '/api/listings', {
     method: 'POST', tok: await token('u-a'), body,
