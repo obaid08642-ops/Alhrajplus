@@ -183,7 +183,7 @@ export default function ProfileScreen() {
     return <ScrollView style={{
       flex: 1,
       backgroundColor: palette.bg
-    }} contentContainerStyle={{ paddingBottom: 32 }}>
+    }} contentContainerStyle={{ paddingBottom: tabBarClearanceOf(insets.bottom) }}>
                 <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={palette.bg} />
                 <View testID="profile-guest" style={[s.guestWrap, {
         paddingTop: topInset + 60

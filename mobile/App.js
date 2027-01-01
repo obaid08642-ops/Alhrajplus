@@ -463,7 +463,7 @@ function Navigation() {
                 <Stack.Screen name="Chat" getComponent={getChatScreen} options={{ headerShown: false }} />
                 <Stack.Screen name="Search" getComponent={getSearchScreen} options={{ headerShown: false }} />
                 <Stack.Screen name="Categories" getComponent={getCategoriesScreen} options={{ title: t("التصنيفات") }} />
-                <Stack.Screen name="CategoryListings" getComponent={getCategoryListingsScreen} options={({ route }) => ({ title: route.params?.name || "" })} />
+                <Stack.Screen name="CategoryListings" getComponent={getCategoryListingsScreen} options={({ route }) => ({ title: route.params?.name || t("التصنيفات") })} />
                 <Stack.Screen name="Notifications" getComponent={getNotificationsScreen} options={{ title: t("الإشعارات") }} />
                 <Stack.Screen name="NotifSettings" getComponent={getNotifSettingsScreen} options={{ title: t("إعدادات الإشعارات") }} />
                 <Stack.Screen name="SavedSearches" getComponent={getSavedSearchesScreen} options={{ title: t("الأبحاث المحفوظة") }} />

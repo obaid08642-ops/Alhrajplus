@@ -17,7 +17,7 @@ const FLAT_PERF = {
   removeClippedSubviews: true
 };
 import { SvgXml } from "react-native-svg";
-import { CHAT_BG_SVG } from "../components/chatBgSvg";
+import { CHAT_BG_SVG, CHAT_BG_SVG_DARK } from "../components/chatBgSvg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute, useFocusEffect } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
@@ -1980,8 +1980,8 @@ const s = makeStyles(palette);
             {/* Fixed chat background — single absolute layer behind EVERYTHING
                 (header, messages, composer). Lifted out of the messages
                 container so it can never scroll with the FlatList. */}
-            {!isDark && <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
-              <SvgXml xml={CHAT_BG_SVG} width="100%" height="100%" preserveAspectRatio="xMidYMid slice" />
+            {<View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
+              <SvgXml xml={isDark ? CHAT_BG_SVG_DARK : CHAT_BG_SVG} width="100%" height="100%" preserveAspectRatio="xMidYMid slice" />
             </View>}
             {/* Thread header */}
             <View style={[s.threadHeader, {
@@ -2345,7 +2345,7 @@ const s = makeStyles(palette);
             {/* Long-press action sheet — Reactions row at top + Reply / Forward / Copy */}
             {longPressMsg && <Modal visible transparent animationType="fade" onRequestClose={() => setLongPressMsg(null)}>
                 <View style={s.lpBg}>
-                    <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={() => setLongPressMsg(null)} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
+                    <Pressable accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={() => setLongPressMsg(null)} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
                     <View style={s.lpSheet}>
                         {/* Emoji reactions strip — WhatsApp-style */}
                         <View style={s.reactRow}>
@@ -2451,7 +2451,7 @@ function ForwardPicker({ src, onClose, currentUser, onForwarded }) {
     };
     return <Modal visible transparent animationType="fade" onRequestClose={onClose}>
         <View style={s.lpBg}>
-            <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={onClose} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
+            <Pressable accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
             <View style={[s.lpSheet, { maxHeight: "70%" }]}>
                 <Text style={s.fwdTitle}>{t("إعادة توجيه إلى")}</Text>
                 {loading ? <ActivityIndicator color={palette.primary} style={{ padding: 20 }} /> :

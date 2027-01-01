@@ -389,23 +389,23 @@ async function stampDemoFlags(
     .filter((id) => cleanId(id) !== null))].slice(0, 100);
   if (!ids.length) return;
   try {
-    // Chunked under D1's 100-bind cap: 100 ids + country threw on
-    // production D1 and the fail-closed catch below then labelled
-    // every real listing on a full page as a sample.
+    // json_each join forces one PK probe per page id (2 binds, no
+    // 100-bind chunking). The old country_code = ? AND id IN (...)
+    // shape let the planner range-scan a country-leading index
+    // instead -- measured scanning the whole country partition for
+    // a 24-id page on a 100k-listing SQLite replica, i.e. the stamp
+    // could cost more rows read than the browse page itself.
     const demo = new Map<string, number>();
-    for (let i = 0; i < ids.length; i += 90) {
-      const chunk = ids.slice(i, i + 90);
-      const marks = chunk.map(() => '?').join(',');
-      const found = await db.prepare(
-        'SELECT id, is_demo FROM listings WHERE country_code = ? ' +
-        `AND id IN (${marks})`,
-      ).bind(country, ...chunk).all<{ id: string; is_demo: unknown }>();
-      for (const r of safeRows<{ id: unknown; is_demo: unknown }>(
-        found?.results)) {
-        if (isPlainObj(r) && cleanId(r.id) !== null &&
-            (r.is_demo === 0 || r.is_demo === 1)) {
-          demo.set(r.id as string, r.is_demo);
-        }
+    const found = await db.prepare(
+      'SELECT l.id AS id, l.is_demo AS is_demo FROM json_each(?) j ' +
+      'CROSS JOIN listings l ON l.id = j.value WHERE l.country_code = ?',
+    ).bind(JSON.stringify(ids), country)
+      .all<{ id: string; is_demo: unknown }>();
+    for (const r of safeRows<{ id: unknown; is_demo: unknown }>(
+      found?.results)) {
+      if (isPlainObj(r) && cleanId(r.id) !== null &&
+          (r.is_demo === 0 || r.is_demo === 1)) {
+        demo.set(r.id as string, r.is_demo);
       }
     }
     for (const row of rows) {

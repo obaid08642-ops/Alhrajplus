@@ -133,7 +133,10 @@ export async function attachFullCards(
           'pc.slug AS parent_slug, pc.name_ar AS parent_name, ' +
           'city.name_ar AS city_name, reg.name_ar AS region_name, ' +
           'dist.name_ar AS district_name ' +
-          'FROM listings l ' +
+          // CROSS JOIN json_each first: country+IN let the planner
+          // scan the country partition for one card page instead of
+          // probing the listings PK per id (see stampDemoFlags).
+          'FROM json_each(?) j CROSS JOIN listings l ON l.id = j.value ' +
           'LEFT JOIN categories c ON c.id = l.category_id ' +
           'AND c.country_code = l.country_code ' +
           'LEFT JOIN categories pc ON pc.id = c.parent_id ' +
@@ -144,8 +147,8 @@ export async function attachFullCards(
           'AND reg.country_code = l.country_code ' +
           'LEFT JOIN locations dist ON dist.id = l.district_id ' +
           'AND dist.country_code = l.country_code ' +
-          'WHERE l.country_code = ? AND l.id IN (SELECT value FROM json_each(?))',
-        ).bind(country, idsJson).all<Row>();
+          'WHERE l.country_code = ?',
+        ).bind(idsJson, country).all<Row>();
         for (const r of safeRows<Row>(rows?.results)) {
           if (isPlainObj(r) && cleanId(r.id) !== null) {
             taxonomy.set(r.id as string, r);

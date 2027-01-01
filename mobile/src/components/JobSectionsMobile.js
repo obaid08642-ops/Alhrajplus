@@ -6,7 +6,7 @@ import api from "../api";
 import { uploadSignedUri } from "../signedUpload";
 import { theme } from "../theme";
 import { useAuth } from "../AuthContext";
-import { useI18n } from "../I18nContext";
+import { tr, useI18n } from "../I18nContext";
 import { buildSpecRows } from "./ListingSpecsMobile";
 import { thumbUrl } from "../imageUrl";
 import PriceDisplay from "./PriceDisplay";
@@ -863,7 +863,7 @@ export function ApplyModalMobile(props) { const { palette } = useThemeMode(); co
         <Modal visible={visible} transparent animationType="slide"
             onRequestClose={closeOf}>
             <View style={styles.modalBg}>
-                <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={closeOf} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
+                <Pressable accessibilityRole="button" accessibilityLabel={tr("إغلاق")} onPress={closeOf} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
                 <ScrollView style={styles.sheet} contentContainerStyle={{ padding: 20 }}>
                     <View style={styles.sheetHeader}>
                         <View style={{ flex: 1 }}>

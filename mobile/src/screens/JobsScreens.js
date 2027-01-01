@@ -226,7 +226,7 @@ export function MyApplicationsScreen(props) { const { palette } = useThemeMode()
     if (!user) return (<View testID="my-applications-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 16, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
     <TouchableOpacity testID="my-applications-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => navigateOf(navigation, "Login", { returnTo: "MyApplications" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
-      <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+      <Text style={{ color: palette.onPrimary, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
     </TouchableOpacity>
   </View>);
     return (
@@ -605,7 +605,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     tab: { minHeight: 44, justifyContent: "center", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: themeColors.surfaceElevated },
     tabActive: { backgroundColor: themeColors.primary },
     tabText: { color: themeColors.text, fontWeight: "700", fontSize: 14 },
-    tabTextActive: { color: palette.onMedia },
+    tabTextActive: { color: palette.onPrimary },
     hint: { color: themeColors.textMuted, fontSize: 12, marginBottom: 12 },
     errorText: { color: palette.danger, fontSize: 12, marginBottom: 10 },
     empty: { color: themeColors.textMuted, textAlign: "center", paddingVertical: 36, fontSize: 14 },
@@ -626,11 +626,11 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     companyHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
     companyAvatar: { width: 64, height: 64, borderRadius: 18 },
     companyAvatarFallback: { width: 64, height: 64, borderRadius: 18, backgroundColor: themeColors.primary, alignItems: "center", justifyContent: "center" },
-    companyAvatarText: { color: palette.onMedia, fontWeight: "900", fontSize: 26 },
+    companyAvatarText: { color: palette.onPrimary, fontWeight: "900", fontSize: 26 },
     companyName: { color: themeColors.text, fontWeight: "900", fontSize: 20 },
-    verifiedNote: { color: themeColors.primaryHover, fontWeight: "700", fontSize: 12, marginTop: 4 },
+    verifiedNote: { color: themeColors.primaryText, fontWeight: "700", fontSize: 12, marginTop: 4 },
     contactBtn: { backgroundColor: themeColors.primary, borderRadius: 14, paddingVertical: 12, alignItems: "center", marginTop: 14 },
-    contactBtnText: { color: palette.onMedia, fontWeight: "700", fontSize: 14 },
+    contactBtnText: { color: palette.onPrimary, fontWeight: "700", fontSize: 14 },
     sectionTitle: { color: themeColors.text, fontWeight: "900", fontSize: 16, marginTop: 14, marginBottom: 10 },
     loadMoreBtn: { backgroundColor: themeColors.surfaceElevated, borderRadius: 14, paddingVertical: 12, alignItems: "center", marginTop: 4 },
     loadMoreText: { color: themeColors.text, fontWeight: "700", fontSize: 14 },

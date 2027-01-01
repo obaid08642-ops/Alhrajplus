@@ -150,7 +150,7 @@ export default function ChatSafetyBannerMobile(props) { const { palette } = useT
             accessibilityRole="button" accessibilityLabel={t("إبلاغ عن الرسالة")}
             accessibilityState={{ disabled: reportedFor === flagged.latestId }}
             testID="chat-safety-report-btn">
-            <Flag size={16} color={palette.onMedia} />
+            <Flag size={16} color={palette.onDanger} />
             <Text style={styles.reportText}>{t("إبلاغ عن الرسالة")}</Text>
           </TouchableOpacity>
           <TouchableOpacity

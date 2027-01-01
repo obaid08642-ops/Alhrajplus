@@ -114,6 +114,16 @@ code { font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New", mon
         --on-success: #FFFFFF;
         --on-warning: #FFFFFF;
         --on-media: #FFFFFF;
+        /* Always-dark surfaces (calls, toast, admin sidebar) keep
+           these values in BOTH themes: the theme-flipping tokens
+           (--text-muted/--warning/--on-danger/--primary-tint) are
+           tuned for the page surface and collapse on brand-black
+           (dark --on-danger is #161616 = black-on-black). */
+        --on-media-muted: #A1A1A8;
+        --on-media-accent: #FFB88A;
+        --on-media-danger: #FF6B6B;
+        --on-media-warning: #F5B544;
+        --on-media-success: #4CC38A;
         --danger-bg: #FDECEA;
         --success-bg: #EAF6EF;
         --warning-bg: #FFF4D6;
@@ -236,6 +246,16 @@ code { font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New", mon
         --on-success: #161616;
         --on-warning: #161616;
         --on-media: #FFFFFF;
+        /* Always-dark surfaces (calls, toast, admin sidebar) keep
+           these values in BOTH themes: the theme-flipping tokens
+           (--text-muted/--warning/--on-danger/--primary-tint) are
+           tuned for the page surface and collapse on brand-black
+           (dark --on-danger is #161616 = black-on-black). */
+        --on-media-muted: #A1A1A8;
+        --on-media-accent: #FFB88A;
+        --on-media-danger: #FF6B6B;
+        --on-media-warning: #F5B544;
+        --on-media-success: #4CC38A;
         --danger-bg: #3A1714;
         --success-bg: #12301F;
         --warning-bg: #33270A;

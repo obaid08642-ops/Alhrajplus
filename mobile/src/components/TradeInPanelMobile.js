@@ -126,7 +126,7 @@ export default function TradeInPanelMobile({ listing, user, onLogin }) { const {
             accessibilityRole="button" accessibilityLabel={t("إرسال طلب الاستبدال")}
             accessibilityState={{ disabled: busy || !brand || !model || !value, busy }}>
             {busy
-              ? <ActivityIndicator color={palette.onMedia} />
+              ? <ActivityIndicator color={palette.onPrimary} />
               : <Text style={styles.btnText}>{t("إرسال طلب الاستبدال")}</Text>}
           </TouchableOpacity>
         </View>

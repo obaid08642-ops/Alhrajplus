@@ -31,7 +31,9 @@
 // 501. Scores/aggregates come only from real inputs behind their
 // honesty gates. Direct classifieds only: reserve/trade-in record
 // buyer<->seller intent; no payment, escrow, shipping or guarantee.
-import { DEMO_LISTING_CODE, isDemoListing } from './demo-guard.ts';
+import {
+  DEMO_LISTING_CODE, isDemoListing, isMissingDemoColumn,
+} from './demo-guard.ts';
 import type { Env } from './env.ts';
 import { resolveAiProviderKey } from './ai-provider.mjs';
 import { json, jsonNoStore, errorJson, methodNotAllowed, notImplemented } from './http.ts';
@@ -1707,15 +1709,29 @@ async function pricePositionRoute(
   const comparable = async (
     scopeSql: string, binds: unknown[],
   ): Promise<number[]> => {
-    const results = allResults(await db.prepare(
-      'SELECT price_minor FROM listings WHERE country_code = ? ' +
-      "AND status = 'active' AND deleted_at IS NULL " +
-      'AND (expires_at IS NULL OR expires_at > ?) ' +
-      "AND price_type IN ('fixed', 'negotiable') " +
-      'AND price_minor IS NOT NULL AND price_minor > 0 ' +
-      'AND currency_code = ? AND id <> ? ' +
-      `${scopeSql} ORDER BY created_at DESC, id DESC LIMIT 500`,
-    ).bind(country, now, row.currency_code, id, ...binds).all());
+    // Samples and non-active sellers never move the price bar
+    // (owner law); only a pre-0020 schema may drop the demo clause.
+    const comparableSql = (demo: string) =>
+      'SELECT l.price_minor FROM listings l ' +
+      'JOIN users u ON u.id = l.seller_id ' +
+      'AND u.country_code = l.country_code ' +
+      'WHERE l.country_code = ? ' +
+      "AND l.status = 'active' AND l.deleted_at IS NULL " +
+      'AND (l.expires_at IS NULL OR l.expires_at > ?) ' +
+      "AND l.price_type IN ('fixed', 'negotiable') " +
+      'AND l.price_minor IS NOT NULL AND l.price_minor > 0 ' +
+      'AND l.currency_code = ? AND l.id <> ? ' +
+      "AND u.status = 'active' AND u.deleted_at IS NULL" + demo + ' ' +
+      `${scopeSql} ORDER BY l.created_at DESC, l.id DESC LIMIT 500`;
+    let results;
+    try {
+      results = allResults(await db.prepare(comparableSql(' AND l.is_demo = 0'))
+        .bind(country, now, row.currency_code, id, ...binds).all());
+    } catch (err) {
+      if (!isMissingDemoColumn(err)) throw err;
+      results = allResults(await db.prepare(comparableSql(''))
+        .bind(country, now, row.currency_code, id, ...binds).all());
+    }
     return results.slice(0, 500).flatMap((r) => {
       const price = isObj(r) ? intIn(r.price_minor, 1, 100000000000000)
         : null;
@@ -1724,13 +1740,13 @@ async function pricePositionRoute(
   };
   const scopes: [string, string, unknown[]][] = [
     ['city_subcategory',
-      'AND category_id = ? AND city_id = ?',
+      'AND l.category_id = ? AND l.city_id = ?',
       [row.category_id, row.city_id]],
-    ['country_subcategory', 'AND category_id = ?', [row.category_id]],
+    ['country_subcategory', 'AND l.category_id = ?', [row.category_id]],
   ];
   if (row.category_parent_id) {
     scopes.push(['country_category',
-      'AND category_id IN (SELECT id FROM categories ' +
+      'AND l.category_id IN (SELECT id FROM categories ' +
       'WHERE country_code = ? AND (id = ? OR parent_id = ?))',
       [country, row.category_parent_id, row.category_parent_id]]);
   }

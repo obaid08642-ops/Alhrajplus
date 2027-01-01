@@ -97,8 +97,8 @@ import {
 import {
   CACHE_TIERS, cacheTagsFor, etagMatches, isPreciseGeoSearch,
   isPrivateCachePath, localInvalidationKeys, normalizeCacheKey,
-  purgeTagsForMutation, semiStaticCacheKey,
-  semiStaticInvalidationPrefixes, semiStaticPolicy,
+  purgeTagsForMutation, semiStaticCacheKey, seoLocalInvalidationKeys,
+  seoPathCountry, semiStaticInvalidationPrefixes, semiStaticPolicy,
   type SemiStaticPolicy,
 } from './public-cache.mjs';
 import { readReplicaEnabled, replicaEnv } from './read-replica.mjs';
@@ -746,7 +746,18 @@ async function handleRequestChecked(
   // URL and uncontradicted by country headers, so the URL is a safe
   // country-scoped key. Stored/shared copies carry no CORS or cookie
   // headers; each request recomputes its own in withSecurityHeaders.
-  const country = explicitCountry(url0);
+  // Canonical SEO surfaces scope the country in the path (/{cc}/...)
+  // with no query param; seoPathCountry resolves exactly those
+  // audited shapes so sitemap/SEO HTML get the same Cache-API +
+  // coalescing treatment as explicit-country API reads. A query
+  // country that contradicts the path country is phase7's 400 and
+  // must never share: explicitCountry wins only when it agrees.
+  const queryCountry = explicitCountry(url0);
+  const pathCountry = seoPathCountry(url0.pathname);
+  const country = pathCountry !== null
+    ? (queryCountry === null || queryCountry === pathCountry
+      ? pathCountry : null)
+    : queryCountry;
   // Only an explicit X-Country-Code header can contradict the URL
   // country. cf-ipcountry must NOT: no handler reads it to select a
   // variant (explicit URL country wins), so treating IP country as
@@ -1144,6 +1155,27 @@ async function handleRequestChecked(
             if (candidate && typeof candidate.delete === 'function') {
               for (const key of localInvalidationKeys(
                 url0.origin, listingTag.slice('listing-'.length))) {
+                jobs.push(Promise.resolve(candidate.delete(key))
+                  .catch(() => undefined));
+              }
+            }
+          } catch { /* local delete is best-effort */ }
+        }
+        // Nameable SEO surfaces (sitemap index/static/page-1, feed,
+        // llms) of every purged country: the tag purge reaches the
+        // front cache, these deletes reach this datacenter's
+        // Cache API, so a publish is in the sitemap immediately
+        // despite the longer SEO edge TTL.
+        const seoCountries = tags
+          .filter((t) => t.startsWith('listings-'))
+          .map((t) => t.slice('listings-'.length));
+        if (seoCountries.length > 0) {
+          try {
+            const candidate = (globalThis as { caches?: CacheStorage })
+              .caches?.default;
+            if (candidate && typeof candidate.delete === 'function') {
+              for (const key of seoLocalInvalidationKeys(
+                url0.origin, seoCountries)) {
                 jobs.push(Promise.resolve(candidate.delete(key))
                   .catch(() => undefined));
               }

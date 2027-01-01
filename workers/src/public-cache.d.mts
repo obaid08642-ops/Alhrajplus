@@ -23,6 +23,10 @@ export declare function purgeTagsForMutation(
   known?: { country?: string | null; id?: string | null } | null,
 ): string[];
 export declare function localInvalidationKeys(origin: string, listingId: string): string[];
+export declare function seoPathCountry(pathname: string): string | null;
+export declare function seoLocalInvalidationKeys(
+  origin: string, countries: string[],
+): string[];
 export declare function etagMatches(
   ifNoneMatch: string | null | undefined, etag: string,
 ): boolean;

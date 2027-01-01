@@ -176,8 +176,8 @@ export default function CoinsScreen({ navigation }) {
           accessibilityLabel={t("ترقية الإعلان بالعملات المكتسبة")}
           onPress={() => { try { navigation?.navigate?.("MyListings"); } catch (_) {} }}
           style={styles.upgradeBtn}>
-          <Sparkles size={18} color={palette.onMedia} />
-          <Text style={styles.primaryBtnText}>{t("ترقية الإعلان بالعملات المكتسبة")}</Text>
+          <Sparkles size={18} color={palette.onWarning} />
+          <Text style={[styles.primaryBtnText, { color: palette.onWarning }]}>{t("ترقية الإعلان بالعملات المكتسبة")}</Text>
         </TouchableOpacity>
       </View>
 
@@ -254,7 +254,7 @@ export default function CoinsScreen({ navigation }) {
           onPress={shareLink}
           style={[styles.primaryBtn, { backgroundColor: palette.primary, marginTop: 10 },
             !link && { opacity: 0.5 }]}>
-          <Share2 size={18} color={palette.onMedia} />
+          <Share2 size={18} color={palette.onPrimary} />
           <Text style={styles.primaryBtnText}>{t("مشاركة رابط الدعوة")}</Text>
         </TouchableOpacity>
       </View>
@@ -336,7 +336,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     gap: 6, alignSelf: "flex-start", minHeight: 48,
     borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10,
   },
-  primaryBtnText: { color: palette.onMedia, fontWeight: "700", fontSize: 14 },
+  primaryBtnText: { color: palette.onPrimary, fontWeight: "700", fontSize: 14 },
   linkBox: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginTop: 12 },
   empty: { textAlign: "center", fontSize: 12, padding: 24 },
   txRow: {

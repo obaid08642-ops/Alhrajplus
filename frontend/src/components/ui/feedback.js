@@ -5,27 +5,27 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Button, reducedMotion } from "./primitives";
 import { Icon } from "./Icon";
 import { tr } from "@/contexts/I18nContext";
+import useFocusTrap from "@/hooks/useFocusTrap";
 
-function useEscape(open, onClose) {
-    useEffect(() => {
-        if (!open) return undefined;
-        const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
-        document.addEventListener("keydown", onKey);
-        return () => document.removeEventListener("keydown", onKey);
-    }, [open, onClose]);
-}
 
 /** Bottom sheet: drag handle, pointer drag with snap points
  *  (fractions of viewport height), spring settle, safe-area bottom
  *  padding. Dragging below the lowest snap dismisses. */
-export function BottomSheet({ open, onClose, title, children, footer,
+export function BottomSheet({ open, ...rest }) {
+    // Inner sheet mounts only while open so useFocusTrap (mount-only
+    // by contract) actually arms: aria-modal without a trap let Tab
+    // escape into the page behind the filter sheet, focus never
+    // entered it, and never returned to the opener.
+    if (!open) return null;
+    return <BottomSheetInner {...rest} />;
+}
+
+function BottomSheetInner({ onClose, title, children, footer,
                               snapPoints = [0.5, 0.92], initialSnap = 0 }) {
     const [snap, setSnap] = useState(initialSnap);
     const [dragY, setDragY] = useState(null);
     const startRef = useRef(null);
-    useEscape(open, onClose);
-    useEffect(() => { if (open) setSnap(initialSnap); }, [open, initialSnap]);
-    if (!open) return null;
+    const trapRef = useFocusTrap(onClose);
     const vh = typeof window !== "undefined" ? window.innerHeight : 800;
     // dvh (not innerHeight px): mobile browser chrome shrinking the
     // visible viewport must shrink the sheet with it, or the footer
@@ -57,7 +57,7 @@ export function BottomSheet({ open, onClose, title, children, footer,
             position: "fixed", inset: 0, background: "var(--overlay)",
             zIndex: 90, display: "flex", alignItems: "flex-end",
         }}>
-            <div role="dialog" aria-modal="true" aria-label={title}
+            <div role="dialog" aria-modal="true" aria-label={title} ref={trapRef}
                  style={{
                      width: "100%", maxWidth: 640, margin: "0 auto",
                      height, maxHeight: "96dvh", display: "flex",
@@ -140,9 +140,13 @@ export function BottomSheet({ open, onClose, title, children, footer,
     );
 }
 
-export function Dialog({ open, onClose, title, children, actions }) {
-    useEscape(open, onClose);
+export function Dialog({ open, ...rest }) {
     if (!open) return null;
+    return <DialogInner {...rest} />;
+}
+
+function DialogInner({ onClose, title, children, actions }) {
+    const trapRef = useFocusTrap(onClose);
     return (
         <div role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} style={{
             position: "fixed", inset: 0, background: "var(--overlay)",
@@ -151,7 +155,7 @@ export function Dialog({ open, onClose, title, children, actions }) {
             paddingTop: "calc(20px + var(--safe-top))",
             paddingBottom: "calc(20px + var(--safe-bottom))",
         }}>
-            <div role="dialog" aria-modal="true" aria-label={title}
+            <div role="dialog" aria-modal="true" aria-label={title} ref={trapRef}
                  style={{
                      width: "100%", maxWidth: 420, background: "var(--surface)",
                      color: "var(--text)", borderRadius: "var(--radius-card)",
@@ -204,8 +208,8 @@ export function Toast({ message, tone = "info", actionLabel, onAction,
         return () => clearTimeout(id);
     }, [duration, onDismiss]);
     const icon = tone === "success" ? "check" : tone === "danger" ? "alert" : "bell";
-    const iconColor = tone === "success" ? "var(--success)"
-        : tone === "danger" ? "var(--danger)" : "var(--primary)";
+    const iconColor = tone === "success" ? "var(--on-media-success)"
+        : tone === "danger" ? "var(--on-media-danger)" : "var(--on-media-accent)";
     return (
         <div role="status" style={{
             pointerEvents: "auto", display: "flex", alignItems: "center",

@@ -15,7 +15,7 @@ import {
 import api, { formatApiError } from "../api";
 import { isOcrProviderUnavailable } from "../privacyAck";
 import { colors, radius } from "../theme";
-import { useI18n } from "../I18nContext";
+import { tr, useI18n } from "../I18nContext";
 import { toLatinDigits } from "../latinDigits";
 // --- watch-0512 hardening helpers (correct-data behaviour preserved) ---
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
@@ -208,13 +208,13 @@ function ActionModal({ visible, title, onClose, children, onSubmit,
         <Modal visible={visible === true} transparent animationType="slide"
             onRequestClose={close}>
             <View style={s.overlay}>
-                <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={close} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
+                <Pressable accessibilityRole="button" accessibilityLabel={tr("إغلاق")} onPress={close} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
                 <View style={s.sheet}>
                     <View style={s.titleRow}>
                         <Text style={[s.title, { flex: 1 }]}>{textOf(title, 200)}</Text>
                         <TouchableOpacity onPress={close}
                             style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
-                            accessibilityLabel="إغلاق" accessibilityRole="button">
+                            accessibilityLabel={tr("إغلاق")} accessibilityRole="button">
                             <X size={22} color={palette.text} />
                         </TouchableOpacity>
                     </View>

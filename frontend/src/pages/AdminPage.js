@@ -362,7 +362,7 @@ export default function AdminPage() {
                                 <button key={tb.key} type="button" data-testid={`admin-palette-${tb.key}`} onClick={() => openTab(tb.key)} className="w-full flex items-center gap-3 px-3 min-h-[48px] rounded-xl hover:bg-[var(--surface-elevated)] text-start">
                                     <tb.icon className="w-4 h-4 text-[var(--primary-text)] shrink-0" />
                                     <span className="font-arabic font-bold text-sm text-[var(--text)]">{tb.label}</span>
-                                    {safeFavorites.includes(tb.key) && <Star className="w-4 h-4 text-[var(--lime)] ms-auto" fill="currentColor" />}
+                                    {safeFavorites.includes(tb.key) && <Star className="w-4 h-4 text-[var(--accent-text)] ms-auto" fill="currentColor" />}
                                 </button>
                             ))}
                             {paletteResults.length === 0 && <div className="p-6 text-center text-sm font-arabic-body text-[var(--text-muted)]">{tr("لا توجد نتائج")}</div>}

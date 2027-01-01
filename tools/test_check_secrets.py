@@ -25,6 +25,17 @@ def main() -> int:
         ("VAPID_" + "PRIVATE_KEY=<REDACTED-rotate-immediately>", "doc.md", False),
         ("ADMIN_" + "PASSWORD=${ADMIN_PASSWORD:?required}", "run.sh", False),
         ("--set-secrets=JWT_" + "SECRET=JWT_SECRET:latest", "build.yaml", False),
+        # Provider token shapes flag everywhere, code included
+        # (values built by concatenation so this file stays clean).
+        ("gh" + "p_" + "A" * 24, "fixture.test.mjs", True),
+        ("AK" + "IA" + "B" * 16, "src/app.ts", True),
+        ("AI" + "za" + "C" * 33, "src/app.ts", True),
+        ("re" + "_" + "D" * 24, "src/app.ts", True),
+        ("123456789" + ":AA" + "E" * 33, "src/app.ts", True),
+        ("sk" + "-" + "F" * 24, "doc.md", True),
+        # Ordinary identifiers/prose must not flag.
+        ("const restore_point = 'recovery';", "src/app.ts", False),
+        ("see sk-123 short example", "doc.md", False),
         # Synthetic assignment in code fixtures is out of assignment scope.
         ("const X_" + "SECRET = '" + "B" * 40 + "';", "fixture.test.mjs", False),
     ]

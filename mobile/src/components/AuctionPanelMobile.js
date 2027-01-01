@@ -613,7 +613,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
               style={[styles.bidBtn, (busy || !amount) && { opacity: 0.5 }]}
               testID="auction-bid-submit"
             >
-              <Gavel size={18} color={palette.onMedia} />
+              <Gavel size={18} color={palette.onPrimary} />
               <Text style={styles.bidBtnText}>{busy ? t("جاري الإيداع...") : t("زايد الآن")}</Text>
             </TouchableOpacity>
           </View>
@@ -626,7 +626,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
               style={[styles.buyNowBtn, busy && { opacity: 0.5 }]}
               testID="auction-buy-now"
             >
-              <Zap size={18} color={palette.onMedia} />
+              <Zap size={18} color={palette.onLime} />
               <Text style={styles.bidBtnText}>{t("اشتر الآن")} — {fmt(buyNow)} {t(currency)}</Text>
             </TouchableOpacity>
           )}

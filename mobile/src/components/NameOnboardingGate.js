@@ -66,7 +66,7 @@ export default function NameOnboardingGate() { const { palette } = useThemeMode(
           <TouchableOpacity testID="name-gate-save" onPress={save} disabled={busy} accessibilityRole="button"
             accessibilityLabel={t("حفظ")} accessibilityState={{ disabled: busy, busy }}
             style={{ backgroundColor: palette.primary, borderRadius: 12, minHeight: 52, alignItems: "center", justifyContent: "center", opacity: busy ? 0.5 : 1 }}>
-            {busy ? <ActivityIndicator color={colors.onMedia} /> : <Text style={{ color: colors.onMedia, fontWeight: "700", fontSize: 14 }}>{t("حفظ")}</Text>}
+            {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={{ color: colors.onPrimary, fontWeight: "700", fontSize: 14 }}>{t("حفظ")}</Text>}
           </TouchableOpacity>
           <TouchableOpacity testID="name-gate-skip" onPress={skip} accessibilityRole="button"
             accessibilityLabel={t("لاحقًا")} style={{ minHeight: 48, alignItems: "center", justifyContent: "center" }}>

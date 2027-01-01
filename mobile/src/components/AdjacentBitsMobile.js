@@ -20,7 +20,7 @@ function isoDayOffset(days) {
     const d = new Date(Date.now() + days * 86400000);
     return d.toISOString().slice(0, 10);
 }
-import { useI18n } from "../I18nContext";
+import { tr, useI18n } from "../I18nContext";
 import {
     CASH_DIFFERENCE_LABELS, MODE_LABELS, bundleTotals, isReserved,
     labelOf, modeOf, rentalDays,
@@ -309,7 +309,7 @@ function ActionModal(props) { const { palette } = useThemeMode(); const s = make
         <Modal visible={visible} transparent animationType="slide"
             onRequestClose={closeOf}>
             <View style={s.overlay}>
-                <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={closeOf} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
+                <Pressable accessibilityRole="button" accessibilityLabel={tr("إغلاق")} onPress={closeOf} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
                 <View style={s.sheet} accessibilityRole="text"
                     accessibilityLabel={title}>
                     <View style={s.titleRow}>
@@ -319,7 +319,7 @@ function ActionModal(props) { const { palette } = useThemeMode(); const s = make
                         <TouchableOpacity onPress={closeOf}
                             accessibilityRole="button"
                             style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
-                            accessibilityLabel="إغلاق">
+                            accessibilityLabel={tr("إغلاق")}>
                             <X size={22} color={safeGet(colors, "text")} />
                         </TouchableOpacity>
                     </View>

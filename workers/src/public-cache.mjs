@@ -256,6 +256,29 @@ function listingIdFromPath(pathname) {
   return ID_RE.test(id) ? id : null;
 }
 
+// Canonical SEO surfaces carry the country in the PATH (/{cc}/...),
+// never in a query param, so the router's explicit-country gate and
+// cacheTagsFor both missed them: sitemap/robots/llms/feed and the
+// listing/category/city HTML pages were never Cache-API/coalescing
+// eligible and carried no purge tag, so every crawler re-fetch past
+// the 60s s-maxage re-ran their aggregate scans in D1 (sitemap index
+// alone: COUNT + landing GROUP BY + MAX + seller EXISTS, each
+// scanning every active listing of the country). Only the audited
+// phase7 SEO shapes below resolve a path country; app/private
+// /{cc}/... routes never do.
+const SEO_PATH_RE = new RegExp(
+  '^/([a-z]{2})(?:/(?:sitemap\\.xml|robots\\.txt|llms(?:-full)?\\.txt'
+  + '|feed\\.(?:xml|atom)|sitemaps/[^/]+(?:/[^/]+)?'
+  + '|(?:listing|category|city|guides|model|market|jobs|compare)'
+  + '(?:/[^/]+){0,3}))$');
+export function seoPathCountry(pathname) {
+  if (typeof pathname !== 'string' || pathname.length > 512) return null;
+  const m = SEO_PATH_RE.exec(pathname);
+  if (!m) return null;
+  const cc = (m[1] ?? '').toUpperCase();
+  return SUPPORTED_COUNTRIES.includes(cc) ? cc : null;
+}
+
 /**
  * Cache-Tag values for a public response, assigned centrally by the
  * router so every variant of a URL carries identical tags (a Workers
@@ -263,8 +286,19 @@ function listingIdFromPath(pathname) {
  */
 export function cacheTagsFor(pathname, country) {
   if (typeof pathname !== 'string') return [];
-  const cc = typeof country === 'string' && COUNTRY_RE.test(country)
-    ? country : null;
+  const cc = (typeof country === 'string' && COUNTRY_RE.test(country)
+    ? country : null) ?? seoPathCountry(pathname);
+  // SEO/sitemap surfaces change on listing writes in their country:
+  // the listings-<cc> tag a publish/edit/delete already purges is
+  // what makes their longer edge TTL safe (see phase7 textResponse).
+  // Bare (unprefixed) sitemap/robots are country-independent bodies.
+  if (pathname === '/sitemap.xml' || pathname === '/robots.txt'
+      || pathname === '/sitemaps/global.xml') {
+    return SUPPORTED_COUNTRIES.map((c) => `listings-${c}`);
+  }
+  if (cc && seoPathCountry(pathname) === cc) {
+    return [`listings-${cc}`];
+  }
   if (pathname === '/api/meta/countries') {
     return ['taxonomy-all'];
   }
@@ -463,6 +497,35 @@ export function localInvalidationKeys(origin, listingId) {
         keys.push(`${origin}/api/listings/${encodeURIComponent(listingId)}?${query}`);
       }
     }
+  }
+  return keys;
+}
+
+/**
+ * Exact Cache-API keys for the nameable SEO surfaces of the given
+ * countries (the canonical no-query forms crawlers fetch). The
+ * front Workers Cache is purged by the listings-<cc> tag; this
+ * datacenter's Cache API is keyed by URL, so a listing mutation
+ * deletes these directly instead of leaving the sitemap/feed copy
+ * to its (now longer) TTL. Deeper sitemap pages and per-listing
+ * HTML variants are unnameable here and stay TTL/tag bounded.
+ */
+export function seoLocalInvalidationKeys(origin, countries) {
+  if (typeof origin !== 'string' || !/^https?:\/\/[^/]+$/.test(origin)) {
+    return [];
+  }
+  if (!Array.isArray(countries)) return [];
+  const keys = [`${origin}/sitemap.xml`, `${origin}/robots.txt`,
+    `${origin}/sitemaps/global.xml`];
+  for (const cc of countries) {
+    if (typeof cc !== 'string' || !SUPPORTED_COUNTRIES.includes(cc)) {
+      continue;
+    }
+    const p = `${origin}/${cc.toLowerCase()}`;
+    keys.push(`${p}/sitemap.xml`, `${p}/sitemaps/static.xml`,
+      `${p}/sitemaps/listings/1.xml`, `${p}/sitemaps/landings/1.xml`,
+      `${p}/sitemaps/sellers/1.xml`, `${p}/feed.xml`, `${p}/feed.atom`,
+      `${p}/llms.txt`, `${p}/llms-full.txt`);
   }
   return keys;
 }

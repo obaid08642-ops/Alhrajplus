@@ -3,6 +3,10 @@
 
 Scans `git ls-files` (or paths given as arguments) for:
   - PEM private-key blocks with a real base64 body
+  - high-confidence provider token shapes (GitHub/AWS/Google/Slack/
+    Stripe/OpenAI-style/Resend/Telegram/SendGrid/npm/GitLab), in any
+    file including code -- a real token pasted into a fixture is
+    still a leak, and these shapes have no synthetic lookalikes here
   - assignments to *_PRIVATE_KEY / *_SECRET / *_TOKEN / *_PASSWORD
     names carrying a long literal value
 
@@ -39,6 +43,22 @@ SKIP_NAMES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml"}
 
 CONFIG_SUFFIXES = {".md", ".yaml", ".yml", ".toml", ".txt", ".sh", ".env"}
 
+# Provider token shapes: prefix + length make false positives on
+# ordinary identifiers/prose negligible. Values are never printed.
+TOKEN_SHAPES = [
+    ("github-token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b")),
+    ("aws-access-key-id", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
+    ("google-api-key", re.compile(r"\bAIza[0-9A-Za-z_-]{30,}\b")),
+    ("slack-token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
+    ("stripe-key", re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b")),
+    ("openai-style-key", re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b")),
+    ("resend-key", re.compile(r"\bre_[A-Za-z0-9]{20,}\b")),
+    ("telegram-bot-token", re.compile(r"\b\d{8,10}:AA[A-Za-z0-9_-]{30,}\b")),
+    ("sendgrid-key", re.compile(r"\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}\b")),
+    ("npm-token", re.compile(r"\bnpm_[A-Za-z0-9]{30,}\b")),
+    ("gitlab-token", re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}\b")),
+]
+
 
 def findings_in_text(text: str, path: str = "") -> list[tuple[int, str]]:
     out: list[tuple[int, str]] = []
@@ -46,9 +66,14 @@ def findings_in_text(text: str, path: str = "") -> list[tuple[int, str]]:
         body = re.sub(r"[^A-Za-z0-9+/=]", "", m.group(1))
         if len(body) >= 40 and not PLACEHOLDER.search(body):
             out.append((text.count("\n", 0, m.start()) + 1, "pem-private-key"))
+    for rule, shape in TOKEN_SHAPES:
+        for m in shape.finditer(text):
+            if PLACEHOLDER.search(m.group(0)):
+                continue
+            out.append((text.count("\n", 0, m.start()) + 1, rule))
     # Assignment rule applies to docs/config, where a literal value is a
-    # leak; code/test fixtures use synthetic values by design. PEM rule
-    # above applies everywhere.
+    # leak; code/test fixtures use synthetic values by design. PEM and
+    # provider-token rules above apply everywhere.
     suffix = Path(path).suffix.lower()
     if path and suffix not in CONFIG_SUFFIXES and not Path(path).name.startswith(".env"):
         return out

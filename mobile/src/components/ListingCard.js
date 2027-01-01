@@ -253,7 +253,7 @@ function ListingCard(props) {
                         <LiquidHeart active={fav}><Heart size={18} color={fav ? palette.notify : palette.onMedia} fill={fav ? palette.notify : "transparent"} strokeWidth={2.5} /></LiquidHeart>
                     </TouchableOpacity>
                     <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: compareIds.includes(String(listingId)) }} accessibilityLabel={t("أضف للمقارنة")} onPress={async (e) => { try { e?.stopPropagation?.(); } catch (_) {} const r = await toggleCompare(listingId); if (r && r.ok === false) { try { showFeedback(t("المقارنة"), t("يمكنك مقارنة 4 إعلانات كحد أقصى")); } catch (_) {} } }} style={[styles.favBtn, styles.compareBtn, compareIds.includes(String(listingId)) && styles.compareBtnOn]} hitSlop={12} testID={`compare-btn-${listing.id}`}>
-                        <Scale size={18} color={palette.onMedia} strokeWidth={2.5} />
+                        <Scale size={18} color={compareIds.includes(String(listingId)) ? palette.onPrimary : palette.onMedia} strokeWidth={2.5} />
                     </TouchableOpacity>
                     <HideListingButtonMobile listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />
                 </View>
@@ -289,28 +289,28 @@ function ListingCard(props) {
                     <LiquidHeart active={fav}><Heart size={18} color={fav ? palette.notify : palette.onMedia} fill={fav ? palette.notify : "transparent"} strokeWidth={2.5} /></LiquidHeart>
                 </TouchableOpacity>
                 <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: compareIds.includes(String(listingId)) }} accessibilityLabel={t("أضف للمقارنة")} onPress={async (e) => { try { e?.stopPropagation?.(); } catch (_) {} const r = await toggleCompare(listingId); if (r && r.ok === false) { try { showFeedback(t("المقارنة"), t("يمكنك مقارنة 4 إعلانات كحد أقصى")); } catch (_) {} } }} style={[styles.favBtn, styles.compareBtn, compareIds.includes(String(listingId)) && styles.compareBtnOn]} hitSlop={12} testID={`compare-btn-${listing.id}`}>
-                    <Scale size={18} color={palette.onMedia} strokeWidth={2.5} />
+                    <Scale size={18} color={compareIds.includes(String(listingId)) ? palette.onPrimary : palette.onMedia} strokeWidth={2.5} />
                 </TouchableOpacity>
                 <HideListingButtonMobile listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />
                 {isOwner && status === "paused" && <View style={[styles.statusBadge, {
         backgroundColor: palette.warning
       }]} testID={`badge-paused-${listing.id}`}>
-                        <Text style={styles.statusText}>{t("موقوف مؤقتاً")}</Text>
+                        <Text style={[styles.statusText, { color: palette.onWarning }]}>{t("موقوف مؤقتاً")}</Text>
                     </View>}
                 {status === "sold" && <View style={[styles.statusBadge, {
         backgroundColor: palette.success
       }]} testID={`badge-sold-${listing.id}`}>
-                        <Text style={styles.statusText}>{t("تم البيع")}</Text>
+                        <Text style={[styles.statusText, { color: palette.onSuccess }]}>{t("تم البيع")}</Text>
                     </View>}
                 {status === "ended" && <View style={[styles.statusBadge, {
         backgroundColor: palette.secondary
       }]} testID={`badge-ended-${listing.id}`}>
-                        <Text style={styles.statusText}>{t("انتهى المزاد")}</Text>
+                        <Text style={[styles.statusText, { color: palette.secondaryFg }]}>{t("انتهى المزاد")}</Text>
                     </View>}
                 {status === "expired" && <View style={[styles.statusBadge, {
         backgroundColor: palette.secondary
       }]} testID={`badge-expired-${listing.id}`}>
-                        <Text style={styles.statusText}>{t("إعلان منتهٍ")}</Text>
+                        <Text style={[styles.statusText, { color: palette.secondaryFg }]}>{t("إعلان منتهٍ")}</Text>
                     </View>}
             </View>
             <View style={styles.body}>
@@ -327,7 +327,7 @@ function ListingCard(props) {
                     <MapPin size={16} color={palette.textMuted} />
                     <Text style={styles.muted} numberOfLines={1}>{[place, published].filter(Boolean).join(" · ")}</Text>
                     {trustTier && <View testID={`trust-badge-${trustTier}`} style={{ flexDirection: "row", alignItems: "center", gap: 2, marginStart: 4, backgroundColor: trustTier === "trusted" ? palette.success : palette.primary, borderRadius: 999, paddingHorizontal: 5, paddingVertical: 1 }}>
-                        <BadgeCheck size={16} color={palette.onMedia} />
+                        <BadgeCheck size={16} color={trustTier === "trusted" ? palette.onSuccess : palette.onPrimary} />
                         <Text style={{ color: trustTier === "trusted" ? palette.onSuccess : palette.onPrimary, fontSize: 12, fontWeight: "700" }}>{t({ trusted: "بائع موثوق", established: "بائع راسخ", contact_verified: "تواصل موثّق" }[trustTier])}</Text>
                     </View>}
                     <SellerTypeBadgeMobile sellerType={listing.seller_type} />

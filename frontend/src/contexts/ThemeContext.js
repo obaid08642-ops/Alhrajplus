@@ -67,6 +67,71 @@ const LEGACY_THEME_COLORS = new Set(("#89cff0 #6daee0 #0a1128 #d4af37 #4fb6e6 #2
     + "#0f1b3a #0f1a35 #151e32 #1e293b #6cc2ee #a8d8ea #e8c547 #b8941f #0b6fa4 #095a86 "
     + "#8a6d1f #f1f6fa #e8f2fa #0f172a #475569 #64748b #cbd5e1 #e2e8f0 #94a3b8 #334155 "
     + "#f8fafc #f1f5f9 #2563eb #60a5fa #10b981 #ef4444 #f59e0b #0f766e #01c9ff").split(" "));
+
+// A remote fill color must bring its own foreground: --on-primary /
+// --on-lime are tuned for the identity orange/lime, so an admin color
+// applied alone could leave black text on a dark fill (or white on a
+// light one). Parse hex/rgb/hsl (canvas-normalizes named colors in a
+// real browser); unparseable colors are not applied at all. The
+// black/white candidate pair guarantees >=4.58:1 for any fill.
+function rgbOf(color) {
+    if (typeof color !== "string") return null;
+    const v = color.trim().toLowerCase();
+    const hex = /^#([0-9a-f]{3,8})$/.exec(v);
+    if (hex) {
+        const h = hex[1];
+        if (h.length === 3 || h.length === 4) {
+            return [0, 1, 2].map((i) => parseInt(h[i] + h[i], 16));
+        }
+        if (h.length === 6 || h.length === 8) {
+            return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+        }
+        return null;
+    }
+    const fn = /^(rgba?|hsla?)\(([^()]+)\)$/.exec(v);
+    if (fn) {
+        const parts = fn[2].split(",").map((s) => s.trim());
+        if (fn[1].startsWith("rgb")) {
+            const rgb = parts.slice(0, 3).map((s) => (s.endsWith("%")
+                ? Math.round(Number(s.slice(0, -1)) * 2.55) : Number(s)));
+            return rgb.every((n) => Number.isFinite(n) && n >= 0 && n <= 255)
+                ? rgb : null;
+        }
+        const hue = Number.parseFloat(parts[0]) % 360;
+        const sat = Number.parseFloat(parts[1]) / 100;
+        const lig = Number.parseFloat(parts[2]) / 100;
+        if (![hue, sat, lig].every(Number.isFinite)) return null;
+        const c = (1 - Math.abs(2 * lig - 1)) * sat;
+        const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+        const m = lig - c / 2;
+        const seg = [[c, x, 0], [x, c, 0], [0, c, x],
+            [0, x, c], [x, 0, c], [c, 0, x]][Math.floor(((hue + 360) % 360) / 60)];
+        return seg.map((n) => Math.round((n + m) * 255));
+    }
+    try {
+        const ctx = document.createElement("canvas").getContext("2d");
+        if (!ctx) return null;
+        ctx.fillStyle = "#000000";
+        ctx.fillStyle = v;
+        return ctx.fillStyle === "#000000" && v !== "black" && v !== "#000"
+            && v !== "#000000" ? null : rgbOf(ctx.fillStyle);
+    } catch (_) { return null; }
+}
+function pairedForeground(color) {
+    const rgb = rgbOf(color);
+    if (!rgb) return null;
+    const lum = rgb.map((n) => {
+        const s = n / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    }).reduce((acc, s, i) => acc + s * [0.2126, 0.7152, 0.0722][i], 0);
+    const contrast = (other) => (Math.max(lum, other) + 0.05)
+        / (Math.min(lum, other) + 0.05);
+    // Identity near-black first; pure black/white only when the fill
+    // sits in the narrow band where near-black would dip under 4.5:1.
+    if (contrast(0.0085) >= 4.5) return "#161616";
+    return contrast(0) >= contrast(1) ? "#000000" : "#FFFFFF";
+}
+
 const COLOR_KEYS = ["primary_color", "primary_hover", "secondary_color", "accent_color", "nav_color"];
 // The raw payload must never reach consumers: a non-object, a throwing
 // getter, or an invalid color field would crash or poison rendering.
@@ -177,15 +242,30 @@ export function ThemeProvider({ children }) {
                 if (!val) return;
                 try { document.documentElement.style.setProperty(name, val); } catch (_) {}
             };
-            setVar("--primary", data.primary_color);
-            setVar("--primary-hover", data.primary_hover);
-            // Navigation inherits the primary brand color unless an admin has
-            // explicitly selected an independent (valid) value.
-            const navColor = data.nav_color || data.primary_color;
-            setVar("--nav-bg", navColor);
-            setVar("--nav-active-bg", navColor);
-            setVar("--secondary", data.secondary_color);
-            setVar("--accent", data.accent_color);
+            // Fill + paired foreground together, or neither.
+            const primaryFg = pairedForeground(data.primary_color);
+            if (primaryFg) {
+                setVar("--primary", data.primary_color);
+                setVar("--on-primary", primaryFg);
+                setVar("--primary-fg", primaryFg);
+                setVar("--primary-hover", data.primary_hover);
+            }
+            const accentFg = pairedForeground(data.accent_color);
+            if (accentFg) {
+                setVar("--accent", data.accent_color);
+                setVar("--accent-fg", accentFg);
+                setVar("--on-lime", accentFg);
+            }
+            // Never override --secondary or --nav-active-bg from the
+            // remote theme: both are theme-aware identity tokens
+            // (secondary flips black/white with the mode; the active
+            // pill is a light tint under orange text/icon). The
+            // server default secondary (#161616) applied inline made
+            // dark-mode secondary surfaces black-on-black, and
+            // nav-active-bg = primary made the active bottom-nav tab
+            // orange-on-orange. --nav-bg is kept for parity with
+            // mobile and only from an explicit nav_color.
+            setVar("--nav-bg", data.nav_color);
         }).catch(() => {});
         return () => { cancelled = true; };
     }, []);

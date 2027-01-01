@@ -8,14 +8,30 @@ const cleanText = (v, max) => (typeof v === "string"
     : "");
 const safeColor = (v, fallback) => (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v.trim())
     ? v.trim().toLowerCase() : fallback);
+// Identity defaults live in the token file, not as hex literals here
+// (batch-5 sweep): resolve the CSS variable the identity defines.
+const tokenColor = (name) => {
+    try {
+        const v = getComputedStyle(document.documentElement)
+            .getPropertyValue(name).trim();
+        if (/^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase();
+    } catch (_) { /* no DOM/computed style: named fallback below */ }
+    return "black";
+};
+// Identity defaults (seed DEFAULT_THEME): a var() fallback is not a
+// color value -- the color input rendered black, the text input
+// showed a truncated "var(--b", and saving posted the var() string.
+// Nav/secondary have no fields: clients deliberately ignore both
+// (theme-aware identity tokens; see ThemeContext), so offering the
+// controls promised a recolor that never happened.
 const safeTheme = (data) => {
     const t = data && typeof data === "object" && !Array.isArray(data) ? data : {};
-    const primary = safeColor(t.primary_color, "var(--brand-black)");
+    const primary = safeColor(t.primary_color, tokenColor("--primary"));
     return {
         primary_color: primary,
         nav_color: safeColor(t.nav_color, primary),
-        secondary_color: safeColor(t.secondary_color, "var(--brand-black)"),
-        accent_color: safeColor(t.accent_color, "var(--brand-black)"),
+        secondary_color: safeColor(t.secondary_color, tokenColor("--brand-black")),
+        accent_color: safeColor(t.accent_color, tokenColor("--accent")),
         site_name: cleanText(t.site_name, 80),
         tagline_ar: cleanText(t.tagline_ar, 160),
     };
@@ -57,12 +73,6 @@ export default function ThemePanel() {
             {msg && <div role="status" className="bg-[var(--primary)]/10 text-[var(--primary-text)] rounded-xl p-3 text-sm">{msg}</div>}
             {loadError && <AdminLoadError message={loadError} onRetry={() => setReloadTick((t) => t + 1)} testId="theme-load-error" />}
             <ColorField label={tr("اللون الأساسي")} value={theme.primary_color} onChange={(v) => patch("primary_color", v)} />
-            <ColorField
-                label={tr("لون شريط التنقل السفلي (اختياري — الافتراضي نفس اللون الأساسي)")}
-                value={theme.nav_color || theme.primary_color}
-                onChange={(v) => patch("nav_color", v)}
-            />
-            <ColorField label={tr("اللون الثانوي")} value={theme.secondary_color} onChange={(v) => patch("secondary_color", v)} />
             <ColorField label={tr("لون التمييز")} value={theme.accent_color} onChange={(v) => patch("accent_color", v)} />
             <div>
                 <label className="block text-sm font-bold mb-1 text-[var(--text)]">{tr("اسم الموقع")}</label>
@@ -78,7 +88,7 @@ export default function ThemePanel() {
 }
 
 function ColorField({ label, value, onChange }) {
-    const safe = safeColor(value, "var(--brand-black)");
+    const safe = safeColor(value, tokenColor("--brand-black"));
     return (
         <div>
             <label className="block text-sm font-bold mb-1 text-[var(--text)]">{label}</label>
