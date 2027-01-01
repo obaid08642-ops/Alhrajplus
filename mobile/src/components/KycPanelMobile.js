@@ -362,7 +362,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
   title: { fontSize: 16, fontWeight: "700" },
   body: { fontSize: 12, lineHeight: 20, marginTop: 8 },
   input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
-  chip: { borderWidth: 1, borderColor: kycColorOf(safeGet(colors, "border")), borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  chip: { minHeight: 44, justifyContent: "center", borderWidth: 1, borderColor: kycColorOf(safeGet(colors, "border")), borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   chipActive: { backgroundColor: palette.success, borderColor: palette.success },
   chipText: { fontSize: 12, fontWeight: "700", color: kycColorOf(safeGet(colors, "text")) },
   btn: { borderRadius: 12, paddingVertical: 12, alignItems: "center" },

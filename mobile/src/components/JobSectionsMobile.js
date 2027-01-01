@@ -1031,7 +1031,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     otherJob: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10, backgroundColor: safeGet(safeGet(theme, "colors"), "surfaceElevated"), borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 6 },
     otherJobTitle: { color: safeGet(safeGet(theme, "colors"), "text"), fontWeight: "700", fontSize: 14, flex: 1 },
     input: { backgroundColor: safeGet(safeGet(theme, "colors"), "surfaceElevated"), borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, color: safeGet(safeGet(theme, "colors"), "text"), fontSize: 16, marginBottom: 10 },
-    secondaryBtn: { backgroundColor: safeGet(safeGet(theme, "colors"), "surfaceElevated"), borderRadius: 12, paddingVertical: 11, alignItems: "center" },
+    secondaryBtn: { minHeight: 44, justifyContent: "center", backgroundColor: safeGet(safeGet(theme, "colors"), "surfaceElevated"), borderRadius: 12, paddingVertical: 11, alignItems: "center" },
     secondaryBtnText: { color: safeGet(safeGet(theme, "colors"), "text"), fontWeight: "700", fontSize: 14 },
     modalBg: { flex: 1, backgroundColor: palette.mediaOverlay, justifyContent: "flex-end" },
     sheet: { backgroundColor: safeGet(safeGet(theme, "colors"), "surface"), borderTopStartRadius: 24, borderTopEndRadius: 24, maxHeight: "92%" },

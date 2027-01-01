@@ -59,18 +59,28 @@ export async function isDemoListing(
 export async function anyDemoListing(
   db: DemoDb, country: string, listingIds: readonly string[],
 ): Promise<boolean> {
-  const ids = [...new Set(listingIds.filter(
-    (id) => typeof id === 'string' && id.length > 0))].slice(0, 100);
+  const ids = [...new Set((Array.isArray(listingIds) ? listingIds : [])
+    .filter((id) => typeof id === 'string' && id.length > 0))];
   if (!ids.length) return false;
+  // Fail closed when the check cannot run at all: the old
+  // fail-open returned "not demo" for a missing DB/country, and
+  // silently truncated to the first 100 ids, so a sample past
+  // position 100 in a bundle was never checked.
   if (!db || typeof db.prepare !== 'function' ||
-      typeof country !== 'string' || !country) return false;
+      typeof country !== 'string' || !country) return true;
+  if (ids.length > 1000) return true;
   try {
-    const marks = ids.map(() => '?').join(',');
-    const found = await db.prepare(
-      'SELECT id FROM listings WHERE country_code = ? AND is_demo = 1 ' +
-      `AND id IN (${marks}) LIMIT 1`,
-    ).bind(country, ...ids).all<{ id: string }>();
-    return Array.isArray(found?.results) && found.results.length > 0;
+    for (let i = 0; i < ids.length; i += 100) {
+      const chunk = ids.slice(i, i + 100);
+      const marks = chunk.map(() => '?').join(',');
+      const found = await db.prepare(
+        'SELECT id FROM listings WHERE country_code = ? AND is_demo = 1 ' +
+        `AND id IN (${marks}) LIMIT 1`,
+      ).bind(country, ...chunk).all<{ id: string }>();
+      if (!found || !Array.isArray(found.results)) return true;
+      if (found.results.length > 0) return true;
+    }
+    return false;
   } catch (err) {
     // pre-0020: no demo marking exists; anything else fails closed.
     return !isMissingDemoColumn(err);

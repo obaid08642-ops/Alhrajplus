@@ -22,7 +22,11 @@
 // paths that match no SPA route. Dynamic public deep links that are
 // not Worker-proxied (/seller/:id, /company/:id) get a self canonical;
 // listing/category/city/model/jobs/answer/market/guides/compare are
-// already proxied to the Worker above and are untouched here.
+// proxied to the Worker, whose SEO snapshot is merged INTO the SPA
+// shell below (mergeSnapshotIntoShell): the Worker page alone is a
+// dead static document (no #root, no bundle, CSP sandbox), so a human
+// opening/refreshing/sharing any of those URLs landed on bare text
+// with no navigation or actions (live audit 2027-01-01 post-739).
 // Titles/descriptions mirror src/components/SEO.js PageSEO output and
 // the page components; country names mirror CountryContext. No GA /
 // verification values are invented here — those placeholders stay
@@ -490,6 +494,95 @@ function rewriteShell(html, meta) {
   return out;
 }
 
+// --- SEO snapshot + SPA shell merge ---------------------------------
+// The Worker renders listing/category/city/model/jobs/answer/market/
+// guides/compare as a standalone snapshot (phase7-seo page()): correct
+// meta/canonical/JSON-LD/body for crawlers, but no app at all. Serving
+// it verbatim made every direct human load of those journeys a dead
+// page. Merge instead: shell keeps its bundle/styles/manifest, the
+// snapshot contributes title/description/robots/canonical/hreflang/
+// og/twitter/JSON-LD and its <main> as pre-JS fallback inside #root
+// (React's first render replaces it; no-JS and crawlers still read
+// the full snapshot content). Same bytes for bots and humans — no
+// cloaking, no UA sniffing.
+function decodeEntities(value) {
+  // Snapshot values arrive HTML-escaped; rewriteShell/setMeta escape
+  // again, so decode first or titles with & render as &amp; literally.
+  return value
+    .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+function snapshotMeta(snapshot, attr, key) {
+  const pattern = new RegExp(
+    `<meta\\s+${attr}="${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"\\s+content="([^"]*)"`,
+  );
+  const m = pattern.exec(snapshot);
+  return m ? decodeEntities(m[1]) : null;
+}
+
+function mergeSnapshotIntoShell(shell, snapshot) {
+  const rawTitle = /<title>([^<]*)<\/title>/i.exec(snapshot)?.[1];
+  const title = rawTitle ? decodeEntities(rawTitle) : rawTitle;
+  const description = snapshotMeta(snapshot, "name", "description");
+  const canonical = /<link\s+rel="canonical"\s+href="([^"]*)"/.exec(snapshot)?.[1];
+  const main = /<main>([\s\S]*)<\/main>/i.exec(snapshot)?.[1];
+  if (!title || !main) return null;
+  let canonicalPath = null;
+  if (canonical) {
+    try {
+      const u = new URL(canonical);
+      if (u.origin === SITE_ORIGIN) canonicalPath = u.pathname;
+    } catch (_) { /* foreign canonical: drop rather than claim it */ }
+  }
+  const alternates = [...snapshot.matchAll(
+    /<link\s+rel="alternate"\s+hreflang="([^"]*)"\s+href="([^"]*)"/g,
+  )].map((m) => {
+    try {
+      const u = new URL(m[2]);
+      return u.origin === SITE_ORIGIN
+        ? { lang: m[1], path: u.pathname } : null;
+    } catch (_) { return null; }
+  }).filter(Boolean);
+  let out = rewriteShell(shell, {
+    status: 200,
+    title,
+    description: description || HOME_DESCRIPTION,
+    canonicalPath,
+    robots: snapshotMeta(snapshot, "name", "robots") || INDEX_ROBOTS,
+    locale: snapshotMeta(snapshot, "property", "og:locale") || "ar_SA",
+    alternates,
+  });
+  // Share-card fields rewriteShell does not own: a listing's own photo
+  // and type must win over the shell's generic og-image.
+  for (const [attr, key] of [
+    ["property", "og:image"], ["property", "og:type"],
+    ["name", "twitter:image"], ["name", "twitter:card"],
+  ]) {
+    const value = snapshotMeta(snapshot, attr, key);
+    if (value) out = setMeta(out, attr, key, value);
+  }
+  // Structured data from the snapshot (already </script>-escaped by
+  // the Worker) joins the shell head verbatim.
+  const jsonLd = [...snapshot.matchAll(
+    /<script type="application\/ld\+json">[\s\S]*?<\/script>/g,
+  )].map((m) => m[0]).join("");
+  if (jsonLd) out = out.replace(/<\/head>/i, `${jsonLd}</head>`);
+  // Language/direction follow the snapshot (?lang=en landings).
+  const lang = /<html\s+lang="([a-zA-Z-]{2,16})"\s+dir="(rtl|ltr)"/.exec(snapshot);
+  if (lang) {
+    out = out.replace(/<html\s+lang="[^"]*"\s+dir="[^"]*"/,
+      `<html lang="${lang[1]}" dir="${lang[2]}"`);
+  }
+  // Snapshot body as the #root fallback. Inline style only (shell CSS
+  // is class-based and unknown to snapshot markup); React clears it.
+  const fallback = `<main data-seo-snapshot="1" style="max-width:720px;margin:0 auto;padding:24px 16px;font-family:system-ui,sans-serif;line-height:1.8">${main}</main>`;
+  if (!/<div id="root"><\/div>/.test(out)) return null;
+  return out.replace(/<div id="root"><\/div>/,
+    `<div id="root">${fallback}</div>`);
+}
+
 // Public seller/company deep links: existence is an API fact, so a
 // fabricated id must not answer 200 + index + self-canonical
 // (soft-404 that search engines index as a real storefront). Ask
@@ -525,7 +618,7 @@ async function profileExists(pathname) {
   }
 }
 
-export { proxyPath, seoMetaFor, rewriteShell, profileExists };
+export { proxyPath, seoMetaFor, rewriteShell, profileExists, mergeSnapshotIntoShell };
 
 // Cache honesty per route class: indexable public shells may be
 // shared-cached (revalidated every time, so a new deploy wins at
@@ -549,6 +642,17 @@ export async function onRequest(context) {
     headers.delete("host");
     headers.set("x-forwarded-host", url.host);
     headers.set("x-forwarded-proto", url.protocol.replace(":", ""));
+    const parts = url.pathname.split("/").filter(Boolean);
+    const cc = COUNTRIES.has(parts[0]) ? parts[0] : null;
+    const section = cc ? parts[1] : parts[0];
+    const isPageSection = COUNTRY_SECTIONS.has(section);
+    if (isPageSection && context.request.method === "GET") {
+      // A conditional request could earn a 304 for the OLD dead
+      // snapshot body cached pre-merge; always fetch the snapshot so
+      // the merged shell+snapshot document is what gets cached now.
+      headers.delete("if-none-match");
+      headers.delete("if-modified-since");
+    }
 
     const init = {
       method: context.request.method,
@@ -559,16 +663,52 @@ export async function onRequest(context) {
       init.body = context.request.body;
     }
     const upstreamRes = await fetch(upstream, init);
+    // Live SEO page (200 HTML snapshot): merge it into the SPA shell
+    // so humans get the working app and crawlers/no-JS keep the full
+    // snapshot meta + body (see mergeSnapshotIntoShell). Any failure
+    // in the merge falls back to the snapshot verbatim, never a 500.
+    if (isPageSection && context.request.method === "GET" &&
+        upstreamRes.status === 200 &&
+        (upstreamRes.headers.get("content-type") || "").includes("text/html")) {
+      const snapshot = await upstreamRes.clone().text();
+      if (!snapshot.includes('id="root"')) {
+        const shellRes = await context.next();
+        const shellType = shellRes.headers.get("content-type") || "";
+        if (shellRes.status === 200 && shellType.includes("text/html")) {
+          const shell = await shellRes.text();
+          const merged = shell.includes('id="root"')
+            ? mergeSnapshotIntoShell(shell, snapshot) : null;
+          if (merged) {
+            // Shell headers carry the app CSP/security set; the
+            // snapshot's `default-src 'none'; sandbox` CSP would
+            // block the bundle, and its etag/length describe the
+            // unmerged body. Cache policy + country + robots stay
+            // the Worker's, decided per URL/country there.
+            const mergedHeaders = new Headers(shellRes.headers);
+            mergedHeaders.delete("content-length");
+            mergedHeaders.delete("etag");
+            mergedHeaders.delete("access-control-allow-origin");
+            mergedHeaders.set("content-type", "text/html; charset=utf-8");
+            for (const name of ["cache-control", "vary",
+                                "x-country-code", "x-robots-tag"]) {
+              const value = upstreamRes.headers.get(name);
+              if (value) mergedHeaders.set(name, value);
+            }
+            return new Response(merged, {
+              status: 200, headers: mergedHeaders,
+            });
+          }
+        }
+      }
+      return upstreamRes;
+    }
     // Dead public deep link (deleted/expired listing, category, city...):
     // the Worker answers a JSON 404, which a browser renders as raw
     // {"detail":"not_found"} text -- a shared dead link must land on the
     // SPA 404 page instead, with the true 404 status kept. Only for
     // page-like proxied sections and HTML navigations; API clients and
     // JSON callers keep the Worker's JSON error untouched.
-    const parts = url.pathname.split("/").filter(Boolean);
-    const cc = COUNTRIES.has(parts[0]) ? parts[0] : null;
-    const section = cc ? parts[1] : parts[0];
-    const isPageDeepLink = COUNTRY_SECTIONS.has(section) &&
+    const isPageDeepLink = isPageSection &&
       parts.length >= (cc ? 3 : 2);
     const accept = context.request.headers.get("accept") || "";
     if (upstreamRes.status !== 404 || !isPageDeepLink ||

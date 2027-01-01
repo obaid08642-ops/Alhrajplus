@@ -1221,7 +1221,7 @@ const makeStyles = (palette) => StyleSheet.create({
     fontWeight: "800",
     color: palette.primaryText
   },
-  clearAllBtn: {
+  clearAllBtn: { minHeight: 44, justifyContent: "center",
     paddingHorizontal: 10,
     paddingVertical: 5
   },

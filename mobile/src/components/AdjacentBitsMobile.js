@@ -1350,7 +1350,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     primaryBtnText: {
         color: safeGet(colors, "primaryFg"), fontSize: 16, fontWeight: "700",
     },
-    checkRow: {
+    checkRow: { minHeight: 44, justifyContent: "center",
         flexDirection: "row", alignItems: "center", gap: 8,
         paddingVertical: 8,
     },

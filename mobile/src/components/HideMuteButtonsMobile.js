@@ -252,7 +252,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderRadius: 16, backgroundColor: palette.mediaOverlay,
     alignItems: "center", justifyContent: "center", zIndex: 2,
   },
-  chip: {
+  chip: { minHeight: 44, justifyContent: "center",
     flexDirection: "row", alignItems: "center", gap: 6,
     borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8,
     backgroundColor: palette.surfaceElevated,

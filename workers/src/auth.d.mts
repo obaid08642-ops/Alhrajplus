@@ -12,6 +12,10 @@ export declare const OTP_CHANNELS: readonly ['email', 'telegram'];
 export declare const SUPPORTED_COUNTRIES: readonly string[];
 
 export type OtpChannel = 'email' | 'telegram';
+// Challenge-hash channel material also covers phone verification
+// ('phone_sms', auth-security audit 2027-01-01), which is not a login
+// channel and must never enter OTP_CHANNELS / parseChannel.
+export type OtpChallengeChannel = OtpChannel | 'phone_sms';
 
 export declare function normalizeEmail(raw: unknown): string | null;
 export declare function normalizePhoneE164(
@@ -31,7 +35,7 @@ export declare function sha256Hex(text: string): Promise<string>;
 
 export interface OtpChallengeCreated {
   id: string;
-  channel: OtpChannel;
+  channel: OtpChallengeChannel;
   destination: string;
   purpose: string;
   code: string;
@@ -42,7 +46,7 @@ export interface OtpChallengeCreated {
   expiresAtMs: number;
 }
 export declare function createOtpChallenge(input: {
-  channel: OtpChannel;
+  channel: OtpChallengeChannel;
   destination: string;
   nowMs: number;
   purpose?: string;

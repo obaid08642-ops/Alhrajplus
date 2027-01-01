@@ -27,9 +27,11 @@ export default function CompareBar() {
         || bare.startsWith("/post")
         || bare.startsWith("/reels")) return null;
     const ready = ids.length >= 2;
+    // Bar stacks ABOVE the AI FAB (reserve 132px + 56px tall mobile,
+    // 16+56 desktop): at 124px the FAB sat on its text/actions.
     return (
         <div data-testid="compare-bar"
-            className="fixed bottom-[calc(124px+env(safe-area-inset-bottom))] lg:bottom-6 inset-x-3 sm:inset-x-auto sm:end-6 z-40 flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-xl px-3 py-2">
+            className="fixed bottom-[calc(196px+env(safe-area-inset-bottom))] lg:bottom-24 inset-x-3 sm:inset-x-auto sm:end-6 z-40 flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-xl px-3 py-2">
             <Icon name="scale" className="w-4 h-4 text-[var(--primary-text)]" />
             <span className="text-xs font-arabic font-bold text-[var(--text)]">
                 {tr("المقارنة")} ({ids.length}/4)

@@ -346,7 +346,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     body: { fontSize: 12, color: palette.text, lineHeight: 17 },
     row: { flexDirection: "row", flexWrap: "wrap", gap: 6,
            alignItems: "center" },
-    btn: {
+    btn: { minHeight: 44, justifyContent: "center",
         paddingHorizontal: 12, paddingVertical: 7,
         borderRadius: safeRadius.full, borderWidth: 1,
         borderColor: palette.border,

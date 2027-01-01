@@ -64,6 +64,9 @@ const SCHEME_HOSTS = [
   // AASA path list in workers claims them too, so the emailed
   // https link keeps opening the working web page meanwhile).
   "referral", "wallet", "cancel-deletion", "delete-account",
+  // Shared-collection invite shaary://collections/{id}?invite=...
+  // (https form needs the workers AASA list to claim it first).
+  "collections",
   // Country-prefixed custom-scheme links: shaary://{cc}/listing/...
   ...COUNTRIES,
 ];

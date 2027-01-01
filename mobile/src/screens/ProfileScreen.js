@@ -576,7 +576,7 @@ const makeStyles = (palette) => StyleSheet.create({
     textAlign: "center",
     marginTop: 4
   },
-  guestPrimaryBtn: {
+  guestPrimaryBtn: { minHeight: 44, justifyContent: "center",
     backgroundColor: palette.primary,
     borderRadius: 999,
     paddingHorizontal: 22,
@@ -587,7 +587,7 @@ const makeStyles = (palette) => StyleSheet.create({
     fontSize: 14,
     fontWeight: "800"
   },
-  guestSecondaryBtn: {
+  guestSecondaryBtn: { minHeight: 44, justifyContent: "center",
     backgroundColor: palette.surface,
     borderRadius: 999,
     paddingHorizontal: 22,

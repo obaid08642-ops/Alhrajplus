@@ -158,6 +158,7 @@ function SectionShell(props) {
   const testID = typeof rawTestID === "string" && rawTestID.length <= 64
     ? rawTestID : "home-section";
   const children = safeGet(rec, "children");
+  const action = safeGet(rec, "action");
   const items = discoveryItemsOf(safeGet(state, "items"));
   const t = safeGet(useI18n(), "t");
   const tr = (key) => discoveryTextOf(t, key);
@@ -178,6 +179,14 @@ function SectionShell(props) {
         <IconComp size={20} color={discoveryColorOf(iconColor)} />
         <Text style={[s.title, { color: discoveryColorOf(safeGet(palette, "text")) }]}
           accessibilityRole="text" accessibilityLabel={titleText}>{titleText}</Text>
+        {action && !loading && !failed && items.length > 0 ? (
+          <TouchableOpacity testID={`${testID}-view-all`}
+            accessibilityRole="button" accessibilityLabel={tr("عرض الكل")}
+            onPress={() => safeCall(action)}
+            style={{ marginStart: "auto", minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}>
+            <Text style={s.retryText}>{tr("عرض الكل")}</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
       {loading ? (
         <ActivityIndicator color={primary} style={{ paddingVertical: 22 }} testID={`${testID}-loading`} />
@@ -279,7 +288,7 @@ export default function HomeDiscovery() {
 
   return (
     <View testID="home-discovery">
-      <SectionShell title={storiesTitle} Icon={Film} iconColor={discoveryColorOf(safeGet(palette, "primaryStrong"))} state={stories} testID="home-stories">
+      <SectionShell title={storiesTitle} Icon={Film} iconColor={discoveryColorOf(safeGet(palette, "primaryStrong"))} state={stories} testID="home-stories" action={() => discoveryNavigateOf(nav)}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.rail}>
           {discoveryItemsOf(safeGet(stories, "items")).filter((item) => discoveryCoverUriOf(item)).slice(0, 12).map((item) => {
             const coverUri = discoveryCoverUriOf(item);

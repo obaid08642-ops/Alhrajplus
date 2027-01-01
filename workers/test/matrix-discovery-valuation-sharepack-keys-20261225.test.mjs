@@ -160,7 +160,7 @@ test('share-pack: links/poster/qr_payload backend shape', async () => {
     req('/api/listings/l-subject/share-pack?country=EG'), env);
   assert.equal(res.status, 200);
   const pack = await res.json();
-  const url = 'https://example.invalid/eg/listings/l-subject';
+  const url = 'https://example.invalid/eg/listing/l-subject';
   assert.equal(pack.url, url);
   assert.equal(pack.qr_payload, url);
   assert.deepEqual(pack.poster, {

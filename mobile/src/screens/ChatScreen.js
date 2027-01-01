@@ -2851,7 +2851,7 @@ const makeStyles = (palette) => StyleSheet.create({
     color: palette.text,
     marginBottom: 10
   },
-  searchPillBtn: {
+  searchPillBtn: { minHeight: 44, justifyContent: "center",
     flexDirection: "row",
     alignItems: "center",
     gap: 8,

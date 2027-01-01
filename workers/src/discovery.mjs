@@ -224,18 +224,18 @@ export function validateListingIdInput(body) {
 }
 
 /** Canonical share URL always carries the listing country in the path
- *  (/<cc>/listings/<slug|id>) so a shared link can never resolve in a
+ *  (/<cc>/listing/<slug|id>) so a shared link can never resolve in a
  *  different market. OG image is null until media (Phase 3) exists. */
 export function sharePack({ siteUrl, listing }) {
   const base = String(siteUrl || '').replace(/\/+$/, '');
   const cc = String(listing.country_code).toLowerCase();
   const key = listing.slug || listing.id;
   // encodeURIComponent leaves '.'/'..' bare: a dot-segment key would
-  // normalize out of /listings/ when a browser resolves the share URL.
+  // normalize out of /listing/ when a browser resolves the share URL.
   const keySegment = key === '.' || key === '..'
     ? encodeURIComponent(key).replace(/\./g, '%2E')
     : encodeURIComponent(key);
-  const url = `${base}/${cc}/listings/${keySegment}`;
+  const url = `${base}/${cc}/listing/${keySegment}`;
   const priceValid = Number.isInteger(listing.price_minor) && listing.price_minor >= 0;
   const priceText = !priceValid
     ? ''

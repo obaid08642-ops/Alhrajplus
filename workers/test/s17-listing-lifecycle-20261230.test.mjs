@@ -301,18 +301,29 @@ test('pipeline: auto-approve off holds both paths in pending_review', async () =
 
 test('attrs: missing required / bad option / out of range rejected 422', async () => {
   const db = makeDb(); const env = envWith(db);
+  // Real DB shape: cars has subcategories; a car listing names
+  // cars_used, whose scoped required fields then apply.
+  const now = Date.now();
+  db.prepare(
+    'INSERT INTO categories (id,country_code,parent_id,slug,name_ar,' +
+    'attrs_schema_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
+  ).run('cat-sa-cars-used', 'SA', 'cat-sa-cars', 'cars_used',
+    'cars_used', CARS_SCHEMA, now, now);
+  const sub = (over) => ({
+    ...carPayload('SA', over), category_id: 'cat-sa-cars-used',
+  });
   let res = await post(env, '/api/listings', 'seller-sa', 'SA',
-    carPayload('SA', { attrs: { year: 2022 } }));
+    sub({ attrs: { year: 2022 } }));
   assert.equal(res.status, 422, await res.clone().text());
   assert.ok(JSON.stringify(await res.json()).includes('brand'));
   res = await post(env, '/api/listings', 'seller-sa', 'SA',
-    carPayload('SA', { attrs: { brand: 'not-a-brand-xyz', year: 2022 } }));
+    sub({ attrs: { brand: 'not-a-brand-xyz', year: 2022 } }));
   assert.equal(res.status, 422);
   res = await post(env, '/api/listings', 'seller-sa', 'SA',
-    carPayload('SA', { title: 'سيارة للبيع بحالة جيدة', attrs: { brand: 'toyota', year: 1800 } }));
+    sub({ title: 'سيارة للبيع بحالة جيدة', attrs: { brand: 'toyota', year: 1800 } }));
   assert.equal(res.status, 422);
   res = await post(env, '/api/listings', 'seller-sa', 'SA',
-    carPayload('SA', { attrs: { brand: 'toyota', year: 'x' } }));
+    sub({ attrs: { brand: 'toyota', year: 'x' } }));
   assert.equal(res.status, 422);
 });
 
@@ -482,14 +493,14 @@ test('share: canonical country/slug in share-pack and share record', async () =>
   let res = await get(env, '/api/listings/sa-share/share-pack?country_code=SA');
   assert.equal(res.status, 200, await res.clone().text());
   const pack = await res.json();
-  assert.ok(JSON.stringify(pack).includes('/sa/listings/'),
+  assert.ok(JSON.stringify(pack).includes('/sa/listing/'),
     JSON.stringify(pack).slice(0, 400));
   res = await post(env, '/api/listings/sa-share/shares', 'buyer-sa', 'SA', {
     client_share_id: 's17-share-1', channel: 'copy',
   });
   assert.ok([200, 201].includes(res.status), await res.clone().text());
   const rec = await res.json();
-  assert.ok(String(rec.canonical_url || rec.url).includes('/sa/listings/'),
+  assert.ok(String(rec.canonical_url || rec.url).includes('/sa/listing/'),
     JSON.stringify(rec));
 });
 
@@ -525,4 +536,37 @@ test('favorites toggle on/off; comments paginate with total, replies kept', asyn
   assert.equal(page.items.length, 3);
   assert.ok(page.items.some((c) => c.parent_id === c2.id),
     'grandchild reply must not disappear');
+});
+
+test('root category with subcategories cannot bypass required fields', async () => {
+  const db = makeDb(); const env = envWith(db);
+  const now = Date.now();
+  db.prepare(
+    'INSERT INTO categories (id,country_code,parent_id,slug,name_ar,' +
+    'attrs_schema_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
+  ).run('cat-sa-cars-used', 'SA', 'cat-sa-cars', 'cars_used',
+    'cars_used', CARS_SCHEMA, now, now);
+  // Root publish: 422 subcategory_required, never a silent bypass
+  // of brand/model/year required fields.
+  let res = await post(env, '/api/listings', 'seller-sa', 'SA',
+    carPayload('SA', { attrs: { brand: 'toyota', year: 2022 } }));
+  assert.equal(res.status, 422, await res.clone().text());
+  assert.ok(JSON.stringify(await res.json())
+    .includes('subcategory_required'));
+  // Subcategory publish validates its own fields: missing brand
+  // and a bad brand option are both 422; a complete car passes.
+  res = await post(env, '/api/listings', 'seller-sa', 'SA', {
+    ...carPayload('SA', { attrs: { year: 2022 } }),
+    category_id: 'cat-sa-cars-used',
+  });
+  assert.equal(res.status, 422, await res.clone().text());
+  res = await post(env, '/api/listings', 'seller-sa', 'SA', {
+    ...carPayload('SA', {
+      attrs: { brand: 'toyota', model: 'Camry', year: 2022,
+        transmission: 'automatic', fuel_type: 'petrol',
+        condition: 'used', seller_type: 'individual' },
+    }),
+    category_id: 'cat-sa-cars-used',
+  });
+  assert.equal(res.status, 201, await res.clone().text());
 });

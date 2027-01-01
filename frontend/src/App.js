@@ -360,7 +360,7 @@ function AppRouter() {
     // Egypt sitemap home / deals card looked broken. Sync once per
     // pathname so a manual country switch afterwards is not overridden.
     useEffect(() => {
-        const m = /^\/(sa|ae|kw|qa|bh|om|eg)(?:\/(deals|register|login|listing|category)(?:\/|$)|\/?$)/.exec(location.pathname || "");
+        const m = /^\/(sa|ae|kw|qa|bh|om|eg)(?:\/(deals|register|login|listing|category|city|model|jobs|market|answer|guides|compare)(?:\/|$)|\/?$)/.exec(location.pathname || "");
         // Public surfaces only, visit-only "link" source: a shared
         // foreign link must not permanently pin the browsing market,
         // and account routes (/{cc}/profile|settings|post) must
@@ -440,6 +440,27 @@ function AppRouter() {
                 <Route key={`${cc}-category`} path={`/${cc}/category/:categoryKey`} element={<Layout><CategoryPage /></Layout>} />
             ))}
             <Route path="/category/:categoryKey" element={<Layout><CategoryPage /></Layout>} />
+            {/* Canonical country-prefixed SEO landings (/{cc}/city/...,
+                /{cc}/guides, /{cc}/compare ...): the sitemap/Worker
+                canonical form. Without these routes the merged
+                shell+snapshot document booted the SPA into its 404
+                page for every canonical landing URL (post-739 audit);
+                only listing/category/store had country variants. */}
+            {COUNTRY_ROUTE_CODES.flatMap((cc) => [
+                <Route key={`${cc}-city-model`} path={`/${cc}/city/:slug/model/:categoryKey/:brand/:model`} element={<Layout><IntentLandingPage kind="city-make-model" /></Layout>} />,
+                <Route key={`${cc}-city-jobs`} path={`/${cc}/city/:slug/jobs/:sector`} element={<Layout><IntentLandingPage kind="jobs-city" /></Layout>} />,
+                <Route key={`${cc}-city-market`} path={`/${cc}/city/:slug/market/:categoryKey/:brand/:model`} element={<Layout><MarketReportPage kind="model-city" /></Layout>} />,
+                <Route key={`${cc}-city-cat`} path={`/${cc}/city/:slug/:categoryKey`} element={<Layout><IntentLandingPage kind="city-category" /></Layout>} />,
+                <Route key={`${cc}-city`} path={`/${cc}/city/:slug`} element={<Layout><IntentLandingPage kind="city" /></Layout>} />,
+                <Route key={`${cc}-model`} path={`/${cc}/model/:categoryKey/:brand/:model`} element={<Layout><IntentLandingPage kind="make-model" /></Layout>} />,
+                <Route key={`${cc}-jobs`} path={`/${cc}/jobs/:sector`} element={<Layout><IntentLandingPage kind="jobs-segment" /></Layout>} />,
+                <Route key={`${cc}-answer`} path={`/${cc}/answer/:kind/:slug/:categoryKey`} element={<Layout><AnswerPage /></Layout>} />,
+                <Route key={`${cc}-market-city`} path={`/${cc}/market/city/:slug/:categoryKey`} element={<Layout><MarketReportPage kind="city-category" /></Layout>} />,
+                <Route key={`${cc}-market`} path={`/${cc}/market/:categoryKey/:brand/:model`} element={<Layout><MarketReportPage kind="model-country" /></Layout>} />,
+                <Route key={`${cc}-guides`} path={`/${cc}/guides`} element={<Layout><GuidePage /></Layout>} />,
+                <Route key={`${cc}-guide`} path={`/${cc}/guides/:slug`} element={<Layout><GuidePage /></Layout>} />,
+                <Route key={`${cc}-compare`} path={`/${cc}/compare`} element={<Layout><ComparePage /></Layout>} />,
+            ])}
             {/* S3 intent landings: human pages at the same URLs the bot
                 surfaces serve, with the same facts and quality gate. */}
             <Route path="/city/:slug/model/:categoryKey/:brand/:model" element={<Layout><IntentLandingPage kind="city-make-model" /></Layout>} />

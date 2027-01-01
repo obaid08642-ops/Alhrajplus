@@ -1090,13 +1090,24 @@ export async function handleTelegramLoginStart(
     }
     const nonce = telegramNonce();
     const nonceHash = await sha256Hex(nonce);
+    // Atomic conditional insert (same pattern as OTP request):
+    // the hourly per-prefix cap is re-checked inside the INSERT,
+    // so parallel starts that all passed the read-side count
+    // cannot all mint nonces past it.
     const inserted = metaChanges(await env.DB.prepare(
       'INSERT INTO telegram_login_nonces ' +
       '(id, nonce_hash, country_code, chat_id, status, ip_hash, expires_at, approved_at, consumed_at, created_at) ' +
-      "VALUES (?, ?, ?, NULL, 'pending', ?, ?, NULL, NULL, ?)",
+      "SELECT ?, ?, ?, NULL, 'pending', ?, ?, NULL, NULL, ? " +
+      'WHERE (? IS NULL OR (SELECT COUNT(*) FROM telegram_login_nonces ' +
+      'WHERE ip_hash = ? AND created_at > ?) < 20)',
     ).bind(crypto.randomUUID(), nonceHash, country, hashedIp,
-      nowMs + TELEGRAM_LOGIN_TTL_MS, nowMs).run());
-    if (inserted !== 1) return internalError();
+      nowMs + TELEGRAM_LOGIN_TTL_MS, nowMs,
+      hashedIp, hashedIp, nowMs - 3600000).run());
+    if (inserted === null) return internalError();
+    if (inserted !== 1) {
+      return json({ detail: 'rate_limited', code: 'rate_limited', retry_after_seconds: 3600 },
+        429, { 'cache-control': 'no-store', 'retry-after': '3600' });
+    }
     const pollToken = await telegramPollToken(
       nonceHash, env.SESSION_SIGNING_KEY as string);
     // Manual Response: the json helpers rightly refuse caller set-cookie.

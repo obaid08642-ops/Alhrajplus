@@ -837,7 +837,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     body: { fontSize: 14, color: safeGet(colors, "text"), lineHeight: 19 },
     error: { fontSize: 12, fontWeight: "700", color: palette.danger },
     radioRow: { flexDirection: "row", gap: 8 },
-    radio: {
+    radio: { minHeight: 44, justifyContent: "center",
         flex: 1, paddingVertical: 10, borderRadius: safeGet(radius, "md"),
         borderWidth: 1, borderColor: safeGet(colors, "border") || palette.surfaceSunken,
         backgroundColor: safeGet(colors, "surfaceElevated"), alignItems: "center",
@@ -848,7 +848,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     radioText: { fontSize: 14, fontWeight: "700", color: safeGet(colors, "text") },
     radioTextActive: { color: safeGet(colors, "primaryFg") },
     chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-    chip: {
+    chip: { minHeight: 44, justifyContent: "center",
         paddingHorizontal: 10, paddingVertical: 6,
         borderRadius: safeGet(radius, "full"), borderWidth: 1,
         borderColor: safeGet(colors, "border") || palette.surfaceSunken,
@@ -860,7 +860,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     },
     chipText: { fontSize: 12, fontWeight: "700", color: safeGet(colors, "text") },
     chipTextActive: { color: palette.warning },
-    input: {
+    input: { minHeight: 44, justifyContent: "center",
         backgroundColor: safeGet(colors, "surfaceElevated"), borderWidth: 1,
         borderColor: safeGet(colors, "border") || palette.surfaceSunken,
         borderRadius: safeGet(radius, "md"), paddingHorizontal: 12,

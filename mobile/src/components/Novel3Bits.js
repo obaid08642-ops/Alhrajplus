@@ -740,7 +740,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     primaryBtnText: {
         fontSize: 14, fontWeight: "700", color: safeGet(colors, "primaryFg"),
     },
-    input: {
+    input: { minHeight: 44, justifyContent: "center",
         backgroundColor: safeGet(colors, "surfaceElevated"), borderWidth: 1,
         borderColor: safeGet(colors, "border"), borderRadius: safeGet(radius, "md"),
         paddingHorizontal: 12, paddingVertical: 10,

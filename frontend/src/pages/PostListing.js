@@ -127,7 +127,7 @@ function cleanForm(raw) { const f = isObj(raw) ? raw : {}; const out = {}; const
   out.min_offer_visibility = ["hidden", "private"].includes(get("min_offer_visibility", "public")) ? "hidden" : "public";
   const pt = safeKey(get("post_type", "")); if (pt) out.post_type = pt;
   return out; }
-function cleanCountryMeta(raw) { if (!isObj(raw)) return null; const code = safeCountry(raw.code); if (!code) return null; const out = safeDeep(raw) || {}; out.code = code; try { out.currency = safeCurrency(raw.currency); } catch (_) { out.currency = ""; } try { out.name_ar = safeStr(raw.name_ar, 100); } catch (_) {} try { out.name_en = safeStr(raw.name_en, 100); } catch (_) {} try { out.name = safeStr(raw.name, 100); } catch (_) {} try { out.flag = safeStr(raw.flag, 16); } catch (_) {} return out; }
+function cleanCountryMeta(raw) { if (!isObj(raw)) return null; const code = safeCountry(raw.code); if (!code) return null; const out = safeDeep(raw) || {}; out.code = code; try { out.currency = safeCurrency(raw.currency || raw.currency_code); out.currency_code = out.currency; } catch (_) { out.currency = ""; } try { out.name_ar = safeStr(raw.name_ar, 100); } catch (_) {} try { out.name_en = safeStr(raw.name_en, 100); } catch (_) {} try { out.name = safeStr(raw.name, 100); } catch (_) {} try { out.flag = safeStr(raw.flag, 16); } catch (_) {} return out; }
 function cleanCountries(raw) { return cleanList(raw, cleanCountryMeta, 300); }
 function cleanAiReview(raw) { if (!isObj(raw)) return null; const out = {}; const get = (k) => { try { return raw[k]; } catch (_) { return undefined; } };
   out.category_key = safeKey(get("category_key")); out.subcategory_key = safeKey(get("subcategory_key"));

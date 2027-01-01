@@ -1078,7 +1078,7 @@ export default function ListingDetailScreen({
                 </TouchableOpacity>
 
                 {!isOwner && listing.seller?.id && <View style={styles.contactRow}>
-                       {<TouchableOpacity onPress={openChat} style={styles.contactPrimary} testID="mobile-contact-seller-btn" activeOpacity={0.88} accessibilityRole="button">
+                       <TouchableOpacity onPress={openChat} style={styles.contactPrimary} testID="mobile-contact-seller-btn" activeOpacity={0.88} accessibilityRole="button">
                             <MessageCircle size={20} color={palette.onPrimary} strokeWidth={2.6} />
                             <Text style={styles.contactSellerText}>{isSeekerListing(listing) ? t("تواصل") : isJobListing(listing) ? t("تواصل مع جهة التوظيف") : listing.category === "services" ? t("تواصل") : t("تواصل مع البائع")}</Text>
                         </TouchableOpacity>
@@ -1563,7 +1563,7 @@ const makeStyles = (palette) => StyleSheet.create({
     marginTop: 12,
     marginBottom: 4
   },
-  engagementBtn: {
+  engagementBtn: { minHeight: 44, justifyContent: "center",
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
@@ -1638,7 +1638,7 @@ const makeStyles = (palette) => StyleSheet.create({
     backgroundColor: palette.surfaceElevated
   },
   moreRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
-  moreBtn: {
+  moreBtn: { minHeight: 44, justifyContent: "center",
     flexDirection: "row", alignItems: "center", gap: 6,
     backgroundColor: palette.surfaceElevated, borderRadius: 999,
     paddingHorizontal: 12, paddingVertical: 9
@@ -1876,7 +1876,7 @@ const makeStyles = (palette) => StyleSheet.create({
     fontWeight: "900",
     fontSize: 14
   },
-  followBtn: {
+  followBtn: { minHeight: 44, justifyContent: "center",
     backgroundColor: palette.primary,
     borderRadius: safeRadius.full,
     paddingHorizontal: 12,

@@ -339,7 +339,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
         shadowRadius: 4,
         elevation: 5
     },
-    restorePill: {
+    restorePill: { minHeight: 44, justifyContent: "center",
         position: "absolute",
         bottom: 110,
         right: 16,

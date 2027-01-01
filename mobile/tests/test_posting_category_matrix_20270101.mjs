@@ -103,3 +103,33 @@ assert.ok(post.includes("numberOfLines={2}"));
 assert.ok(!post.includes("wizardStep === 7"));
 console.log("posting category matrix mobile: 21/21 categories, "
   + "205/205 subcategories OK");
+
+// My-listings parity with web: edit + delete actions exist beside
+// archive/copy/renew (delete confirmed, restore window stated).
+{
+  const other = read("mobile/src/screens/OtherScreens.js");
+  assert.ok(other.includes("edit-${item.id}"), "mobile mine edit action");
+  assert.ok(other.includes("del-${item.id}"), "mobile mine delete action");
+  assert.ok(other.includes('navigate?.("Post", { editId: item.id })'));
+  assert.ok(other.includes('api.delete(`/listings/${encodeURIComponent(itemId)}`)'));
+  assert.ok(other.includes("متأكد من حذف الإعلان؟"), "delete is confirmed");
+}
+
+// Parse-breaking regressions found 2027-01-01: PostScreen step-5
+// fragment never opened, OtherScreens duplicate loadMore (mine
+// copy-paste inside Favorites), ListingDetail stray "{" before the
+// contact button. All three files must stay parseable shapes.
+{
+  const post = read("mobile/src/screens/PostScreen.js");
+  assert.ok(post.includes(
+    '{wizardStep === 5 && <><TouchableOpacity testID="post-readiness-more-toggle"'));
+  const other = read("mobile/src/screens/OtherScreens.js");
+  const fav = other.slice(other.indexOf("FavoritesScreen"),
+    other.indexOf("WatchlistScreen"));
+  assert.equal((fav.match(/const loadMore/g) || []).length, 1,
+    "Favorites loadMore declared once");
+  assert.ok(!fav.includes("/listings/me/mine"),
+    "no my-listings contamination inside Favorites");
+  const detail = read("mobile/src/screens/ListingDetailScreen.js");
+  assert.ok(!detail.includes("{<TouchableOpacity onPress={openChat}"));
+}

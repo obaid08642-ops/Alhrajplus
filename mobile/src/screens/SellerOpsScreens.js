@@ -693,7 +693,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     },
     headTitle: { fontSize: 20, fontWeight: "900", color: palette.text },
     headSub: { fontSize: 12, color: palette.textMuted, marginTop: 2 },
-    refreshBtn: {
+    refreshBtn: { minHeight: 44, justifyContent: "center",
         padding: 10, borderRadius: 12, borderWidth: 1,
         borderColor: palette.border, backgroundColor: palette.surface,
     },
@@ -730,7 +730,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         alignItems: "center", gap: 10,
     },
     emptyText: { fontSize: 14, fontWeight: "700", color: palette.text, textAlign: "center" },
-    primaryBtn: {
+    primaryBtn: { minHeight: 44, justifyContent: "center",
         backgroundColor: palette.primaryHover, borderRadius: 12,
         paddingHorizontal: 16, paddingVertical: 10,
     },
@@ -740,7 +740,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         borderRadius: 20, padding: 16, gap: 10,
     },
     rowWrap: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
-    chip: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
+    chip: { minHeight: 44, justifyContent: "center", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
     chipText: { fontSize: 12, fontWeight: "700" },
     bodyText: { fontSize: 14, color: palette.text, lineHeight: 18 },
     strongText: { fontSize: 12, fontWeight: "700", color: palette.text },

@@ -558,7 +558,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     marginTop: 14,
     gap: 8
   },
-  actionBtn: {
+  actionBtn: { minHeight: 44, justifyContent: "center",
     paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: themeRadius.md,
