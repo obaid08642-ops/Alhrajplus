@@ -209,7 +209,7 @@ export default function CoinsReferralsPanel() {
         <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4" data-testid="admin-economy-config">
           <h3 className="font-arabic font-bold text-sm text-[var(--text)] mb-2">{tr("مكافأة العملات")}</h3>
           <div className="flex gap-2">
-            <input type="number" min="0" max="10000" value={rewardInput}
+            <input type="number" inputMode="numeric" min="0" max="10000" value={rewardInput}
               onChange={(e) => setRewardInput(e.target.value.slice(0, 6))}
               placeholder={config?.rewardCoins != null ? String(config.rewardCoins) : ""}
               aria-label={tr("مكافأة العملات")}

@@ -19,6 +19,7 @@ import { HideListingButton } from "@/components/listings/HideMuteButtons";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import { ModeBadge } from "@/components/listings/ModeBadge";
 import { PossessionBadge } from "@/components/listings/PossessionBadge";
+import { DemoListingBadge, isDemoListing } from "@/components/listings/DemoListingBadge";
 import HighlightedText from "@/lib/highlight";
 import { featuredState, fill } from "@/lib/earnedCoins";
 import { checkFavoriteBatched, setFavoriteCached } from "@/lib/favoriteBatcher";
@@ -45,6 +46,7 @@ const normListing=(v)=>{
         seller_type:safeText(r.seller_type,32)||undefined,
         country_code:safeText(r.country_code,8)||undefined,
         status:safeText(r.status,32), ai_badge:safeText(r.ai_badge,32),
+        is_demo:(r.is_demo===1||r.is_demo===true)?1:0,
         images:normImages(r.images), card_facts:normFacts(r.card_facts),
         custom_fields:{...cf,post_type:safeText(cf.post_type,32),
             company_name:safeText(cf.company_name,120)},
@@ -151,7 +153,10 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
 
     // One badge max over the cover (plus heart + type badge): the most
     // decision-relevant state wins instead of stacking four chips.
-    const badge = listing.status === "sold"
+    const isDemo = isDemoListing(listing);
+    const badge = isDemo
+        ? null
+        : listing.status === "sold"
         ? { text: tr("تم البيع"), cls: "bg-[var(--success)]/95 text-[var(--on-success)]" }
         : listing.status === "paused"
             ? { text: tr("موقوف مؤقتاً"), cls: "bg-[var(--warning)]/95 text-[var(--on-warning)]" }
@@ -176,7 +181,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                 to={`/listing/${encodeURIComponent(listing.id)}`}
                 onClick={() => { if (listing.id) api.post(`/listings/${encodeURIComponent(listing.id)}/click`).catch(() => {}); }}
                 data-testid={`listing-card-${listing.id}`}
-                aria-label={listing.title || tr("إعلان")}
+                aria-label={isDemo ? `${tr("عيّنة للعرض — ليست للبيع")}: ${listing.title || tr("إعلان")}` : (listing.title || tr("إعلان"))}
                 className="absolute inset-0 z-[1] rounded-[20px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)]"
             />
             <div className={`relative overflow-hidden select-none ${isList ? "w-32 sm:w-44 shrink-0 aspect-[4/3] self-stretch" : compact ? "aspect-[4/3]" : "aspect-square"}`} style={cover ? { backgroundImage: `url(${lqipUrl(cover)})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
@@ -195,7 +200,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                         <Icon name="camera" className="w-2.5 h-2.5" /> {imageCount}
                     </span>
                 )}
-                {showPriceAlert && <PriceAlertCardButton listing={listing} />}
+                {showPriceAlert && !isDemo && <PriceAlertCardButton listing={listing} />}
                 {showHide && <HideListingButton listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />}
                 <button type="button" onClick={toggleCompare} data-testid={`compare-btn-${listing.id}`} aria-pressed={inCompare} aria-label={tr("أضف للمقارنة")} className={`absolute z-[2] top-2 end-16 w-12 h-12 min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center shadow-md backdrop-blur ${inCompare ? "bg-[var(--primary)] text-[var(--on-primary)]" : "bg-[var(--surface)]/85 hover:bg-[var(--surface)] text-[var(--secondary)]"}`}>
                     <Icon name="scale" className="w-4 h-4" />
@@ -206,6 +211,11 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                         <Icon name="heart" className={`w-5 h-5 ${fav ? "fill-[var(--notify)] text-[var(--notify)]" : "text-[var(--text-muted)]"}`} />
                     </span>
                 </button>
+                {isDemo && (
+                    <span className="absolute z-[2] top-2 start-2 max-w-[62%]">
+                        <DemoListingBadge listing={listing} className="text-center" />
+                    </span>
+                )}
                 {badge && (
                     <span data-testid={`card-badge-${listing.id}`} className={`absolute top-2 start-2 ${badge.cls} rounded-full px-2 py-0.5 text-xs font-bold font-arabic flex items-center gap-1`}>
                         {badge.dot && <span className="w-1.5 h-1.5 rounded-full bg-[var(--surface)] animate-pulse" />}
@@ -213,7 +223,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                     </span>
                 )}
                 {/* Earned trust tier only (5B) — no badge for new sellers */}
-                {listing.seller_trust?.badge === true && (
+                {!isDemo && listing.seller_trust?.badge === true && (
                     <div className="absolute bottom-2 start-2 z-[1]">
                         <TrustBadge trust={listing.seller_trust} />
                     </div>
@@ -231,8 +241,8 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                 <div className="mb-1"><PriceDisplay listing={listing} /></div>
                 <h3 className="font-arabic-body font-bold text-[16px] text-[var(--text)] line-clamp-2 mb-1.5 min-h-[2.9em]"><HighlightedText text={listing.title} query={highlightQuery} /></h3>
                 <div>
-                    {listing.seller_trust?.badge === true && <TrustMeaning trust={listing.seller_trust} compact />}
-                    {featuredState(listing).featured && (
+                    {!isDemo && listing.seller_trust?.badge === true && <TrustMeaning trust={listing.seller_trust} compact />}
+                    {!isDemo && featuredState(listing).featured && (
                         <span data-testid={`featured-badge-${listing.id}`} title={tr("إعلان مميز بالعملات المكتسبة")} className="inline-flex items-center gap-1 rounded-full bg-[var(--brand-black)] text-[var(--on-media)] px-2 py-0.5 text-[12px] font-arabic font-bold mb-0.5">
                             <Icon name="sparkles" className="w-3.5 h-3.5" />{featuredState(listing).until ? fill(tr("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString(lang === "ar" ? "ar-SA" : "en-US") }) : tr("إعلان مميز بالعملات المكتسبة")}
                         </span>

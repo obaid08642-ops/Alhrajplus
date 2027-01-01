@@ -84,10 +84,10 @@ function CountryPickerDialog() {
                     type="button"
                     data-testid="country-picker-close"
                     onClick={dismissPicker}
-                    className="absolute top-3 left-3 w-12 h-12 rounded-full hover:bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-muted)]"
+                    className="absolute top-3 end-3 w-12 h-12 rounded-full hover:bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-muted)]"
                     aria-label={tr("إغلاق")}
                 >
-                    <Icon name="close" className="w-4 h-4" />
+                    <Icon name="close" className="w-5 h-5" />
                 </button>
                 <div className="text-center mb-4">
                     <Icon name="globe" className="w-12 h-12 mx-auto mb-2 text-[var(--primary-text)]" />

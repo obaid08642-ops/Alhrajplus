@@ -416,7 +416,7 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
                             <h4 className="font-arabic font-bold text-sm text-[var(--text)]">{tr("توثيق الهوية")}{data.user?.verified ? ` · ${tr("موثّق")}` : ""}</h4>
                             {data.user?.identity_expires_at && <p className="text-xs text-[var(--text-muted)] font-latin">{String(data.user.identity_expires_at).slice(0, 10)}{data.user.identity_method ? ` · ${data.user.identity_method}` : ""}</p>}
                             <div className="flex flex-wrap gap-2">
-                                <input aria-label={tr("مدة التوثيق (يوم)")} data-testid="identity-days" type="number" min="1" max="3650" value={idDays} onChange={(e) => setIdDays(e.target.value.slice(0, 4))} className="w-28 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 min-h-[48px] text-sm text-[var(--text)]" />
+                                <input aria-label={tr("مدة التوثيق (يوم)")} data-testid="identity-days" type="number" inputMode="numeric" min="1" max="3650" value={idDays} onChange={(e) => setIdDays(e.target.value.slice(0, 4))} className="w-28 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 min-h-[48px] text-sm text-[var(--text)]" />
                                 <input aria-label={tr("طريقة التوثيق")} data-testid="identity-method" value={idMethod} maxLength={80} onChange={(e) => setIdMethod(e.target.value.slice(0, 80))} className="flex-1 min-w-32 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 min-h-[48px] text-sm text-[var(--text)]" />
                             </div>
                             <div className="flex flex-wrap gap-2">

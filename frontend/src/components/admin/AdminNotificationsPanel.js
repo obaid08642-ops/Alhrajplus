@@ -288,7 +288,7 @@ export default function AdminNotificationsPanel() {
                         {form.target === "inactive" && (
                             <div>
                                 <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1">{tr("غير نشطين منذ (أيام)")}</label>
-                                <input aria-label={tr("غير نشطين منذ (أيام)")} data-testid="notif-inactive-days" type="number" min="1" max="365" value={form.inactive_days || 14} onChange={(e) => setForm({ ...form, inactive_days: clampInt(parseInt(e.target.value || "14", 10), 1, 365, 14) })} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] outline-none focus:border-[var(--primary)] text-[var(--text)]" />
+                                <input aria-label={tr("غير نشطين منذ (أيام)")} data-testid="notif-inactive-days" type="number" inputMode="numeric" min="1" max="365" value={form.inactive_days || 14} onChange={(e) => setForm({ ...form, inactive_days: clampInt(parseInt(e.target.value || "14", 10), 1, 365, 14) })} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] outline-none focus:border-[var(--primary)] text-[var(--text)]" />
                             </div>
                         )}
                         {form.target === "user" && (
