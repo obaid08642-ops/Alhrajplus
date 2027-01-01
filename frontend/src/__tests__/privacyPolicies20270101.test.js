@@ -39,7 +39,10 @@ describe("privacy/policies web destinations", () => {
         expect(middleware).toContain(
             '["terms", "privacy", "refunds", "safety", "about", "contact"]');
         expect(middleware).toContain("countryAlternates(`/${parts[1]}`)");
-        expect(middleware).toContain('"delete-account", "cancel-deletion"');
+        // Post-746: every noindex section (incl. delete/cancel)
+        // classifies via NOINDEX_TITLES, not a hand-listed subset.
+        expect(middleware).toContain(
+            'Object.hasOwn(NOINDEX_TITLES, `/${section}`)');
     });
 
     test("legal pages have a clear back (BackBar not suppressed)", () => {

@@ -48,7 +48,7 @@ export function parseBadgeSummary(data) {
 
 export function createBadgeSummaryPoller({
     fetchSummary,
-    baseIntervalMs = 15000,
+    baseIntervalMs = 30000,
     ringingIntervalMs = 3000,
     isHidden = () => false,
     setTimer = (fn, ms) => setTimeout(fn, ms),

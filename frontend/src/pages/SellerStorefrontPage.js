@@ -375,7 +375,7 @@ export default function SellerStorefrontPage() {
     if (!seller) return <><NoIndexSEO /><div className="min-h-[60vh] flex items-center justify-center font-arabic text-[var(--text-muted)]" data-testid="seller-storefront-not-found">{tr("البائع غير موجود")}</div></>;
     const title = seller.store_name || seller.name;
     return (
-        <main className="max-w-7xl mx-auto px-3 sm:px-6 py-5 space-y-5" data-testid="seller-storefront-page">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-5 space-y-5" data-testid="seller-storefront-page">
             <PageSEO title={title} description={seller.store_description || seller.bio || tr("إعلانات البائع على شاري — بيع وشراء مباشر بدون وسيط")}
                 path={seller.store_slug && seller.country_code
                     ? `/${seller.country_code.toLowerCase()}/store/${encodeURIComponent(seller.store_slug)}`
@@ -570,7 +570,7 @@ export default function SellerStorefrontPage() {
                 </div>)}<div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">{items.map((item) => <Link key={item.id} to={`/listing/${encodeURIComponent(item.id)}`} className="shaary-card-enter bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:-translate-y-0.5 hover:shadow-lg transition-all"><div className="aspect-[4/3] bg-[var(--surface-elevated)]">{item.images?.[0] && <img src={optimizeImage(item.images[0], { w: 480 })} srcSet={buildSrcSet(item.images[0], [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 320px" alt={item.title || ""} width={480} height={360} className="w-full h-full object-cover" loading="lazy" decoding="async" />}</div><div className="p-3"><div className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 min-h-10">{item.title}</div><div className="mt-2 flex justify-between gap-2 text-xs"><PriceDisplay listing={item} /><span className="text-[var(--text-muted)]">{item.views || 0} {tr("مشاهدة")}</span></div></div></Link>)}</div>{items.length === 0 && <div role="status" data-testid="seller-store-empty" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-10 text-center"><p className="text-[var(--text-muted)] font-arabic-body">{(appliedQuery || facetCategory) ? tr("لا نتائج مطابقة") : tr("لا توجد إعلانات نشطة")}</p>{(appliedQuery || facetCategory)
                     ? <button type="button" onClick={clearStoreSearch} data-testid="seller-store-empty-clear" className="mt-4 inline-block rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 font-arabic font-bold text-sm hover:bg-[var(--primary-hover)]">{tr("مسح البحث")}</button>
                     : <Link to="/" className="mt-4 inline-block rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 font-arabic font-bold text-sm">{tr("العودة للرئيسية")}</Link>}</div>}{items.length < total && <div className="mt-4 text-center"><button type="button" onClick={loadMore} disabled={loadingMore} data-testid="seller-listings-more" className="rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 font-arabic font-bold text-sm disabled:opacity-50 hover:bg-[var(--primary-hover)]">{loadingMore ? tr("جاري التحميل...") : tr("عرض المزيد")}</button></div>}</section>
-        </main>
+        </div>
     );
 }
 

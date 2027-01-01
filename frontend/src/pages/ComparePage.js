@@ -142,7 +142,7 @@ function ListingCompare({ ids, country }) {
         <>
             <PageSEO title={tr("مقارنة إعلانات")} description=""
                 path={`/compare?ids=${ids.join(",")}`} noindex alternates={[]} />
-            <main className="max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-6"
+            <div className="max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-6"
                 data-testid="listing-compare-page">
                 <h1 className="text-xl sm:text-2xl font-arabic font-bold text-[var(--text)] mb-3">
                     {tr("مقارنة إعلانات")}
@@ -245,7 +245,7 @@ function ListingCompare({ ids, country }) {
                         )}
                     </>
                 )}
-            </main>
+            </div>
         </>
     );
 }
@@ -297,7 +297,7 @@ export default function ComparePage() {
         // A compare link narrowed below 2 (removal, duplicate ids)
         // is not the editorial platform page: say what to pick.
         return (
-            <main className="max-w-3xl mx-auto px-3 sm:px-6 py-10 text-center"
+            <div className="max-w-3xl mx-auto px-3 sm:px-6 py-10 text-center"
                 data-testid="listing-compare-empty">
                 <PageSEO title={tr("مقارنة إعلانات")} description=""
                     path="/compare" noindex alternates={[]} />
@@ -308,7 +308,7 @@ export default function ComparePage() {
                     className="inline-flex min-h-11 items-center rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2 text-sm font-arabic font-bold">
                     {tr("البحث")}
                 </Link>
-            </main>
+            </div>
         );
     }
 
@@ -347,7 +347,7 @@ export default function ComparePage() {
                     { lang: "x-default", path: "/compare" },
                 ] : []}
             />
-            <main className="max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-6"
+            <div className="max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-6"
                 data-testid="compare-page">
                 <h1 className="text-xl sm:text-2xl font-arabic font-bold text-[var(--text)] mb-2">
                     {title}
@@ -438,7 +438,7 @@ export default function ComparePage() {
                         </div>
                     </>
                 )}
-            </main>
+            </div>
         </>
     );
 }

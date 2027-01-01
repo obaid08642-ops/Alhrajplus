@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "@/components/ui";
 import { tr } from "@/contexts/I18nContext";
+import useFocusTrap from "@/hooks/useFocusTrap";
 import {
     SHORTCUTS, SHORTCUT_ROUTES, resolveShortcut,
 } from "@/lib/keyboardShortcuts";
@@ -14,6 +15,7 @@ import {
 export default function KeyboardShortcuts() {
     const navigate = useNavigate();
     const [helpOpen, setHelpOpen] = useState(false);
+    const trapRef = useFocusTrap(() => setHelpOpen(false), helpOpen);
 
     useEffect(() => {
         const onKey = (event) => {
@@ -64,6 +66,7 @@ export default function KeyboardShortcuts() {
             {helpOpen && (
                 <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[var(--media-overlay)] px-4 py-6">
                     <div
+                        ref={trapRef}
                         role="dialog"
                         aria-modal="true"
                         aria-label={tr("اختصارات لوحة المفاتيح")}

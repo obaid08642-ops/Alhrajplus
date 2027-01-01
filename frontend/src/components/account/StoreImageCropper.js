@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { tr } from "@/contexts/I18nContext";
 import { cropRect } from "@/lib/storeHours";
+import useFocusTrap from "@/hooks/useFocusTrap";
 
 // U-005 store logo/cover cropper (web): pick -> frame (drag to pan,
 // slider to zoom) -> canvas re-encode at the spec size (EXIF-free)
@@ -18,6 +19,9 @@ export default function StoreImageCropper({ file, spec, title, onCancel, onDone 
     const [busy, setBusy] = useState(false);
     const dragRef = useRef(null);
     const boxRef = useRef(null);
+    const trapRef = useFocusTrap(
+        typeof onCancel === "function" ? onCancel : undefined,
+        Boolean(file && spec));
 
     useEffect(() => {
         if (!file) return undefined;
@@ -81,7 +85,7 @@ export default function StoreImageCropper({ file, spec, title, onCancel, onDone 
     };
 
     return (
-        <div role="dialog" aria-modal="true" aria-label={title}
+        <div ref={trapRef} role="dialog" aria-modal="true" aria-label={title}
             data-testid="store-image-cropper"
             className="fixed inset-0 z-[80] flex items-center justify-center bg-[var(--overlay)] p-4">
             <div className="w-full max-w-lg rounded-[20px] bg-[var(--surface)] border border-[var(--border)] p-5 space-y-4">

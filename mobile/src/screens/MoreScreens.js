@@ -147,6 +147,10 @@ export function CategoryListingsScreen({
   // forwarded to /listings like web IntentLandingPage listingParams.
   const subcategory = idOf(routeParams.subcategory); const brand = idOf(routeParams.brand); const model = idOf(routeParams.model);
   const intentKind = idOf(routeParams.intentKind); const sector = idOf(routeParams.sector);
+  // Answer deep links (cheapest/best) carry a sort intent; only the
+  // server whitelist may reach /listings.
+  const sort = ["price_asc", "price_desc", "popular", "newest", "oldest"]
+    .includes(idOf(routeParams.sort)) ? idOf(routeParams.sort) : "";
 
   const dataVersion = countOf(recOf(useCountry()).dataVersion);
   const [items, setItems] = useState([]);
@@ -170,7 +174,7 @@ export function CategoryListingsScreen({
     // then /meta/catalog entries, then the raw slug. Every lookup is
     // best-effort: a failure falls back to the slug, never blocks/fakes.
     const resolveKeys = async () => {
-      if (!intentKind && !brand && !model && !sector) {
+      if ((!intentKind || intentKind.startsWith("answer-")) && !brand && !model && !sector) {
         return { brandKey: brand, modelKey: model, sectorKey: subcategory, heading: "" };
       }
       let landing = null; let brands = null; let models = null;
@@ -211,6 +215,7 @@ export function CategoryListingsScreen({
         ...(sub ? { subcategory: sub } : {}),
         ...(keys.brandKey ? { "cf[brand]": keys.brandKey } : {}),
         ...(keys.modelKey ? { "cf[model]": keys.modelKey } : {}),
+        ...(sort ? { sort } : {}),
         limit: LISTINGS_PAGE_LIMIT
       };
       pageRef.current = { params, cursor: null, page: 1 };
@@ -233,7 +238,7 @@ export function CategoryListingsScreen({
     return () => {
       alive = false;
     };
-  }, [categoryKey, slug, subcategory, brand, model, sector, intentKind, dataVersion, lang]);
+  }, [categoryKey, slug, subcategory, brand, model, sector, intentKind, sort, dataVersion, lang]);
   const loadMore = useCallback(async () => {
     const base = pageRef.current;
     if (loadingMore || !hasMore || !base.params) return;

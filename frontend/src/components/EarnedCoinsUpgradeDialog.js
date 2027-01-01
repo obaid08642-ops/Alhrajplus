@@ -7,7 +7,7 @@ import {
   fill, featuredState, newIdempotencyKey, normalizeCoinsMe,
   normalizeEconomyConfig, normalizeSpendResult, spendPayload,
 } from "@/lib/earnedCoins";
-import { useEscapeKey } from "../hooks/useEscapeKey";
+import useFocusTrap from "../hooks/useFocusTrap";
 import AnimatedNumber, { animatedNumberLocales } from "@/components/ui/AnimatedNumber";
 
 // Upgrade/featuring dialog paid ONLY with referral-earned coins:
@@ -18,7 +18,7 @@ import AnimatedNumber, { animatedNumberLocales } from "@/components/ui/AnimatedN
 // retry can never double-charge. No buy/top-up path exists here; an
 // insufficient balance points at inviting friends instead.
 export default function EarnedCoinsUpgradeDialog({ listing, onClose, onDone }) {
-  useEscapeKey(onClose);
+  const trapRef = useFocusTrap(onClose);
   const { lang } = useI18n();
   const locale = { ar: "ar-SA", en: "en-US", fr: "fr-FR", ur: "ur-PK", hi: "hi-IN", bn: "bn-BD" }[lang] || "en-US";
   const num = (v) => Number(v || 0).toLocaleString(locale);
@@ -133,7 +133,7 @@ export default function EarnedCoinsUpgradeDialog({ listing, onClose, onDone }) {
   };
 
   return (
-    <div className="fixed inset-0 z-[80] bg-[var(--media-overlay)] flex items-end sm:items-center justify-center p-3" role="dialog" aria-modal="true" aria-label={tr("ترقية الإعلان بالعملات المكتسبة")} data-testid="earned-coins-upgrade-dialog">
+    <div ref={trapRef} className="fixed inset-0 z-[80] bg-[var(--media-overlay)] flex items-end sm:items-center justify-center p-3" role="dialog" aria-modal="true" aria-label={tr("ترقية الإعلان بالعملات المكتسبة")} data-testid="earned-coins-upgrade-dialog">
       <div className="shaary-sheet-enter bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl border border-[var(--border)] w-full max-w-md p-5 max-h-[92vh] overflow-y-auto">
         <div className="flex items-center gap-2 mb-1">
           <Sparkles className="w-5 h-5 text-[var(--warning)]" />

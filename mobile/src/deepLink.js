@@ -54,6 +54,9 @@ export const DEEP_LINK_SECTIONS = [
   // deletion links (token consumed only on explicit press in-app).
   "free", "entities", "entity", "buying-agent", "ban-appeal",
   "referral", "wallet", "cancel-deletion", "delete-account", "collections",
+  // Post-746 audit: web /answer/{kind}/{city}/{category}, /download
+  // and /flights (web redirect to home) opened nothing in-app.
+  "answer", "download", "flights",
 ];
 
 const REF_RE = /^[^\s/?#<>"'`:\\]{1,128}$/;
@@ -182,6 +185,23 @@ export function parseDeepLink(rawUrl, ownHosts = []) {
       params: { tab: "dealtools", dealReceiptId: a, country,
         ...(refOk(code) ? { dealReceiptCode: code } : {}) } };
   }
+  if (kind === "answer" && segments.length === 4
+      && (a === "cheapest" || a === "best") && slug(b) && slug(c)) {
+    // Web AnswerPage (cheapest/best {category} in {city}): the app
+    // twin is the city+category listing list with the same ranking
+    // intent (cheapest = price_asc, best = popular), country rules
+    // unchanged. Unknown kinds are rejected, never guessed.
+    return { ok: true, screen: "CategoryListings", country,
+      params: { slug: slug(b), categoryKey: slug(c),
+        sort: a === "cheapest" ? "price_asc" : "popular",
+        intentKind: `answer-${a}`, country } };
+  }
+  if ((kind === "download" || kind === "flights") && segments.length === 1) {
+    // Already inside the app: /download's purpose is fulfilled and
+    // web /flights redirects home; both land on the home tabs under
+    // the named country instead of opening nothing.
+    return { ok: true, screen: "Main", params: { country }, country };
+  }
   if ((kind === "referral" || kind === "wallet") && segments.length === 1) {
     // Web twins redirect both to /coins (earned-only coins; the
     // wallet name is a legacy redirect, never a payment surface).
@@ -308,7 +328,7 @@ export const PUBLIC_LINK_SECTIONS = [
   "auctions", "reels", "categories", "guides", "compare", "trust",
   "trust-transparency", "terms", "privacy", "about", "contact",
   "safety", "adjacent", "page", "refunds", "free", "entities",
-  "entity", "buying-agent",
+  "entity", "buying-agent", "answer", "download", "flights",
 ];
 export function isPublicLinkSection(section) {
   return typeof section === "string"

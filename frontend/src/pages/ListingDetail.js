@@ -26,6 +26,7 @@ import SellerRatings from "@/components/listings/SellerRatings";
 import ConditionBlock from "@/components/listings/ConditionBlock";
 import DecisionNumbers from "@/components/listings/DecisionNumbers";
 import useFocusOnMount from "@/hooks/useFocusOnMount";
+import useFocusTrap from "@/hooks/useFocusTrap";
 import { captionTrackSrc } from "@/lib/captions";
 import MeetupChecklist from "@/components/listings/MeetupChecklist";
 import { CardStatsLine, GiveawayBadge } from "@/components/listings/CardStats";
@@ -175,6 +176,7 @@ export default function ListingDetail() {
     const [watching, setWatching] = useState(false);
     const [showOffer, setShowOffer] = useState(false);
     const offerAmountRef = useFocusOnMount(showOffer);
+    const offerTrapRef = useFocusTrap(() => setShowOffer(false), showOffer);
     const [showApply, setShowApply] = useState(false);
     const [offerAmount, setOfferAmount] = useState("");
     const [offerMessage, setOfferMessage] = useState("");
@@ -1343,11 +1345,11 @@ export default function ListingDetail() {
                     }
                 }} />
             {showOffer && !isDemo && (
-                <div className="fixed inset-0 z-[70] bg-[var(--media-overlay)] backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={tr("قدم عرض سعر")}>
+                <div ref={offerTrapRef} className="fixed inset-0 z-[70] bg-[var(--media-overlay)] backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={tr("قدم عرض سعر")}>
                     <form onSubmit={submitOffer} className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] shadow-2xl p-5 font-arabic">
                         <div className="flex items-center justify-between mb-4">
                             <div><h2 className="font-bold text-lg text-[var(--text)]">{tr("قدم عرض سعر")}</h2><p className="text-xs text-[var(--text-muted)] mt-1">{listing.title}</p></div>
-                            <button type="button" onClick={() => setShowOffer(false)} className="text-[var(--text-muted)] text-xl" aria-label={tr("إغلاق")}>×</button>
+                            <button type="button" onClick={() => setShowOffer(false)} className="text-[var(--text-muted)] text-xl min-h-11 min-w-11 inline-flex items-center justify-center rounded-full hover:bg-[var(--surface-elevated)]" aria-label={tr("إغلاق")}>×</button>
                         </div>
                         <label className="block text-xs font-bold text-[var(--text)] mb-1">{tr("قيمة العرض")}</label>
                         <input aria-label={tr("قيمة العرض")} ref={offerAmountRef} required type="number" inputMode="decimal" min="1" step="0.01" value={safeOfferAmount} onChange={(e) => setOfferAmount(strictPrice(e.target.value))} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-3" placeholder={listing.price ? String(listing.price) : "0"} />

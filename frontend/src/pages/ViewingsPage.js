@@ -223,7 +223,7 @@ export default function ViewingsPage() {
     if (!user && sessionState === "unknown") return <SessionUnknownCard />;
 
     return (
-        <main className="max-w-3xl mx-auto px-3 sm:px-6 py-4 sm:py-6"
+        <div className="max-w-3xl mx-auto px-3 sm:px-6 py-4 sm:py-6"
             data-testid="viewings-page">
             <h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)] flex items-center gap-2">
                 <Icon name="calendarClock" className="w-6 h-6 text-[var(--primary-text)]" />
@@ -388,6 +388,6 @@ export default function ViewingsPage() {
                     {tr("مركز السلامة")}
                 </Link>
             </section>
-        </main>
+        </div>
     );
 }

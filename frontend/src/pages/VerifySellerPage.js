@@ -74,7 +74,7 @@ export default function VerifySellerPage() {
     };
 
     return (
-        <main className="max-w-2xl mx-auto px-3 sm:px-6 py-6 pb-6">
+        <div className="max-w-2xl mx-auto px-3 sm:px-6 py-6 pb-6">
             <div className="flex items-center gap-3 mb-2">
                 <div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary-text)] flex items-center justify-center">
                     <Icon name="shield" className="w-5 h-5" />
@@ -117,6 +117,6 @@ export default function VerifySellerPage() {
                     <p className="mt-2 text-sm text-[var(--text-muted)] font-arabic-body">{t("disclaimer_text")}</p>
                 </div>
             ))}
-        </main>
+        </div>
     );
 }

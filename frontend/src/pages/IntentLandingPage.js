@@ -564,7 +564,7 @@ export default function IntentLandingPage(props) {
                 alternates={safeAlternates}
                 jsonLd={safeItemListLd}
             />
-            <main className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6" data-testid={`intent-${safeKind}`}>
+            <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6" data-testid={`intent-${safeKind}`}>
                 <nav aria-label={tr("مسار التنقل")} className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm font-arabic-body text-[var(--text-muted)] mb-3">
                     <Link to="/" className="hover:text-[var(--primary-text)]">{tr("الرئيسية")}</Link>
                     {categoryKey && (<>
@@ -673,7 +673,7 @@ export default function IntentLandingPage(props) {
                         ? fillTemplate(tr("{name} في مدن أخرى"), { name: safeHeading })
                         : tr("في مدن أخرى"),
                     safeSiblingCityLinks)}
-            </main>
+            </div>
         </>
     );
 }

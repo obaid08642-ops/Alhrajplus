@@ -183,7 +183,7 @@ export default function GuidePage() {
                        { lang: "x-default", path: canonicalPath }]
                     : []}
             />
-            <main className="max-w-4xl mx-auto px-3 sm:px-6 py-4 sm:py-6"
+            <div className="max-w-4xl mx-auto px-3 sm:px-6 py-4 sm:py-6"
                 data-testid={isIndex ? "guides-index" : "guide-page"}>
                 <nav aria-label={tr("مسار التنقل")}
                     className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm font-arabic-body text-[var(--text-muted)] mb-3">
@@ -413,7 +413,7 @@ export default function GuidePage() {
                         </div>
                     </nav>
                 ))}
-            </main>
+            </div>
         </>
     );
 }

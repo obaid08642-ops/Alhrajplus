@@ -5,6 +5,7 @@ import api from "@/lib/api";
 import VideoCallPanel from "@/components/VideoCallPanel";
 import { applyBitrateCap } from "@/lib/callQuality";
 import { callStartErrorText } from "@/lib/callStartError";
+import useFocusTrap from "@/hooks/useFocusTrap";
 
 const DEFAULT_ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
 
@@ -124,6 +125,10 @@ export default function VoiceCallModal(props) {
     const [error, setError] = useState("");
     const [elapsed, setElapsed] = useState(0);
     const [minimized, setMinimized] = useState(false);
+    // Full-screen call surface is modal: Tab must not escape into
+    // the chat behind it. Escape deliberately does NOT hang up.
+    const trapRef = useFocusTrap(undefined,
+        !minimized && (Boolean(call) || status !== "idle"));
     const [speakerEnabled, setSpeakerEnabled] = useState(true);
     const [quality, setQuality] = useState(null);
     const [cameraOn, setCameraOn] = useState(true);
@@ -924,7 +929,7 @@ export default function VoiceCallModal(props) {
     if (videoMode && call && !minimized) {
         const panelStatus = status === "calling" ? "outgoing" : status;
         return (
-            <div className="fixed inset-0 z-[100] overflow-hidden bg-[var(--brand-black)] text-[var(--on-media)]">
+            <div ref={trapRef} className="fixed inset-0 z-[100] overflow-hidden bg-[var(--brand-black)] text-[var(--on-media)]">
                 {/* Live call audio: no caption track exists to attach. */}
                 {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
                 <audio ref={audioRef} autoPlay playsInline />
@@ -976,7 +981,7 @@ export default function VoiceCallModal(props) {
     }
 
     return (
-        <div className="fixed inset-0 z-[100] overflow-hidden bg-[var(--brand-black)] text-[var(--on-media)] flex items-center justify-center p-4 font-arabic-body" role="dialog" aria-modal="true" aria-label={tr("مكالمة صوتية")}>
+        <div ref={trapRef} className="fixed inset-0 z-[100] overflow-hidden bg-[var(--brand-black)] text-[var(--on-media)] flex items-center justify-center p-4 font-arabic-body" role="dialog" aria-modal="true" aria-label={tr("مكالمة صوتية")}>
             <div className="absolute inset-0 bg-[var(--brand-black)]" />
             <div className="absolute inset-x-0 top-[40%] h-24 opacity-20 bg-[var(--brand-black)] bg-[size:12px_18px]" />
             {/* Live call audio: no caption track exists to attach. */}

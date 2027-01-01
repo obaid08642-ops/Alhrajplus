@@ -153,6 +153,56 @@ test("auth/private/search routes are noindex first byte, self canonical", async 
   }
 });
 
+test("post-746: deep country sections classify, not true-404", async () => {
+  // Indexable sections: self canonical + hreflang alternates.
+  for (const p of ["/eg/auctions", "/sa/free", "/kw/entities",
+                   "/qa/download"]) {
+    const { res, body } = await get(p);
+    assert.equal(res.status, 200, p);
+    assert.equal(canonical(body), `https://www.shaary.net${p}`, p);
+    assert.match(meta(body, "robots"), /^index/, p);
+    assert.equal((body.match(/hreflang=/g) || []).length, 8, p);
+  }
+  // Noindex sections: 200, canonical is the bare page.
+  for (const [p, bare] of [["/eg/coins", "/coins"], ["/sa/chat", "/chat"],
+      ["/kw/notifications", "/notifications"],
+      ["/eg/buying-agent", "/buying-agent"], ["/om/reels", "/reels"],
+      ["/bh/trust", "/trust"], ["/ae/support", "/support"]]) {
+    const { res, body } = await get(p);
+    assert.equal(res.status, 200, p);
+    assert.equal(meta(body, "robots"), "noindex, follow", p);
+    assert.equal(canonical(body), `https://www.shaary.net${bare}`, p);
+  }
+  // Dynamic country forms.
+  for (const p of ["/eg/seller/abc123", "/sa/company/xyz-9",
+                   "/eg/entity/ent-1"]) {
+    const { res, body } = await get(p);
+    assert.equal(res.status, 200, p);
+    assert.equal(canonical(body), `https://www.shaary.net${p}`, p);
+  }
+  for (const p of ["/eg/support/t-1", "/sa/viewings/v-1",
+                   "/kw/car-report/c-1"]) {
+    const { res, body } = await get(p);
+    assert.equal(res.status, 200, p);
+    assert.equal(meta(body, "robots"), "noindex, follow", p);
+  }
+  // Country heals redirect inside the same country.
+  for (const [p, to] of [["/eg/wallet", "/eg/coins"],
+      ["/sa/referral", "/sa/coins"], ["/kw/flights", "/kw"],
+      ["/qa/sell", "/qa/post"]]) {
+    const { res } = await get(p);
+    assert.equal(res.status, 301, p);
+    assert.equal(res.headers.get("location"),
+      `https://www.shaary.net${to}`, p);
+  }
+  const chat = await get("/eg/chat/convo-1");
+  assert.equal(chat.res.headers.get("location"),
+    "https://www.shaary.net/eg/chat?convo=convo-1");
+  // Unknown country section still true-404s.
+  const unknown = await get("/eg/no-such-section");
+  assert.equal(unknown.res.status, 404);
+});
+
 test("unknown paths are true 404 + noindex + no canonical, shell still served", async () => {
   for (const p of ["/no-such-page", "/deals/today", "/eg/unknown",
                    "/xx", "/seller", "/admin/nope", "/missing.png",

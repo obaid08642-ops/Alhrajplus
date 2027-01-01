@@ -296,7 +296,7 @@ export default function ReelsPage() {
     // title + upload) inside the safe viewport: no trapped screen,
     // no huge empty void, nothing sliding under the bottom bar.
     const stateShell = (body) => (
-        <main data-testid="reels-state" className="mx-auto flex min-h-[100dvh] w-full max-w-xl flex-col px-4" style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))", paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}>
+        <div data-testid="reels-state" className="mx-auto flex min-h-[100dvh] w-full max-w-xl flex-col px-4" style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))", paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}>
             <div className="flex min-h-12 items-center gap-2">
                 <button type="button" data-testid="reels-back-btn" onClick={goBack} aria-label={tr("رجوع")} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]">
                     <ArrowLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
@@ -309,7 +309,7 @@ export default function ReelsPage() {
             <div className="flex flex-1 items-center justify-center py-6">
                 <div className="flex min-h-[min(480px,72dvh)] w-full flex-col items-center justify-center rounded-[24px] border border-[var(--border)] bg-[var(--surface)] px-5 py-8 text-center shadow-sm">{body}</div>
             </div>
-        </main>
+        </div>
     );
 
     if (loading) return stateShell(
@@ -341,7 +341,7 @@ export default function ReelsPage() {
     );
 
     return (
-        <main data-testid="reels-viewer" className="fixed inset-0 z-[70] h-[100dvh] w-full overflow-hidden bg-[var(--brand-black)] text-[var(--on-media)]" role="main" aria-label={tr("فيديوهات الإعلانات")}>
+        <div data-testid="reels-viewer" className="fixed inset-0 z-[70] h-[100dvh] w-full overflow-hidden bg-[var(--brand-black)] text-[var(--on-media)]" aria-label={tr("فيديوهات الإعلانات")}>
             {/* The viewer intentionally covers the app chrome. Controls use the device safe-area so they are never hidden behind a notch or browser UI. */}
             <button type="button" data-testid="reels-back-btn" onClick={goBack} aria-label={tr("رجوع")} style={{ top: "max(0.75rem, env(safe-area-inset-top))" }} className="absolute start-3 z-30 flex h-11 items-center gap-1 rounded-full bg-[var(--brand-black)] px-3.5 text-[var(--on-media)] shadow-lg focus:outline-none focus:ring-2 focus:ring-[var(--border)]"><span className="font-arabic text-[13px] font-bold">{tr("رجوع")}</span>
                 <ArrowLeft className="w-5 h-5 rtl:rotate-180" aria-hidden="true" />
@@ -435,6 +435,6 @@ export default function ReelsPage() {
                     if (!reel) throw new Error("reel_missing");
                     await reportReel(reel, reason, details);
                 }} />
-        </main>
+        </div>
     );
 }

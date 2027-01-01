@@ -13,7 +13,7 @@ const COUNTRIES = ["sa", "ae", "kw", "qa", "bh", "om", "eg"];
 // those prefixes, so shared market-report links opened the browser
 // instead of the app (iOS AASA in workers/src/phase7-seo.ts claims
 // the same public set -- keep the two lists in sync).
-const SECTIONS = ["listing", "category", "city", "seller", "company", "model", "jobs", "market"];
+const SECTIONS = ["listing", "category", "city", "seller", "company", "model", "jobs", "market", "answer"];
 // Exact public pages the app linking config owns (mobile/App.js).
 // app.json claimed these, but app.config.js overrides intentFilters
 // with this module, so they silently stopped opening the app on
@@ -23,9 +23,9 @@ const SECTIONS = ["listing", "category", "city", "seller", "company", "model", "
 const EXACT_SECTIONS = [
   "deals", "auctions", "reels", "guides", "search", "map", "compare",
   "trust", "trust-transparency", "terms", "privacy", "about",
-  "contact", "safety", "refunds", "verify-email",
+  "contact", "safety", "refunds", "verify-email", "download", "flights",
 ];
-const COUNTRY_EXACT_SECTIONS = ["deals"];
+const COUNTRY_EXACT_SECTIONS = ["deals", "download", "flights"];
 
 // Custom-scheme hosts: shaary://{host}/... puts the first segment in
 // the host slot, so every first segment the resolver/linking config
@@ -66,7 +66,7 @@ const SCHEME_HOSTS = [
   "referral", "wallet", "cancel-deletion", "delete-account",
   // Shared-collection invite shaary://collections/{id}?invite=...
   // (https form needs the workers AASA list to claim it first).
-  "collections",
+  "collections", "answer", "download", "flights",
   // Country-prefixed custom-scheme links: shaary://{cc}/listing/...
   ...COUNTRIES,
 ];

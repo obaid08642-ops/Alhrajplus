@@ -244,7 +244,13 @@ export function resolveCategoryIcon(key, isSubcategory = false) {
  * category); pass `label` only when the icon stands alone.
  */
 export function CategoryIcon({ categoryKey, subcategoryKey, size = 22, color, label }) {
-  const Icon = resolveCategoryIcon(subcategoryKey || categoryKey, Boolean(subcategoryKey));
+  // Unknown subcategory keys fall back to the parent category icon,
+  // never the generic Shapes glyph (web parity; live defect class:
+  // new DB taxonomy keys rendered as meaningless shapes).
+  const subName = subcategoryKey ? SUBCATEGORY_ICON_NAMES[subcategoryKey] : null;
+  const Icon = subName
+    ? resolveCategoryIcon(subcategoryKey, true)
+    : resolveCategoryIcon(categoryKey, false);
   return (
     <Icon
       size={size}

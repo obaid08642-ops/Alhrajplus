@@ -125,12 +125,12 @@ export default function CompanyPage() {
     }, [employerId, country, lang, reloadKey]);
 
     if (loading) return <><NoIndexSEO /><div className="min-h-[60vh] flex items-center justify-center font-arabic">{tr("جاري التحميل...")}</div></>;
-    if (!company) return <><NoIndexSEO /><main className="min-h-[60vh] flex flex-col items-center justify-center gap-3 px-4 text-center font-arabic" data-testid={loadFailed ? "company-error" : "company-not-found"}>
+    if (!company) return <><NoIndexSEO /><div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 px-4 text-center font-arabic" data-testid={loadFailed ? "company-error" : "company-not-found"}>
         <p className="text-[var(--text-muted)] font-arabic-body">{loadFailed ? tr("تعذر تحميل البيانات") : tr("جهة التوظيف غير موجودة")}</p>
         {loadFailed
             ? <button type="button" data-testid="company-retry" onClick={() => setReloadKey((k) => k + 1)} className="rounded-xl px-4 py-2 text-sm font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)]">{tr("إعادة المحاولة")}</button>
             : <Link to="/category/jobs" data-testid="company-not-found-cta" className="rounded-xl px-4 py-2 text-sm font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)]">{tr("وظائف")}</Link>}
-    </main></>;
+    </div></>;
 
     const loadMoreJobs = async () => {
         if (jobsBusy || !company.jobs_has_more) return;
@@ -165,7 +165,7 @@ export default function CompanyPage() {
     };
 
     return (
-        <main className="max-w-5xl mx-auto px-3 sm:px-6 py-5 pb-6 space-y-5" data-testid="company-page">
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 py-5 pb-6 space-y-5" data-testid="company-page">
             <PageSEO title={company.name} description={company.about || tr("الوظائف المفتوحة لدى جهة التوظيف على شاري")}
                 path={`/company/${encodeURIComponent(safeId(employerId) || "")}`}
                 image={company.avatar_url} />
@@ -232,6 +232,6 @@ export default function CompanyPage() {
                     )}
                 </div>
             </section>
-        </main>
+        </div>
     );
 }

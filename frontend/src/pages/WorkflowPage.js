@@ -261,7 +261,7 @@ export default function WorkflowPage({ kind = "buy" }) {
     try { await api.post(`/buy-requests/${encodeURIComponent(id)}/respond`, { message: text }); setMessage(t("تم إرسال ردك")); setRespondRow(null); }
     catch (e2) { setMessage(errorText(e2, t("تعذر حفظ البيانات"))); }
   };
-  if (!isBuy && !authLoading && !user) return <main className="max-w-xl mx-auto px-4 py-16 text-center font-arabic-body" data-testid="support-guest">
+  if (!isBuy && !authLoading && !user) return <div className="max-w-xl mx-auto px-4 py-16 text-center font-arabic-body" data-testid="support-guest">
     <LifeBuoy className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" />
     <h1 className="font-arabic font-black text-xl text-[var(--text)] mb-2">{t("الدعم والمساعدة")}</h1>
     <p className="text-sm text-[var(--text-muted)] mb-5">{t("سجل الدخول لإنشاء تذكرة دعم ومتابعة الردود عليها، أو راسلنا مباشرة دون حساب.")}</p>
@@ -269,8 +269,8 @@ export default function WorkflowPage({ kind = "buy" }) {
       <Link to={`/login?returnTo=${encodeURIComponent("/support")}`} data-testid="support-guest-login-btn" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{t("تسجيل الدخول")}</Link>
       <Link to="/contact" data-testid="support-guest-contact-btn" className="inline-block border border-[var(--border)] text-[var(--text)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{t("تواصل معنا")}</Link>
     </div>
-  </main>;
-  return <main className="max-w-5xl mx-auto px-3 sm:px-6 py-5 pb-6">
+  </div>;
+  return <div className="max-w-5xl mx-auto px-3 sm:px-6 py-5 pb-6">
     <div className="flex items-center justify-between gap-3 mb-5"><div className="flex items-center gap-3"><div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary-text)] flex items-center justify-center">{isBuy ? <ShoppingBag className="w-5 h-5" /> : <LifeBuoy className="w-5 h-5" />}</div><div><h1 className="font-arabic font-bold text-xl sm:text-2xl text-[var(--text)]">{t(isBuy ? "طلبات الشراء" : "الدعم والمساعدة")}</h1><p className="text-xs text-[var(--text-muted)]">{t(isBuy ? "اطلب منتجًا أو خدمة من البائعين في الدولة المختارة" : "أنشئ تذكرة وتابع حالتها مع فريق الدعم")}</p></div></div><button type="button" onClick={load} className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label={t("تحديث")}><RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} /></button></div>
     {message && <div className="mb-4 p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm font-arabic-body">{message}</div>}
     {loadError && <div role="alert" data-testid="workflow-error" className="mb-4 p-3 rounded-xl bg-[var(--danger)]/20 border border-[var(--danger)] text-sm font-arabic-body text-[var(--danger)] flex flex-wrap items-center gap-3"><span className="flex-1">{loadError}</span><button type="button" onClick={load} data-testid="workflow-retry" className="min-h-11 rounded-xl px-3 py-1.5 text-xs font-arabic font-bold border border-[var(--danger)]/50">{t("إعادة المحاولة")}</button></div>}
@@ -319,7 +319,7 @@ export default function WorkflowPage({ kind = "buy" }) {
         </div>
       </RespondForm>
     </div>}
-  </main>;
+  </div>;
 }
 
 function RespondForm({ onSubmit, onClose, label, children }) {

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, lazy, Suspense } from "react"
 const ControlsPanel = lazy(() => import("@/components/admin/ControlsPanel"));
 import { useNavigate as rawUseNavigate, Link, useLocation as rawUseLocation } from "react-router-dom";
 import api from "@/lib/api";
+import useFocusTrap from "@/hooks/useFocusTrap";
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { Shield, Users, FileText, Flag, Palette, BarChart3, Trash2, Check, X, Plus, Edit2, Bell, Sparkles, Search as SearchIcon, Monitor, RefreshCw, Download, ShoppingBag, LifeBuoy, Menu, LayoutDashboard, ArrowUpRight, HelpCircle, Star, Clock, Command } from "lucide-react";
 import { tr as rawTr } from "@/contexts/I18nContext";
@@ -88,6 +89,7 @@ export default function AdminPage() {
     // Command palette (Ctrl/Cmd+K), favorites, recents, nav filter:
     // 32 tabs are only usable if any section is 2 keystrokes away.
     const [paletteOpen, setPaletteOpen] = useState(false);
+    const paletteTrapRef = useFocusTrap(() => setPaletteOpen(false), paletteOpen === true);
     const [paletteQ, setPaletteQ] = useState("");
     const [navQ, setNavQ] = useState("");
     const [favorites, setFavorites] = useState([]);
@@ -305,7 +307,7 @@ export default function AdminPage() {
             </aside>
 
             {/* Content */}
-            <main className="lg:ps-72">
+            <div className="lg:ps-72">
                 <div className="hidden lg:flex items-center gap-3 px-8 py-5">
                     <LayoutDashboard className="w-5 h-5 text-[var(--accent-text)]" />
                     <p className="font-arabic font-black text-xl text-[var(--text)]">{current?.label}</p>
@@ -349,10 +351,10 @@ export default function AdminPage() {
                 {safeTab === "coins_referrals" && <CoinsReferralsPanel />}
                 </Suspense>
                 </div>
-            </main>
+            </div>
             {safePaletteOpen && (
                 <div role="presentation" className="fixed inset-0 z-[300] bg-[var(--media-overlay)] flex items-start justify-center px-3 pt-[10vh]" data-testid="admin-command-palette" onClick={(e) => { if (e.target === e.currentTarget) setPaletteOpen(false); }}>
-                    <div role="dialog" aria-modal="true" aria-label={tr("بحث سريع في الأقسام")} className="w-full max-w-lg bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden shadow-2xl">
+                    <div ref={paletteTrapRef} role="dialog" aria-modal="true" aria-label={tr("بحث سريع في الأقسام")} className="w-full max-w-lg bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden shadow-2xl">
                         <input ref={paletteInputRef} data-testid="admin-palette-input" value={safePaletteQ} onChange={(e) => setPaletteQ(safeStr(e?.target?.value, 60))}
                             onKeyDown={(e) => { try { if (e?.key === "Enter" && paletteResults[0]) openTab(paletteResults[0].key); } catch (_) {} }}
                             placeholder={tr("اكتب اسم القسم... (مثال: مستخدمون، بلاغات، تقارير)")} aria-label={tr("بحث سريع في الأقسام")}

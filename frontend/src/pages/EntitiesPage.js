@@ -154,7 +154,7 @@ export function EntitiesPage() {
 
     const inputCls = "w-full min-h-12 px-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] font-arabic-body text-sm";
     return (
-        <main className="max-w-6xl mx-auto px-4 py-6" data-testid="entities-page">
+        <div className="max-w-6xl mx-auto px-4 py-6" data-testid="entities-page">
             <PageSEO path="/entities"
                 title={tr("المعارض والوكالات والمتاجر")}
                 description={tr("معارض ووكالات ومتاجر مجانية في دولتك على شاري — أنشئ كيانك مجانًا دون اشتراك أو رسوم.")} />
@@ -295,7 +295,7 @@ export function EntitiesPage() {
                         </div>
                     )}
                 </>}
-        </main>
+        </div>
     );
 }
 
@@ -340,7 +340,7 @@ export function EntityPage() {
     }, [user, cc]);
 
     if (error) return (
-        <main className="max-w-4xl mx-auto px-4 py-10 font-arabic-body text-[var(--text)] text-center space-y-3" data-testid="entity-not-found">
+        <div className="max-w-4xl mx-auto px-4 py-10 font-arabic-body text-[var(--text)] text-center space-y-3" data-testid="entity-not-found">
             <p>{tr("الكيان غير موجود في دولتك")}</p>
             <div className="flex flex-wrap justify-center gap-2">
                 <button type="button" data-testid="entity-retry"
@@ -349,9 +349,9 @@ export function EntityPage() {
                 <Link to="/entities" data-testid="entity-not-found-cta"
                     className="min-h-12 inline-flex items-center px-5 rounded-full border border-[var(--border)] font-arabic font-bold text-sm text-[var(--text)]">{tr("كل الكيانات في دولتك")}</Link>
             </div>
-        </main>
+        </div>
     );
-    if (!entity) return <main className="max-w-6xl mx-auto px-3 sm:px-6 py-6" role="status" aria-label={tr("جاري التحميل...")} data-testid="entity-skeleton"><Skeleton variant="list" lines={5} /></main>;
+    if (!entity) return <div className="max-w-6xl mx-auto px-3 sm:px-6 py-6" role="status" aria-label={tr("جاري التحميل...")} data-testid="entity-skeleton"><Skeleton variant="list" lines={5} /></div>;
 
     const isMember = user && (entity.members || []).some((m) => m.user_id === user.id);
     const isOwner = user && entity.owner_id === user.id;
@@ -420,7 +420,7 @@ export function EntityPage() {
     };
 
     return (
-        <main className="max-w-6xl mx-auto px-4 py-6" data-testid="entity-page">
+        <div className="max-w-6xl mx-auto px-4 py-6" data-testid="entity-page">
             <PageSEO path={`/entity/${encodeURIComponent(entity.slug || entity.id)}`}
                 title={entity.name}
                 description={entity.description || tr("معرض أو وكالة أو متجر مجاني على شاري.")} />
@@ -602,6 +602,6 @@ export function EntityPage() {
                     </p>
                 </div>
             )}
-        </main>
+        </div>
     );
 }

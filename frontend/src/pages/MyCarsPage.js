@@ -386,17 +386,17 @@ export default function MyCarsPage() {
     // Guest gate (defect-hunt 2026-12-31): mobile already gates this
     // screen; web showed the add-car form to guests and every submit
     // failed, next to a load error and an empty-state message.
-    if (authLoading) return <main className="max-w-3xl mx-auto px-3 sm:px-6 py-6" role="status" aria-label={tr("جارٍ التحميل...")} data-testid="my-cars-skeleton"><Skeleton variant="list" lines={4} /></main>;
+    if (authLoading) return <div className="max-w-3xl mx-auto px-3 sm:px-6 py-6" role="status" aria-label={tr("جارٍ التحميل...")} data-testid="my-cars-skeleton"><Skeleton variant="list" lines={4} /></div>;
     if (!user) return (
-        <main className="max-w-xl mx-auto px-4 py-16 text-center font-arabic-body" data-testid="my-cars-guest">
+        <div className="max-w-xl mx-auto px-4 py-16 text-center font-arabic-body" data-testid="my-cars-guest">
             <Car className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" />
             <h1 className="font-arabic font-black text-xl text-[var(--text)] mb-2">{tr("ملف سيارتي")}</h1>
             <p className="text-sm text-[var(--text-muted)] mb-5">{tr("سجل صيانة ومستندات سيارتك في مكان واحد، وتنبيه قبل انتهاء الاستمارة والفحص والتأمين، وبيع بضغطة واحدة بسجل يثق فيه المشتري")}</p>
             <Link to={`/login?returnTo=${encodeURIComponent("/my-cars")}`} data-testid="my-cars-guest-login-btn" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("تسجيل الدخول")}</Link>
-        </main>
+        </div>
     );
     return (
-        <main className="max-w-3xl mx-auto p-4 space-y-4">
+        <div className="max-w-3xl mx-auto p-4 space-y-4">
             <h1 className="font-arabic font-black text-xl flex items-center gap-2">
                 <Car className="w-6 h-6 text-[var(--primary-text)]" />{tr("ملف سيارتي")}
             </h1>
@@ -413,7 +413,7 @@ export default function MyCarsPage() {
             <Link to="/category/cars" className="text-sm font-arabic font-bold text-[var(--primary-text)] underline">
                 {tr("تصفح السيارات المعروضة")}
             </Link>
-        </main>
+        </div>
     );
 }
 
@@ -436,10 +436,10 @@ export function CarReportPage() {
             .catch(() => { if (!cancelled) setError(tr("تقرير السيارة غير متاح")); });
         return () => { cancelled = true; };
     }, [carId, params, tr]);
-    if (error) return <main className="max-w-3xl mx-auto p-4 font-arabic">{error}</main>;
-    if (!report) return <main className="max-w-3xl mx-auto p-4 font-arabic">{tr("جارٍ التحميل...")}</main>;
+    if (error) return <div className="max-w-3xl mx-auto p-4 font-arabic">{error}</div>;
+    if (!report) return <div className="max-w-3xl mx-auto p-4 font-arabic">{tr("جارٍ التحميل...")}</div>;
     return (
-        <main className="max-w-3xl mx-auto p-4 space-y-4">
+        <div className="max-w-3xl mx-auto p-4 space-y-4">
             <h1 className="font-arabic font-black text-xl">
                 {report.brand} {report.model} {report.trim || ""} {report.year}
             </h1>
@@ -458,6 +458,6 @@ export function CarReportPage() {
                     </div>
                 ))}
             </div>
-        </main>
+        </div>
     );
 }

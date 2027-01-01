@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { subscribeBadgeSummary } from "@/lib/badgeSummaryClient";
 import { tr, useI18n } from "@/contexts/I18nContext";
 import { barePathOf } from "@/lib/barePath";
+import useFocusTrap from "@/hooks/useFocusTrap";
 
 /**
  * BottomNav — Shaary identity batch 2 (brief + owner-approved values
@@ -45,6 +46,7 @@ export default function BottomNav() {
     const [pill, setPill] = useState(null);
     const [compact, setCompact] = useState(false);
     const [sheetOpen, setSheetOpen] = useState(false);
+    const trapRef = useFocusTrap(() => setSheetOpen(false), sheetOpen);
     const chromeRef = useRef({ compact: false, anchorY: 0, dir: 0 });
     const longPressRef = useRef(null);
     const suppressClickRef = useRef(false);
@@ -120,7 +122,7 @@ export default function BottomNav() {
 
     useEffect(() => {
         // Shared badge-summary poller (one request shared with the
-        // bell, same 15s cadence). The old code fetched the full
+        // bell, same 30s cadence). The old code fetched the full
         // conversation list and summed `unread` over `items` --
         // fields the server never sends ({conversations} +
         // unread_count), so this badge was always 0.
@@ -332,7 +334,7 @@ export default function BottomNav() {
                 <div data-testid="nav-shortcut-sheet-backdrop" role="presentation"
                     className="fixed inset-0 z-[60] flex items-end justify-center bg-[var(--media-overlay)]"
                     onClick={(e) => { if (e.target === e.currentTarget) setSheetOpen(false); }}>
-                    <div data-testid="nav-shortcut-sheet" role="dialog" aria-modal="true"
+                    <div ref={trapRef} data-testid="nav-shortcut-sheet" role="dialog" aria-modal="true"
                         aria-label={tr("المزيد")}
                         className="shaary-shortcut-sheet max-h-[calc(100dvh-24px)] w-full max-w-xl overflow-y-auto rounded-t-[28px] border border-[var(--border)] bg-[var(--surface)] px-4 pt-3"
                         style={{ paddingBottom: "calc(16px + env(safe-area-inset-bottom, 0px))" }}>
