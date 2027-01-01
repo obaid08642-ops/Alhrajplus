@@ -937,17 +937,32 @@ async function createShareRoute(
   const now = Date.now();
   const listing = await loadListing(actor.db, country, id);
   if (!listing || !isPublic(listing, now)) return listingNotFound();
+  // Country is part of the dedupe identity (100% isolation): the
+  // same sharer/client pair filed under another country must not
+  // replay (or 500) this country's share.
   const shareQuery =
     'SELECT id, listing_id, country_code, sharer_id, channel, ' +
     'client_share_id, status, created_at FROM listing_shares ' +
-    'WHERE sharer_id = ? AND client_share_id = ?';
+    'WHERE sharer_id = ? AND client_share_id = ? AND country_code = ?';
+  const shareUrl = (shareId: string) => ({
+    url: `/${country.toLowerCase()}/listing/${encodeURIComponent(id)}` +
+      `?share=${shareId}`,
+    canonical_url:
+      `/${country.toLowerCase()}/listing/${encodeURIComponent(id)}`,
+  });
   const existingRaw: unknown = await actor.db.prepare(shareQuery)
-    .bind(actor.user.id, value.client_share_id).first();
+    .bind(actor.user.id, value.client_share_id, country).first();
   if (existingRaw !== null && existingRaw !== undefined) {
     const existing = cleanShareRow(
       existingRaw, actor, id, value.client_share_id);
     if (!existing) return internalError();
-    return jsonNoStore({ share: publicShare(existing), duplicate: true });
+    // A replayed (old) share carries the same url/canonical_url a
+    // fresh share does; omitting them left retrying clients with
+    // nothing to share.
+    return jsonNoStore({
+      share: publicShare(existing), duplicate: true,
+      ...shareUrl(existing.id),
+    });
   }
   const share: ShareRow = {
     id: crypto.randomUUID(), listing_id: id, country_code: country,
@@ -967,23 +982,19 @@ async function createShareRoute(
   } catch {
     // Lost the dedupe race: return the winner, never a second row.
     const winnerRaw: unknown = await actor.db.prepare(shareQuery)
-      .bind(actor.user.id, value.client_share_id).first();
+      .bind(actor.user.id, value.client_share_id, country).first();
     const winner = cleanShareRow(winnerRaw, actor, id, value.client_share_id);
     if (winner) {
-      return jsonNoStore({ share: publicShare(winner), duplicate: true });
+      return jsonNoStore({
+        share: publicShare(winner), duplicate: true,
+        ...shareUrl(winner.id),
+      });
     }
     return internalError();
   }
-  // Post-737 audit: result was unused (tsc TS6133, typecheck
-  // red); keep the validation read, drop the dead binding.
-  await loadListing(actor.db, actor.user.country_code, id);
-  const cc = actor.user.country_code.toLowerCase();
-  const key = id; // SPA listing route is id-keyed singular
   return jsonNoStore({
     share: publicShare(share),
-    url: `/${cc}/listing/${encodeURIComponent(key)}` +
-      `?share=${share.id}`,
-    canonical_url: `/${cc}/listing/${encodeURIComponent(key)}`,
+    ...shareUrl(share.id),
   });
 }
 

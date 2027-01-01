@@ -83,6 +83,10 @@ export interface Env {
   PHONE_OTP_WEBHOOK_URL?: string; // owner SMS provider webhook; absent = no SMS proof
   PHONE_OTP_WEBHOOK_KEY?: string; // secret bearer for the SMS webhook
   SESSION_SIGNING_KEY?: string;
+  // 'off' rejects the legacy full access token in WS query URLs;
+  // scoped 60s tickets (POST /api/ws/ticket) keep working. Flip
+  // only after web+mobile clients send tickets.
+  WS_LEGACY_QUERY_TOKEN?: string;
   DEMAND_SIGNAL_SALT?: string; // secret; falls back to SESSION_SIGNING_KEY
   R2_ACCESS_KEY_ID?: string;
   R2_SECRET_ACCESS_KEY?: string;

@@ -2036,6 +2036,11 @@ async function createSavedSearch(
     return errorJson(400, 'validation_failed', 'validation_failed',
       { errors: ['custom_fields_invalid'] });
   }
+  // Validation canonicalizes custom values in place (label ->
+  // value_key); the dedupe signature must be computed from the
+  // canonical form or a label save and a key save of the same
+  // search split into two rows.
+  value.signature = savedSearchSignature(value);
   const existing = await actor.db
     .prepare(`SELECT ${SAVED_COLUMNS} FROM saved_searches WHERE user_id = ? AND country_code = ? AND signature = ?`)
     .bind(actor.user.id, country, value.signature)
@@ -2275,14 +2280,27 @@ async function customFieldsTaxonomyValid(
       if (!values.every(boolValue)) return false;
     } else if (ftype === 'select' || ftype === 'multi') {
       const valid = new Set<string>();
+      const canonicalOf = new Map<string, string>();
       for (const def of defs) {
-        for (const opt of (Array.isArray(def.options)
-            ? def.options : [])) {
+        const opts = [
+          ...(Array.isArray(def.options) ? def.options : []),
+          ...(Array.isArray(def.options_detail)
+            ? def.options_detail : []),
+        ];
+        for (const opt of opts) {
           if (!isRow(opt)) continue;
+          const optKey = typeof opt.key === 'string' && opt.key
+            ? opt.key : null;
           for (const label of [opt.key, opt.label_ar,
               opt.label_en]) {
             if (typeof label === 'string' && label) {
               valid.add(label);
+              // Taxonomy single-source law: a saved filter stores
+              // the value_key posting/search use, never the
+              // display label the picker showed.
+              if (optKey && !canonicalOf.has(label)) {
+                canonicalOf.set(label, optKey);
+              }
             }
           }
         }
@@ -2301,6 +2319,18 @@ async function customFieldsTaxonomyValid(
             isOptionLabelKey(target)));
       };
       if (valid.size && !values.every(accepted)) return false;
+      const canon = (v: unknown): unknown => {
+        if (typeof v !== 'string') return v;
+        const direct = canonicalOf.get(v);
+        if (direct) return direct;
+        const target = legacyValueAliasTarget(key, v);
+        if (typeof target === 'string' && target) {
+          return canonicalOf.get(target) ?? target;
+        }
+        return v;
+      };
+      custom[key] = Array.isArray(wanted)
+        ? wanted.map(canon) : canon(wanted);
     }
     // catalog / text: any bounded scalar (shape law already ran)
   }
