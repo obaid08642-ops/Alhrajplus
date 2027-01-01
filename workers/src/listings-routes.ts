@@ -805,7 +805,23 @@ function trustColumns(db: D1Database): Promise<Set<string>> {
 // EXISTS). Keyed by DB binding (WeakMap) so tests/other bindings
 // never read another database's facets.
 const FACET_CACHE_TTL_MS = 60_000;
+// Stale-while-revalidate window (post-747 audit): past the 60s TTL
+// the next browse used to pay the full aggregate scan synchronously
+// (the "cold facets" cliff every minute per isolate/key). A stale
+// entry up to 5 minutes old is served immediately while ONE
+// background refresh (inflight-deduped) recomputes; only a truly
+// cold isolate (no entry, or older than the stale window) blocks.
+const FACET_STALE_MS = 300_000;
 const FACET_CACHE_MAX = 256;
+// Evict oldest-inserted entries instead of clear(): clearing at 256
+// made every key cold at once (a self-inflicted stampede).
+function evictOldest<V>(map: Map<string, V>, max: number): void {
+  while (map.size >= max) {
+    const oldest = map.keys().next().value as string | undefined;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
 const facetCache = new WeakMap<object,
   Map<string, { storedAt: number; facets: Record<string, unknown> }>>();
 const viewerExclusionCache = new WeakMap<object,
@@ -834,7 +850,7 @@ async function viewerHasExclusions(
       .first<{ hidden: number; blocked: number }>();
     if (row) has = row.hidden === 1 || row.blocked === 1;
   } catch { /* keep viewer-keyed */ }
-  if (perDb.size >= FACET_CACHE_MAX) perDb.clear();
+  evictOldest(perDb, FACET_CACHE_MAX);
   perDb.set(key, { storedAt: Date.now(), has });
   return has;
 }
@@ -2041,6 +2057,11 @@ async function browseListings(
       if (facetHit
           && Date.now() - facetHit.storedAt <= FACET_CACHE_TTL_MS) {
         facets = facetHit.facets;
+        // LRU touch: hot keys survive eviction.
+        if (facetKey) {
+          facetPerDb.delete(facetKey);
+          facetPerDb.set(facetKey, facetHit);
+        }
       } else if (queries.every((query) => query.binds.length <= 96)) {
         // D1 caps bound parameters at 100; a filter flood that wide
         // keeps its browse page and honestly gets no facets.
@@ -2191,6 +2212,13 @@ async function browseListings(
             },
           };
         };
+        const storeFacets = (value: Record<string, unknown> | null) => {
+          if (facetKey && value) {
+            evictOldest(facetPerDb, FACET_CACHE_MAX);
+            facetPerDb.set(facetKey,
+              { storedAt: Date.now(), facets: value });
+          }
+        };
         if (facetKey) {
           let inflightPerDb = facetInflight.get(db);
           if (!inflightPerDb) {
@@ -2204,14 +2232,23 @@ async function browseListings(
             });
             inflightPerDb.set(facetKey, pending);
           }
-          facets = await pending;
+          const stale = facetHit
+            && Date.now() - facetHit.storedAt <= FACET_STALE_MS
+            ? facetHit.facets : null;
+          if (stale) {
+            // Serve stale now; refresh in the background. No
+            // waitUntil reaches this handler, so completion rides
+            // the isolate staying warm -- if it is evicted first,
+            // the next request simply re-triggers the refresh
+            // while still serving stale inside the window.
+            facets = stale;
+            void pending.then(storeFacets).catch(() => {});
+          } else {
+            facets = await pending;
+            storeFacets(facets);
+          }
         } else {
           facets = await computeFacets();
-        }
-        if (facetKey && facets) {
-          if (facetPerDb.size >= FACET_CACHE_MAX) facetPerDb.clear();
-          facetPerDb.set(facetKey,
-            { storedAt: Date.now(), facets });
         }
       }
     } catch { facets = null; }

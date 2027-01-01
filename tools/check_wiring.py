@@ -96,6 +96,9 @@ HELPER_CALL_RE = re.compile(
     r"\s*(?:`([^`]+)`|[\"']([^\"']+)[\"'])")
 GET_HELPER_RE = re.compile(
     r"\b(?:apiGet|sfGet|safeApiGet)\(\s*(?:`([^`]+)`|[\"']([^\"']+)[\"'])")
+# searchLog's local apiPost(path, body) wrapper over api.post.
+POST_HELPER_RE = re.compile(
+    r"\bapiPost\(\s*(?:`([^`]+)`|[\"']([^\"']+)[\"'])")
 DESCRIPTOR_RE = re.compile(
     r"method\s*:\s*[\"'](get|post|put|patch|delete)[\"']\s*,\s*path\s*:\s*"
     r"(?:`([^`]+)`|[\"']([^\"']+)[\"'])")
@@ -240,6 +243,14 @@ def client_calls() -> set[tuple[str, str]]:
                             else "/api/" + expanded)))
             for raw in ENDPOINT_PROP_RE.findall(text):
                 calls.add(("GET", normalize("/api" + raw)))
+            for tpl, quoted in POST_HELPER_RE.findall(text):
+                raw = tpl or quoted
+                if raw.startswith("http") or raw.startswith("${"):
+                    continue
+                for expanded in _expand_ternary(raw):
+                    calls.add(("POST", normalize(
+                        "/api" + expanded if expanded.startswith("/")
+                        else "/api/" + expanded)))
             for tpl, quoted in GET_HELPER_RE.findall(text):
                 raw = tpl or quoted
                 if raw.startswith("http") or raw.startswith("${"):

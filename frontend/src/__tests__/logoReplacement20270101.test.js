@@ -35,7 +35,28 @@ test("mobile icon/splash surfaces are the new mark at exact sizes", () => {
     expect(pngSize("mobile/assets/splash.png")).toEqual([1284, 2778]);
     const app = JSON.parse(read("mobile/app.json"));
     expect(app.expo.icon).toBe("./assets/icon.png");
-    expect(app.expo.splash.image).toBe("./assets/splash.png");
+    // SDK 54: splash is the expo-splash-screen config plugin (the
+    // legacy expo.splash key is deprecated and Android 12+ has no
+    // full-screen splash); transparent bag over theme backgrounds,
+    // dark variant included so dark-mode launches never flash light.
+    expect(app.expo.splash).toBeUndefined();
+    const splashPlugin = app.expo.plugins.find(
+        (pl) => Array.isArray(pl) && pl[0] === "expo-splash-screen");
+    expect(splashPlugin[1].image).toBe("./assets/adaptive-icon.png");
+    expect(splashPlugin[1].backgroundColor).toBe("#F5F5F7");
+    expect(splashPlugin[1].dark.backgroundColor).toBe("#0F0F10");
+    const mobilePkg = JSON.parse(read("mobile/package.json"));
+    expect(mobilePkg.dependencies["expo-splash-screen"]).toBe("~31.0.13");
+    // Every entrypoint materialises the generated mark first: a
+    // fresh clone otherwise ships the retired H binaries that are
+    // still what git carries until this change lands.
+    for (const script of ["start", "android", "ios", "web"]) {
+        expect(mobilePkg.scripts[script])
+            .toContain("generate-logo-assets.mjs");
+    }
+    const webPkg = JSON.parse(read("frontend/package.json"));
+    expect(webPkg.scripts.prestart).toContain("generate-logo-assets.mjs");
+    expect(webPkg.scripts.pretest).toContain("generate-logo-assets.mjs");
     // Orange bag foreground needs a light adaptive background.
     expect(app.expo.android.adaptiveIcon.backgroundColor).toBe("#FFFFFF");
 });

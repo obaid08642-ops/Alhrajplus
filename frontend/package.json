@@ -32,7 +32,9 @@
     "test": "craco test",
     "lint": "eslint src",
     "postbuild": "node scripts/csp-inline-hashes.mjs",
-    "prebuild": "node ../tools/generate-logo-assets.mjs"
+    "prebuild": "node ../tools/generate-logo-assets.mjs",
+    "prestart": "node ../tools/generate-logo-assets.mjs",
+    "pretest": "node ../tools/generate-logo-assets.mjs"
   },
   "browserslist": {
     "production": [

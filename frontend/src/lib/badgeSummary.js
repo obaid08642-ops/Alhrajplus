@@ -53,6 +53,7 @@ export function createBadgeSummaryPoller({
     isHidden = () => false,
     setTimer = (fn, ms) => setTimeout(fn, ms),
     clearTimer = (id) => clearTimeout(id),
+    now = () => Date.now(),
 } = {}) {
     const listeners = new Map(); // listener -> userKey
     let ownerKey = null;
@@ -62,6 +63,8 @@ export function createBadgeSummaryPoller({
     let refreshQueued = false;
     let failures = 0;
     let lastSummary = null;
+    let flightStartedAt = 0;
+    let lastSuccessAt = 0;
 
     const emit = (summary) => {
         for (const listener of [...listeners.keys()]) {
@@ -99,14 +102,18 @@ export function createBadgeSummaryPoller({
     function refresh() {
         if (ownerKey === null) return Promise.resolve(null);
         if (inFlight) {
-            // Coalesce: one follow-up after the current flight, so a
-            // burst of triggers (focus + push + WS event) is at most
-            // two requests and usually one.
-            refreshQueued = true;
+            // Coalesce: a burst landing while the flight is young
+            // (visibilitychange + focus fire together on tab return)
+            // is already answered by that flight -- queueing a
+            // follow-up doubled every tab-return to two requests.
+            // Only a trigger arriving well into a slow flight queues
+            // exactly one follow-up.
+            if (now() - flightStartedAt >= 1500) refreshQueued = true;
             return inFlight;
         }
         const gen = generation;
         const owner = ownerKey;
+        flightStartedAt = now();
         inFlight = (async () => {
             try {
                 const data = await fetchSummary();
@@ -115,6 +122,7 @@ export function createBadgeSummaryPoller({
                 if (!summary) throw new Error("badge_summary_invalid");
                 failures = 0;
                 lastSummary = summary;
+                lastSuccessAt = now();
                 emit(summary);
                 return summary;
             } catch (_) {
@@ -147,6 +155,7 @@ export function createBadgeSummaryPoller({
             refreshQueued = false;
             failures = 0;
             lastSummary = null;
+            lastSuccessAt = 0;
             stopTimer();
             emit(null);
         }
@@ -165,6 +174,7 @@ export function createBadgeSummaryPoller({
                 refreshQueued = false;
                 lastSummary = null;
                 failures = 0;
+                lastSuccessAt = 0;
             }
         };
     }
@@ -173,6 +183,12 @@ export function createBadgeSummaryPoller({
     // the interval (the old bell did this; the bottom bar did not).
     function poke() {
         if (!listeners.size || ownerKey === null || isHidden()) return;
+        // Focus/visibility spam (alt-tabbing, window focus churn)
+        // must not mint a request each time: a summary fetched
+        // seconds ago is already fresh. Ringing calls and a failed
+        // last fetch always poke through immediately.
+        if (lastSummary && !lastSummary.incomingCall && failures === 0
+            && now() - lastSuccessAt < 10000) return;
         stopTimer();
         void refresh();
     }

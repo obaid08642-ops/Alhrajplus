@@ -11,11 +11,6 @@
     "scheme": [
       "shaary"
     ],
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#F5F5F7"
-    },
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -125,6 +120,19 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/adaptive-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#F5F5F7",
+          "dark": {
+            "image": "./assets/adaptive-icon.png",
+            "backgroundColor": "#0F0F10"
+          }
+        }
+      ],
       "expo-secure-store",
       "expo-local-authentication",
       [
