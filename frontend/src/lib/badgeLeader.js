@@ -234,21 +234,28 @@ export function createBadgeLeaderCoordinator({
     function subscribe(userKey, listener) {
         const key = typeof userKey === "string" && userKey ? userKey : null;
         if (!key || typeof listener !== "function") return () => {};
+        let switched = false;
         if (ownerKey !== key) {
             // Account switch in this tab: drop the previous counts
             // and any leadership bound to the old owner.
-            const hadOwner = ownerKey !== null;
+            switched = ownerKey !== null;
             if (leader) yieldLeadership();
             ownerKey = key;
             lastSummary = null;
             lastMatchingAt = now();
-            if (hadOwner) emit(null);
+            if (switched) emit(null);
         }
         listeners.set(listener, key);
         if (lastSummary) {
             try { listener(lastSummary); } catch (_) {}
         }
-        if (!tryClaim() && !lastSummary) post({ type: "hello", ownerKey: key });
+        // An account switch in this tab is the freshest identity
+        // view (the auth cookie is shared, so a lease holder still
+        // showing the previous account is stale): force-claim
+        // instead of starving behind it for the watchdog window.
+        if (!tryClaim(switched) && !lastSummary) {
+            post({ type: "hello", ownerKey: key });
+        }
         scheduleCheck();
         return () => {
             listeners.delete(listener);

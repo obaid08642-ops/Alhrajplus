@@ -214,6 +214,21 @@ describe("badge leader election", () => {
         expect(seenB.at(-1).chatUnread).toBe(3);
     });
 
+    test("account switch in a follower force-claims immediately", async () => {
+        const w = makeWorld();
+        const a = w.makeTab("tab-a");
+        const b = w.makeTab("tab-b");
+        a.coordinator.subscribe("u1", () => {});
+        b.coordinator.subscribe("u1", () => {});
+        await settle();
+        expect(b.coordinator.isLeader()).toBe(false);
+        const seenB = [];
+        b.coordinator.subscribe("u2", (s) => seenB.push(s));
+        await settle();
+        expect(b.coordinator.isLeader()).toBe(true);
+        expect(seenB.at(-1).chatUnread).toBe(3);
+    });
+
     test("no channel/storage: pass-through polls itself (old behaviour)", async () => {
         let fetches = 0;
         const poller = createBadgeSummaryPoller({
