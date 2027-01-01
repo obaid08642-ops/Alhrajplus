@@ -3403,4 +3403,11 @@ module.exports = {
   "اضغط الزر لإلغاء طلب الحذف واستعادة حسابك.": "Press the button to cancel the deletion request and restore your account.",
   "اضغط الزر لتأكيد حذف حسابك. يمكنك الإلغاء خلال 48 ساعة.": "Press the button to confirm deleting your account. You can cancel within 48 hours.",
   "تم استلام طلب حذف الحساب. يمكنك إلغاؤه خلال 48 ساعة.": "Your account deletion request was received. You can cancel it within 48 hours.",
+  "مزادات دولتك": "Auctions in your country",
+  "الأعلى خصمًا": "Highest discount",
+  "الأكبر توفيرًا": "Biggest savings",
+  "الفئة الفرعية": "Subcategory",
+  "الإعلان غير موجود": "Listing not found",
+  "تعذر تحميل العروض": "Could not load offers",
+  "تعذر المشاركة؛ انسخ الرابط يدوياً.": "Could not share; copy the link manually.",
 };
