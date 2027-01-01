@@ -1039,7 +1039,7 @@ const makeStyles = (palette) => StyleSheet.create({
   headerLangText: {
     color: palette.primaryDeep,
     fontWeight: "800",
-    fontSize: 12.5
+    fontSize: 14
   },
   langSheetBg: {
     flex: 1,
@@ -1133,7 +1133,7 @@ const makeStyles = (palette) => StyleSheet.create({
     borderColor: palette.border,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    fontSize: 14,
+    fontSize: 16,
     color: palette.text,
     marginBottom: 10,
     textAlign: "auto"

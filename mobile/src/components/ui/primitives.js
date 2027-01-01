@@ -144,18 +144,27 @@ export function useVisibleError(error, touched, errorVisible) {
     return error !== initialRef.current ? error : undefined;
 }
 
-export function Input({ label, error, hint, style, disabled, errorVisible, ...rest }) {
+export function Input({ label, error, hint, style, disabled, errorVisible,
+                        onFocus, onBlur, accessibilityLabel,
+                        placeholderTextColor, editable, ...rest }) {
     const { palette } = useThemeMode();
     const [focused, setFocused] = useState(false);
     const [touched, setTouched] = useState(false);
     const visibleError = useVisibleError(error, touched, errorVisible);
     return (
         <FieldShell label={label} error={visibleError} hint={hint}>
-            <TextInput accessibilityLabel={label} editable={!disabled}
+            {/* Caller props are destructured above, never spread after
+                style/handlers: a caller onFocus used to replace the
+                chained handler (focus ring + touched error state
+                silently dead) and a caller style/accessibilityLabel
+                replaced the field chrome wholesale. */}
+            <TextInput {...rest}
+                       accessibilityLabel={accessibilityLabel || label}
+                       editable={editable !== undefined ? editable : !disabled}
                        accessibilityState={{ disabled: !!disabled }}
-                       placeholderTextColor={palette.textMuted}
-                       onFocus={(e) => { setFocused(true); rest.onFocus?.(e); }}
-                       onBlur={(e) => { setFocused(false); setTouched(true); rest.onBlur?.(e); }}
+                       placeholderTextColor={placeholderTextColor || palette.textMuted}
+                       onFocus={(e) => { setFocused(true); onFocus?.(e); }}
+                       onBlur={(e) => { setFocused(false); setTouched(true); onBlur?.(e); }}
                        style={{
                            minHeight: 56, borderRadius: 999,
                            paddingHorizontal: 18,
@@ -168,7 +177,7 @@ export function Input({ label, error, hint, style, disabled, errorVisible, ...re
                                : palette.borderStrong,
                            opacity: disabled ? stateTokens.disabledOpacity : 1,
                            ...style,
-                       }} {...rest} />
+                       }} />
         </FieldShell>
     );
 }
@@ -335,7 +344,7 @@ export function OptionSheet({ open, onClose, title, options = [],
                                         <View style={{ flex: 1 }}>
                                             <Text numberOfLines={1} style={{
                                                 color: selected ? palette.primaryText : palette.text,
-                                                fontSize: 20,
+                                                fontSize: 16,
                                                 fontFamily: selected ? font.bodyBoldFamily : font.bodyFamily,
                                                 fontWeight: selected ? "700" : "400",
                                             }}>{String(item.label || item.key)}</Text>

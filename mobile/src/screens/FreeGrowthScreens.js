@@ -9,7 +9,8 @@ import {
 } from "react-native";
 import { ToggleSwitch } from "../components/ui/primitives";
 import api from "../api";
-import { colors, radius } from "../theme";
+import { radius } from "../theme";
+import { useThemeMode } from "../ThemeContext";
 import { useAuth } from "../AuthContext";
 import { useCountry } from "../CountryContext";
 import { useI18n } from "../I18nContext";
@@ -23,6 +24,8 @@ const ccOf = (country) => country?.current?.code
 const errText = (e, fallback) => e?.response?.data?.detail || fallback;
 
 export function FreeSectionScreen({ navigation }) {
+    const { palette } = useThemeMode();
+    const styles = makeStyles(palette);
     const { t } = useI18n();
     const { user } = useAuth();
     const country = useCountry();
@@ -183,7 +186,7 @@ export function FreeSectionScreen({ navigation }) {
                         </Text>
                     ))}
                     {points.disclaimer_ar ? (
-                        <Text style={[styles.note, { color: colors.warning, fontWeight: "700" }]}>
+                        <Text style={[styles.note, { color: palette.warning, fontWeight: "700" }]}>
                             {points.disclaimer_ar}
                         </Text>
                     ) : null}
@@ -195,6 +198,8 @@ export function FreeSectionScreen({ navigation }) {
 }
 
 export function EntitiesScreen({ navigation }) {
+    const { palette } = useThemeMode();
+    const styles = makeStyles(palette);
     const { t } = useI18n();
     const { user } = useAuth();
     const country = useCountry();
@@ -295,7 +300,7 @@ export function EntitiesScreen({ navigation }) {
                     </TouchableOpacity>
                 ))}
             </View>
-            <TextInput value={name} onChangeText={setName} maxLength={100}
+            <TextInput placeholderTextColor={palette.textMuted} value={name} onChangeText={setName} maxLength={100}
                 placeholder={t("اسم المعرض أو الوكالة")}
                 accessibilityLabel={t("اسم المعرض أو الوكالة")}
                 style={styles.input} />
@@ -322,6 +327,8 @@ export function EntitiesScreen({ navigation }) {
 }
 
 export function EntityScreen({ route, navigation }) {
+    const { palette } = useThemeMode();
+    const styles = makeStyles(palette);
     const { t } = useI18n();
     const { user } = useAuth();
     const country = useCountry();
@@ -433,7 +440,7 @@ export function EntityScreen({ route, navigation }) {
             ))}
             {isMember ? (
                 <View style={styles.row}>
-                    <TextInput value={inviteId} onChangeText={setInviteId}
+                    <TextInput placeholderTextColor={palette.textMuted} value={inviteId} onChangeText={setInviteId}
                         placeholder={t("معرّف المستخدم لدعوته")}
                         accessibilityLabel={t("معرّف المستخدم لدعوته")}
                         style={[styles.input, { flex: 1 }]} />
@@ -473,6 +480,8 @@ export function EntityScreen({ route, navigation }) {
 /** Category meetup checklist + suggested public place types.
  * Suggested types only — no verified places, no protection claim. */
 export function MeetupChecklistMobile({ listing }) {
+    const { palette } = useThemeMode();
+    const styles = makeStyles(palette);
     const { t, lang } = useI18n();
     const { user } = useAuth();
     const [data, setData] = useState(null);
@@ -515,7 +524,7 @@ export function MeetupChecklistMobile({ listing }) {
             ))}
             {disclaimer ? (
                 <Text testID="meeting-disclaimer"
-                    style={[styles.note, { color: colors.warning, fontWeight: "700" }]}>
+                    style={[styles.note, { color: palette.warning, fontWeight: "700" }]}>
                     {disclaimer}
                 </Text>
             ) : null}
@@ -523,42 +532,42 @@ export function MeetupChecklistMobile({ listing }) {
     );
 }
 
-const styles = StyleSheet.create({
-    screen: { flex: 1, backgroundColor: colors.bg, padding: 16 },
-    h1: { fontSize: 22, fontWeight: "900", color: colors.text, marginBottom: 4 },
-    h2: { fontSize: 16, fontWeight: "900", color: colors.text, marginTop: 18, marginBottom: 6 },
-    note: { fontSize: 14, color: colors.textMuted, lineHeight: 20, marginBottom: 6 },
+const makeStyles = (palette) => StyleSheet.create({
+    screen: { flex: 1, backgroundColor: palette.bg, padding: 16 },
+    h1: { fontSize: 26, fontWeight: "900", color: palette.text, marginBottom: 4 },
+    h2: { fontSize: 16, fontWeight: "900", color: palette.text, marginTop: 18, marginBottom: 6 },
+    note: { fontSize: 14, color: palette.textMuted, lineHeight: 20, marginBottom: 6 },
     row: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 8, alignItems: "center" },
     chip: {
         minHeight: 48, paddingHorizontal: 14, borderRadius: 999,
-        borderWidth: 1, borderColor: colors.border,
-        backgroundColor: colors.surface, justifyContent: "center",
+        borderWidth: 1, borderColor: palette.border,
+        backgroundColor: palette.surface, justifyContent: "center",
     },
-    chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-    chipText: { color: colors.text, fontWeight: "700", fontSize: 14 },
-    chipTextOn: { color: colors.onPrimary, fontWeight: "700", fontSize: 14 },
+    chipOn: { backgroundColor: palette.primary, borderColor: palette.primary },
+    chipText: { color: palette.text, fontWeight: "700", fontSize: 14 },
+    chipTextOn: { color: palette.onPrimary, fontWeight: "700", fontSize: 14 },
     input: {
-        minHeight: 48, borderWidth: 1, borderColor: colors.border,
+        minHeight: 48, borderWidth: 1, borderColor: palette.border,
         borderRadius: radius.md || 12, paddingHorizontal: 12,
-        backgroundColor: colors.surface, color: colors.text, marginBottom: 8,
+        backgroundColor: palette.surface, color: palette.text, marginBottom: 8, fontSize: 16,
     },
     primaryBtn: {
         minHeight: 48, paddingHorizontal: 18, borderRadius: 999,
-        backgroundColor: colors.primary, justifyContent: "center",
+        backgroundColor: palette.primary, justifyContent: "center",
         alignItems: "center", alignSelf: "flex-start",
     },
-    primaryText: { color: colors.onPrimary, fontWeight: "700", fontSize: 14 },
+    primaryText: { color: palette.onPrimary, fontWeight: "700", fontSize: 14 },
     claimBtn: {
-        minHeight: 48, borderRadius: 16, backgroundColor: colors.success,
+        minHeight: 48, borderRadius: 16, backgroundColor: palette.success,
         justifyContent: "center", alignItems: "center", margin: 4,
     },
-    claimText: { color: colors.onSuccess, fontWeight: "700", fontSize: 14 },
+    claimText: { color: palette.onSuccess, fontWeight: "700", fontSize: 14 },
     entityCard: {
-        backgroundColor: colors.surface, borderWidth: 1,
-        borderColor: colors.border, borderRadius: 20, padding: 14,
+        backgroundColor: palette.surface, borderWidth: 1,
+        borderColor: palette.border, borderRadius: 20, padding: 14,
         marginBottom: 10,
     },
-    entityKind: { fontSize: 12, fontWeight: "700", color: colors.textMuted },
-    entityName: { fontSize: 16, fontWeight: "900", color: colors.text, marginVertical: 2 },
+    entityKind: { fontSize: 12, fontWeight: "700", color: palette.textMuted },
+    entityName: { fontSize: 16, fontWeight: "900", color: palette.text, marginVertical: 2 },
     checkRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48 },
 });

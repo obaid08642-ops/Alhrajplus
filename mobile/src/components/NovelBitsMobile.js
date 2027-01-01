@@ -361,7 +361,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     input: {
         borderWidth: 1, borderColor: palette.border,
         borderRadius: safeRadius.full, paddingHorizontal: 12,
-        paddingVertical: 7, fontSize: 12, color: palette.text,
+        paddingVertical: 7, fontSize: 16, color: palette.text,
         backgroundColor: palette.surface, minWidth: 140,
     },
     numWrap: { flex: 1, gap: 4, minWidth: 90 },

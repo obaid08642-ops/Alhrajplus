@@ -171,7 +171,7 @@ export default function SellerS20PanelsMobile() { const { palette } = useThemeMo
                         )}
                     </View>
                 ))}
-                <TextInput value={memberId} onChangeText={setMemberId}
+                <TextInput placeholderTextColor={palette.textMuted} value={memberId} onChangeText={setMemberId}
                     placeholder={t("معرف العضو")} accessibilityLabel={t("معرف العضو")}
                     style={s.input} />
                 <TouchableOpacity style={s.btn} accessibilityRole="button"

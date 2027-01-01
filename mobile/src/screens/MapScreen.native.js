@@ -254,10 +254,10 @@ export default function MapScreen() {
       {chipRow(categories, categoryId, setCategoryId, t("كل الفئات"), "map-category")}
       {chipRow(cities, cityId, setCityId, t("كل المدن"), "map-city")}
       <View style={styles.filterRow}>
-        <TextInput value={minPrice} onChangeText={(v) => setMinPrice(String(v).replace(/[^0-9.]/g, "").slice(0, 12))}
+        <TextInput placeholderTextColor={palette.textMuted} value={minPrice} onChangeText={(v) => setMinPrice(String(v).replace(/[^0-9.]/g, "").slice(0, 12))}
           placeholder={t("أدنى سعر")} keyboardType="numeric" testID="map-min-price"
           accessibilityLabel={t("أدنى سعر")} style={styles.priceInput} />
-        <TextInput value={maxPrice} onChangeText={(v) => setMaxPrice(String(v).replace(/[^0-9.]/g, "").slice(0, 12))}
+        <TextInput placeholderTextColor={palette.textMuted} value={maxPrice} onChangeText={(v) => setMaxPrice(String(v).replace(/[^0-9.]/g, "").slice(0, 12))}
           placeholder={t("أعلى سعر")} keyboardType="numeric" testID="map-max-price"
           accessibilityLabel={t("أعلى سعر")} style={styles.priceInput} />
         {[0, 5, 10, 25, 50].map((km) => (
@@ -323,14 +323,14 @@ const makeStyles = (palette) => StyleSheet.create({
   title: { fontSize: 20, fontFamily: font.headingFamily, fontWeight: "700", color: palette.text, textAlign: "right" },
   sub: { fontSize: 12, color: palette.textMuted, textAlign: "right", marginTop: 2 },
   searchRow: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: palette.surface, borderWidth: 2, borderColor: palette.borderStrong, borderRadius: 999, paddingHorizontal: 16, minHeight: 52, marginTop: 8 },
-  searchInput: { flex: 1, fontSize: 14, color: palette.text, textAlign: "right", paddingVertical: 0 },
+  searchInput: { flex: 1, fontSize: 16, color: palette.text, textAlign: "right", paddingVertical: 0 },
   chipsRow: { flexDirection: "row", gap: 6, paddingVertical: 6, paddingEnd: 12 },
   chip: { minHeight: 48, justifyContent: "center", paddingHorizontal: 14, borderRadius: 999, backgroundColor: palette.surfaceElevated, borderWidth: 1, borderColor: palette.border },
   chipActive: { backgroundColor: palette.primary, borderColor: palette.primary },
   chipText: { fontSize: 14, color: palette.textMuted, fontWeight: "700" },
   chipTextActive: { color: palette.primaryFg },
   filterRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 4 },
-  priceInput: { minWidth: 84, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 999, paddingHorizontal: 14, minHeight: 48, fontSize: 14, color: palette.text, textAlign: "right" },
+  priceInput: { minWidth: 84, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 999, paddingHorizontal: 14, minHeight: 48, fontSize: 16, color: palette.text, textAlign: "right" },
   mapWrap: { flex: 1, overflow: "hidden" },
   map: { flex: 1 },
   error: { position: "absolute", top: 12, alignSelf: "center", maxWidth: "92%", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: palette.danger, flexDirection: "row", alignItems: "center", gap: 10 },

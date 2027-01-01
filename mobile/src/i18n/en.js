@@ -3382,4 +3382,9 @@ module.exports = {
   "رجوع": "Back",
   "تعذر تحميل الفئات": "Could not load categories",
   "لا توجد فلاتر لهذه الفئة": "No filters for this category",
+  "عيّنة للعرض — ليست للبيع": "Sample listing — not for sale",
+  "هذا إعلان عيّنة للعرض فقط وليس للبيع، لذلك الهاتف والعروض والمزايدة غير متاحة.": "This is a sample listing for display only and is not for sale, so phone, offers and bidding are unavailable.",
+  "الهاتف غير متاح لإعلان العيّنة": "Phone unavailable for a sample listing",
+  "العرض غير متاح لإعلان العيّنة": "Offers unavailable for a sample listing",
+  "المزايدة غير متاحة لإعلان العيّنة": "Bidding unavailable for a sample listing",
 };

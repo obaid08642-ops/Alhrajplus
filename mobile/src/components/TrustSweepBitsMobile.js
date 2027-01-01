@@ -304,7 +304,7 @@ export function PossessionActionMobile({ listing }) { const { palette } = useThe
                         </Text>
                         <Text style={s.code} accessibilityLiveRegion="polite">{textOf(recOf(challenge).code, 64)}</Text>
                         <Text style={s.label}>{t("رابط الصورة")}</Text>
-                        <TextInput value={photoUrl}
+                        <TextInput placeholderTextColor={palette.textMuted} value={photoUrl}
                             onChangeText={(v) => setPhotoUrl(textOf(v, 2000))}
                             placeholder="https://…"
                             autoCapitalize="none" style={s.input} maxLength={2000} />
@@ -395,7 +395,7 @@ export function MinOfferFieldMobile({ form, setForm }) { const { palette } = use
         <View style={s.card}>
             <Text style={s.title}>
                 {t("الحد الأدنى للعروض (اختياري)")}</Text>
-            <TextInput keyboardType="numeric"
+            <TextInput placeholderTextColor={palette.textMuted} keyboardType="numeric"
                 value={formRec.min_offer_amount != null
                     ? textOf(formRec.min_offer_amount, 20) : ""}
                 placeholder={t("العروض الأقل تُرفض تلقائيًا")}

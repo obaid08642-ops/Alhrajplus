@@ -110,12 +110,12 @@ export default function TradeInPanelMobile({ listing, user, onLogin }) { const {
           <Select testID="trade-in-year" label={t("سنة الصنع")} placeholder={t("سنة الصنع")}
             options={years} selectedKey={year} valueLabel={year}
             onChange={(o) => setYear(o.key)} />
-          <TextInput value={value} keyboardType="decimal-pad"
+          <TextInput placeholderTextColor={palette.textMuted} value={value} keyboardType="decimal-pad"
             accessibilityLabel={t("القيمة التي تقدّرها لسيارتك")}
             onChangeText={setValue}
             placeholder={t("القيمة التي تقدّرها لسيارتك")}
             style={styles.input} testID="trade-in-value" />
-          <TextInput value={message} maxLength={1000} multiline
+          <TextInput placeholderTextColor={palette.textMuted} value={message} maxLength={1000} multiline
             accessibilityLabel={t("رسالة اختيارية للبائع")}
             onChangeText={(v) => setMessage(v.slice(0, 1000))}
             placeholder={t("رسالة اختيارية للبائع")}

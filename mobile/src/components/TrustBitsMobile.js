@@ -864,7 +864,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         backgroundColor: safeGet(colors, "surfaceElevated"), borderWidth: 1,
         borderColor: safeGet(colors, "border") || palette.surfaceSunken,
         borderRadius: safeGet(radius, "md"), paddingHorizontal: 12,
-        paddingVertical: 10, fontSize: 14, color: safeGet(colors, "text"),
+        paddingVertical: 10, fontSize: 16, color: safeGet(colors, "text"),
     },
     tipRow: {
         flexDirection: "row", alignItems: "flex-start", gap: 6,

@@ -699,7 +699,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     fontWeight: "800"
   },
   cardTitle: {
-    fontSize: 14.5,
+    fontSize: 16,
     fontWeight: "800",
     color: palette.text
   },
@@ -852,7 +852,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderColor: palette.primaryTintBg
   },
   bidName: {
-    fontSize: 12.5,
+    fontSize: 14,
     color: palette.text
   },
   bidAmount: {
