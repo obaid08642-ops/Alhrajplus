@@ -28,8 +28,18 @@ function flush() {
     scheduled = false;
     const batch = pending;
     pending = new Map();
-    const ids = [...batch.keys()].slice(0, 100);
-    if (!ids.length) return;
+    const allIds = [...batch.keys()];
+    if (!allIds.length) return;
+    // Discover audit: slicing to the server cap (100) dropped every
+    // waiter past it -- their promises never settled, so hearts on
+    // a long home/search grid (100+ mounted cards) hung forever.
+    // Chunk like the mobile batcher instead of truncating.
+    for (let i = 0; i < allIds.length; i += 100) {
+        flushChunk(batch, allIds.slice(i, i + 100));
+    }
+}
+
+function flushChunk(batch, ids) {
     const ownerAtFlush = cacheOwnerId;
     api.get("/favorites/check-batch", { params: { ids: ids.join(",") } })
         .then(({ data }) => {

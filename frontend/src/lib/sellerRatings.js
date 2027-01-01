@@ -113,7 +113,7 @@ export function mergeRatingItems(prev, page) {
         if (!row || seen.has(row.id)) continue;
         seen.add(row.id);
         out.push(row);
-        if (out.length >= 200) break;
+        if (out.length >= 1000) break;
     }
     return out;
 }

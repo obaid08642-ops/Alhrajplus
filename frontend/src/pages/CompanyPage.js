@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import api from "@/lib/api";
+import { useAuth } from "@/contexts/AuthContext";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
 import PriceDisplay from "@/components/listings/PriceDisplay";
@@ -79,6 +80,7 @@ const sanitizeCompany = (data, fallbackId) => {
         company_size: cleanText(getField(data, "company_size"), 128),
         city: cleanText(getField(data, "city"), 128),
         active_jobs_count: safeCount(getField(data, "active_jobs_count")),
+        jobs_has_more: getField(data, "jobs_has_more") === true,
         account_verified: getField(data, "account_verified") === true,
         about: cleanText(getField(data, "about"), 5000),
         active_jobs: sanitizeJobs(getField(data, "active_jobs")),
@@ -94,6 +96,8 @@ export default function CompanyPage() {
     const [loading, setLoading] = useState(true);
     const [loadFailed, setLoadFailed] = useState(false);
     const [reloadKey, setReloadKey] = useState(0);
+    const [jobsBusy, setJobsBusy] = useState(false);
+    const { user } = useAuth();
 
     useEffect(() => {
         let active = true;
@@ -128,6 +132,28 @@ export default function CompanyPage() {
             : <Link to="/category/jobs" data-testid="company-not-found-cta" className="rounded-xl px-4 py-2 text-sm font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)]">{tr("وظائف")}</Link>}
     </main></>;
 
+    const loadMoreJobs = async () => {
+        if (jobsBusy || !company.jobs_has_more) return;
+        setJobsBusy(true);
+        try {
+            const { data } = await api.get(
+                `/employers/${encodeURIComponent(company.id)}`,
+                { params: { country_code: safeCode(country, 16),
+                    limit: 50, offset: company.active_jobs.length } });
+            const next = sanitizeCompany(data, company.id);
+            if (next) {
+                setCompany((prev) => prev ? {
+                    ...prev,
+                    active_jobs_count: next.active_jobs_count,
+                    jobs_has_more: next.jobs_has_more,
+                    active_jobs: [...prev.active_jobs,
+                        ...next.active_jobs.filter((j) => !prev.active_jobs
+                            .some((x) => x.id === j.id))],
+                } : prev);
+            }
+        } catch (_) { /* button stays for retry */ }
+        finally { setJobsBusy(false); }
+    };
     const jobsCat = categories.find((c) => c.key === "jobs");
     const sectorLabel = (key) => (jobsCat?.subcategories || [])
         .find((s) => s.key === key)?.label || key;
@@ -140,7 +166,7 @@ export default function CompanyPage() {
 
     return (
         <main className="max-w-5xl mx-auto px-3 sm:px-6 py-5 pb-6 space-y-5" data-testid="company-page">
-            <PageSEO title={company.name} description={company.description || tr("الوظائف المفتوحة لدى جهة التوظيف على شاري")}
+            <PageSEO title={company.name} description={company.about || tr("الوظائف المفتوحة لدى جهة التوظيف على شاري")}
                 path={`/company/${encodeURIComponent(safeId(employerId) || "")}`}
                 image={company.avatar_url} />
             <div className="rounded-[2rem] border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-8 shadow-xl">
@@ -164,9 +190,10 @@ export default function CompanyPage() {
                             </div>
                         )}
                     </div>
+                    {String(user?.id || "") !== String(company.id) && (
                     <Link to={`/chat?to=${encodeURIComponent(company.id)}`} className="flex min-h-[48px] items-center gap-2 px-5 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">
                         <Icon name="chat" className="w-4 h-4" />{tr("تواصل")}
-                    </Link>
+                    </Link>)}
                 </div>
                 {company.about && <p className="max-w-3xl mt-5 text-sm leading-7 text-[var(--text-muted)] font-arabic-body whitespace-pre-wrap">{company.about}</p>}
             </div>
@@ -185,6 +212,18 @@ export default function CompanyPage() {
                             <PriceDisplay listing={job} />
                         </Link>
                     ))}
+                    {company.jobs_has_more && (
+                        <div className="text-center">
+                            <button type="button" data-testid="company-jobs-more"
+                                onClick={loadMoreJobs} disabled={jobsBusy}
+                                className="min-h-[44px] px-6 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm disabled:opacity-50">
+                                {jobsBusy ? tr("جاري التحميل...") : tr("عرض المزيد")}
+                            </button>
+                            <p className="text-[11px] text-[var(--text-muted)] font-arabic-body mt-1 tabular-nums">
+                                {company.active_jobs.length} / {company.active_jobs_count}
+                            </p>
+                        </div>
+                    )}
                     {(company.active_jobs || []).length === 0 && (
                         <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-10 text-center text-[var(--text-muted)] font-arabic-body space-y-3" data-testid="company-jobs-empty">
                             <p>{tr("لا وظائف مفتوحة حاليًا في دولتك")}</p>

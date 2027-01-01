@@ -116,11 +116,15 @@ const PROTECTED = ["شاري", "Shaary", "اللغة العربية"]; // i18n-d
 
 function applyRules(text, phrases, words) {
   let out = text;
+  // Phrases first, THEN protect brand names for the word pass:
+  // protecting first made every phrase containing a protected name
+  // unmatchable (the EG keywords phrase starting with the brand
+  // name never fired, discovery audit 2027-01-01).
+  for (const [from, to] of phrases) out = out.split(from).join(to);
   const held = [];
   for (const name of PROTECTED) {
     if (out.includes(name)) { held.push(name); out = out.split(name).join("\u0001" + (held.length - 1) + "\u0001"); }
   }
-  for (const [from, to] of phrases) out = out.split(from).join(to);
   for (const [from, to] of words) {
     // Optional attached prefix (و/ف/ب/ل) is preserved: وفابريكا -> ووكالة. // i18n-data: dialect translation map (dictionary data)
     const re = new RegExp("(^|[^\\u0621-\\u0652\\u066E-\\u06D3])(و|ف|ب|ل)?" + from + "(?![\\u0621-\\u0652\\u066E-\\u06D3])", "g"); // i18n-data: dialect translation map (dictionary data)

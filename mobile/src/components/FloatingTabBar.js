@@ -22,7 +22,7 @@
 // the focused route is a chat route or opts out via tabBarStyle).
 import {
   View, Text, TouchableOpacity, StyleSheet, Animated, I18nManager,
-  Keyboard, Platform, Modal, PanResponder, AccessibilityInfo,
+  Keyboard, Platform, Modal, PanResponder, AccessibilityInfo, ScrollView,
 } from "react-native";
 import { useEffect, useRef, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -402,7 +402,8 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
         {...swipeResponder.panHandlers}
         style={[styles.bar, {
           height: barHeight,
-          marginHorizontal: BAR_MARGIN,
+          marginLeft: BAR_MARGIN + (insets?.left || 0),
+          marginRight: BAR_MARGIN + (insets?.right || 0),
           marginBottom: geometry.barBottom,
           backgroundColor: hexWithAlpha(colors.surface, glassAlpha),
           borderColor: colors.border,
@@ -545,6 +546,7 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
             accessibilityLabel={t("إغلاق")} onPress={() => setSheetOpen(false)} />
           <View testID="tab-shortcut-sheet" style={[styles.sheet, {
             backgroundColor: colors.surface, paddingBottom: 16 + (insets?.bottom || 0),
+            maxHeight: "92%",
           }]}>
             <View style={[styles.sheetGrab, { backgroundColor: colors.border }]} />
             <View style={styles.sheetHead}>
@@ -557,6 +559,7 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
                 <X size={20} color={colors.inactiveColor} />
               </TouchableOpacity>
             </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
             <View style={styles.sheetGrid}>
               {shortcuts.map(({ route, icon: Icon, label, key }) => (
                 <TouchableOpacity key={key} testID={`tab-shortcut-${key}`}
@@ -569,6 +572,7 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
                 </TouchableOpacity>
               ))}
             </View>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -627,7 +631,7 @@ const styles = StyleSheet.create({
   },
   sheetGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   sheetItem: {
-    width: "31.5%", minHeight: 76, borderRadius: 20,
+    width: "31.5%", minHeight: 76, borderRadius: 24,
     alignItems: "center", justifyContent: "center", gap: 6,
     paddingHorizontal: 6, paddingVertical: 10,
   },
@@ -675,7 +679,7 @@ const styles = StyleSheet.create({
   iconHalo: {
     minWidth: 36,
     height: 32,
-    borderRadius: 14,
+    borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 6,
@@ -688,7 +692,7 @@ const styles = StyleSheet.create({
   badge: {
     position: "absolute",
     top: -6,
-    end: -8,
+    end: -4,
     minWidth: 22,
     height: 22,
     borderRadius: 999,

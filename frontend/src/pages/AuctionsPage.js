@@ -102,13 +102,36 @@ export default function AuctionsPage() {
         return () => { cancelled = true; };
     }, [country, refreshKey]);
 
-    // Auto-open bid dialog if requested via query param + the listing is in
-    // the active list. Falls back silently if the auction has ended.
+    // Auto-open bid dialog if requested via query param. Consumed
+    // ONCE: closing the dialog then loading more / refreshing used
+    // to reopen it because openBidFor stays in the URL. An auction
+    // past the first page is fetched by id instead of silently
+    // opening nothing.
+    const openBidConsumedRef = useRef(null);
     useEffect(() => {
-        if (!openBidFor || !items.length) return;
+        if (!openBidFor || loading) return;
+        if (openBidConsumedRef.current === openBidFor) return;
         const match = (Array.isArray(items) ? items : []).find(it => it && it.id === openBidFor);
-        if (match) setActive(match);
-    }, [openBidFor, items]);
+        if (match) {
+            openBidConsumedRef.current = openBidFor;
+            if (match.status !== "scheduled") setActive(match);
+            return;
+        }
+        if (items.length === 0 && loadError) return;
+        openBidConsumedRef.current = openBidFor;
+        let cancelled = false;
+        const params = { listing_id: openBidFor, limit: 1 };
+        if (country) params.country_code = country;
+        api.get("/auctions/active", { params })
+            .then((res) => {
+                if (cancelled) return;
+                const rows = cleanAuctionList(res?.data) || [];
+                const row = rows.find(it => it && it.id === openBidFor);
+                if (row && row.status !== "scheduled") setActive(row);
+            })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, [openBidFor, items, loading, loadError, country]);
 
     return (
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 pb-6">
@@ -200,6 +223,10 @@ function AuctionCard({ listing: rawListing, onBid }) {
     const top = listing.top_bid;
     const endIso = listing.auction_end_at || listing.custom_fields?.end_time;
     const [ended, setEnded] = useState(() => Boolean(endIso) && new Date(endIso).getTime() <= Date.now());
+    // Scheduled (not yet started) auctions ride the active list;
+    // they must not render as live with an enabled bid button that
+    // only earns a 422 auction_not_live.
+    const scheduled = listing.status === "scheduled";
     useEffect(() => {
         if (!endIso) return undefined;
         const ms = new Date(endIso).getTime() - Date.now();
@@ -218,7 +245,7 @@ function AuctionCard({ listing: rawListing, onBid }) {
                     <div className="w-full h-full flex items-center justify-center text-[var(--text-muted)] font-arabic">{tr("لا توجد صورة")}</div>
                 )}
                 <span className="absolute top-2 start-2 bg-[var(--danger)] text-[var(--on-danger)] text-xs font-bold px-2 py-1 rounded-full font-arabic flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 bg-[var(--surface)] rounded-full animate-pulse"></span> {tr("مباشر")}
+                    <span className="w-1.5 h-1.5 bg-[var(--surface)] rounded-full animate-pulse"></span> {scheduled ? tr("يبدأ قريبًا") : tr("مباشر")}
                 </span>
                 <span className="absolute top-2 end-2 bg-[var(--media-overlay)] backdrop-blur text-[var(--on-media)] text-xs font-bold px-2 py-1 rounded-full font-arabic flex items-center gap-1">
                     <Clock className="w-3.5 h-3.5" /> {listing.bid_count} {tr("مزايدة")}
@@ -233,9 +260,9 @@ function AuctionCard({ listing: rawListing, onBid }) {
                         <div className="text-xs text-[var(--text-muted)] font-arabic-body">{top ? tr("أعلى مزايدة") : tr("السعر الابتدائي")}</div>
                         <div className="font-latin font-bold text-lg text-[var(--accent-text)] truncate"><AnimatedNumber value={currentPrice} eager /> <span className="text-xs text-[var(--text-muted)]">{safeCurrencyLabel(listing)}</span></div>
                     </div>
-                    <button type="button" data-testid={`bid-btn-${listing.id}`} onClick={onBid} disabled={ended}
+                    <button type="button" data-testid={`bid-btn-${listing.id}`} onClick={onBid} disabled={ended || scheduled}
                         className="shrink-0 min-h-[44px] bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] rounded-full px-5 text-xs font-bold font-arabic flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed">
-                        <Gavel className="w-3.5 h-3.5" /> {ended ? tr("انتهى المزاد") : tr("زايد الآن")}
+                        <Gavel className="w-3.5 h-3.5" /> {ended ? tr("انتهى المزاد") : scheduled ? tr("يبدأ قريبًا") : tr("زايد الآن")}
                     </button>
                 </div>
             </div>

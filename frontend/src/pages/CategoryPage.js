@@ -447,10 +447,13 @@ export default function CategoryPage() {
             alternates={hubAlternates}
         />
         <div className="max-w-7xl mx-auto px-[14px] sm:px-6 py-4 sm:py-6 pb-6">
-            <div className="flex items-center gap-2 mb-4 sm:mb-6">
-                <Link to="/" className="text-[var(--text-muted)] hover:text-[var(--primary-text)]"><ChevronLeft className="w-5 h-5 ltr:rotate-180" /></Link>
-                <div>
-                    <h1 className="font-heading font-bold text-[26px] text-[var(--text)]">{heading}</h1>
+            {/* flex-wrap + shrink-0/nowrap actions: the old single
+                nowrap row squeezed map/filter/follow buttons into
+                distorted ovals with wrapped text on narrow screens. */}
+            <div className="flex flex-wrap items-center gap-2 mb-4 sm:mb-6">
+                <Link to="/" aria-label={tr("رجوع")} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:text-[var(--primary-text)]"><ChevronLeft className="w-5 h-5 ltr:rotate-180" /></Link>
+                <div className="min-w-0 flex-1 basis-40">
+                    <h1 className="truncate font-heading font-bold text-[26px] text-[var(--text)]">{heading}</h1>
                     <p className="text-xs sm:text-sm text-[var(--text-muted)] font-arabic-body">{fmt(isFiltered ? safeTotal : (safeLandingState ? safeLandingState.count : safeTotal))} {tr("إعلان حالي")}</p>
                 </div>
                 <FollowTargetButton kind="category" target={safeFilters.subcategory || categoryKey} />
@@ -459,8 +462,8 @@ export default function CategoryPage() {
                         target={selectionLeaf(safeLocationFilter).id}
                         label={tr("متابعة هذه المدينة")} />
                 )}
-                <Link data-testid="category-map-link" to={`/map?category=${encodeURIComponent(categoryKey)}${safeFilters.subcategory ? `&sub=${encodeURIComponent(safeFilters.subcategory)}` : ""}`} className="ms-auto min-h-11 flex items-center gap-1.5 bg-[var(--surface)] text-[var(--text)] px-4 rounded-full text-[14px] font-bold border border-[var(--border)] font-arabic">{tr("عرض على الخريطة")}</Link>
-                <button type="button" data-testid="toggle-filters" aria-haspopup="dialog" aria-expanded={safeShowFilters} onClick={() => setShowFilters(true)} className="min-h-11 flex items-center gap-1.5 bg-[var(--primary)] text-[var(--on-primary)] px-4 rounded-full text-[14px] font-bold font-arabic">
+                <Link data-testid="category-map-link" to={`/map?category=${encodeURIComponent(categoryKey)}${safeFilters.subcategory ? `&sub=${encodeURIComponent(safeFilters.subcategory)}` : ""}`} className="ms-auto min-h-11 shrink-0 whitespace-nowrap flex items-center gap-1.5 bg-[var(--surface)] text-[var(--text)] px-4 rounded-full text-[14px] font-bold border border-[var(--border)] font-arabic">{tr("عرض على الخريطة")}</Link>
+                <button type="button" data-testid="toggle-filters" aria-haspopup="dialog" aria-expanded={safeShowFilters} onClick={() => setShowFilters(true)} className="min-h-11 shrink-0 whitespace-nowrap flex items-center gap-1.5 bg-[var(--primary)] text-[var(--on-primary)] px-4 rounded-full text-[14px] font-bold font-arabic">
                     <Filter className="w-4 h-4" /> {tr("فلترة")}
                 </button>
             </div>
@@ -480,23 +483,26 @@ export default function CategoryPage() {
             </form>
 
             {/* Subcategories chips */}
-            <div className="flex gap-2 overflow-x-auto no-scrollbar mb-4 pb-2">
-                <button type="button" data-testid="sub-all" onClick={() => updateFilter("subcategory", "")} className={`shrink-0 min-h-11 inline-flex items-center gap-1.5 px-4 rounded-full text-[14px] font-arabic font-bold border ${!safeFilters.subcategory ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>{tr("الكل")}</button>
-                {safeCategory.subcategories.map((s) => (
-                    <button type="button" key={s.key} data-testid={`sub-${s.key}`} onClick={() => updateFilter("subcategory", s.key)} className={`shrink-0 min-h-11 inline-flex items-center gap-1.5 px-4 rounded-full text-[14px] font-arabic font-bold border ${safeFilters.subcategory === s.key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>
+            <div data-testid="category-subcategory-chips" className="flex snap-x gap-2 overflow-x-auto no-scrollbar mb-4 pb-2 pe-8">
+                <button type="button" data-testid="sub-all" onClick={() => updateFilter("subcategory", "")} className={`shrink-0 snap-start whitespace-nowrap min-h-11 inline-flex items-center gap-1.5 px-4 rounded-full text-[14px] font-arabic font-bold border ${!safeFilters.subcategory ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>{tr("الكل")}</button>
+                {safeCategory.subcategories.filter((s) => pickName(s) !== tr("الكل")).map((s) => (
+                    <button type="button" key={s.key} data-testid={`sub-${s.key}`} onClick={() => updateFilter("subcategory", s.key)} className={`shrink-0 snap-start whitespace-nowrap min-h-11 inline-flex items-center gap-1.5 px-4 rounded-full text-[14px] font-arabic font-bold border ${safeFilters.subcategory === s.key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>
                         <PremiumCategoryIcon categoryKey={categoryKey} subcategoryKey={s.key} size={16} className="text-[var(--primary-text)]" />
                         <span>{pickName(s)}</span>
                     </button>
                 ))}
             </div>
 
-            <BottomSheet open={safeShowFilters} onClose={() => setShowFilters(false)} title={tr("الفلاتر")} snapPoints={[0.92]} initialSnap={0}>
+            <BottomSheet open={safeShowFilters} onClose={() => setShowFilters(false)} title={tr("الفلاتر")} snapPoints={[0.92]} initialSnap={0}
+                footer={(
+                    <button type="button" data-testid="filters-apply-btn" onClick={() => setShowFilters(false)} className="min-h-12 w-full whitespace-nowrap px-5 rounded-full bg-[var(--primary)] text-[var(--on-primary)] font-arabic font-bold text-sm">{tr("تطبيق الفلاتر")}</button>
+                )}>
                 <div data-testid="category-filter-panel" className="space-y-3">
                 <TaxonomyFilters category={safeCategory} subcategory={safeFilters.subcategory} value={safeCfFilters} onChange={updateCfFilters} tr={tr} lang={lang} collapsed={false} />
                 <div className="grid grid-cols-2 gap-3 font-arabic-body">
                     <input aria-label={tr("السعر من")} data-testid="filter-min-price" type="number" inputMode="numeric" placeholder={tr("السعر من")} value={safeFilters.min_price} onChange={(e) => updateFilter("min_price", e?.target?.value)} className="min-h-12 bg-[var(--surface)] rounded-full px-4 text-sm border-2 border-[var(--border-strong)] text-[var(--text)] outline-none focus:border-[var(--primary-strong)]" />
                     <input aria-label={tr("السعر إلى")} data-testid="filter-max-price" type="number" inputMode="numeric" placeholder={tr("السعر إلى")} value={safeFilters.max_price} onChange={(e) => updateFilter("max_price", e?.target?.value)} className="min-h-12 bg-[var(--surface)] rounded-full px-4 text-sm border-2 border-[var(--border-strong)] text-[var(--text)] outline-none focus:border-[var(--primary-strong)]" />
-                    <select aria-label={tr("ترتيب النتائج")} data-testid="filter-sort" value={safeFilters.sort} onChange={(e) => updateFilter("sort", e?.target?.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none">
+                    <select aria-label={tr("ترتيب النتائج")} data-testid="filter-sort" value={safeFilters.sort} onChange={(e) => updateFilter("sort", e?.target?.value)} className="min-h-12 bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none">
                         <option value="newest">{tr("الأحدث")}</option>
                         <option value="oldest">{tr("الأقدم")}</option>
                         <option value="price_asc">{tr("السعر: من الأقل")}</option>
@@ -506,7 +512,7 @@ export default function CategoryPage() {
                         <option value="nearest">{tr("الأقرب")}</option>
                         <option value="farthest">{tr("الأبعد")}</option>
                     </select>
-                    <select aria-label={tr("الفترة")} data-testid="filter-days" value={safeFilters.days} onChange={(e) => updateFilter("days", e?.target?.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none">
+                    <select aria-label={tr("الفترة")} data-testid="filter-days" value={safeFilters.days} onChange={(e) => updateFilter("days", e?.target?.value)} className="min-h-12 bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none">
                         <option value="">{tr("كل الوقت")}</option>
                         <option value="1">{tr("آخر يوم")}</option>
                         <option value="7">{tr("آخر أسبوع")}</option>
@@ -519,15 +525,12 @@ export default function CategoryPage() {
                                 <span data-testid="category-location-chip" className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary)]/10 border border-[var(--primary)]/30 px-3 py-1 text-[12px] font-arabic font-bold text-[var(--text)]">
                                     {selectionPathLabel(safeLocationFilter, lang)}
                                 </span>
-                                <button type="button" data-testid="clear-category-location" onClick={() => updateLocationFilter({})} className="text-[12px] font-arabic text-[var(--danger)] hover:underline">
+                                <button type="button" data-testid="clear-category-location" onClick={() => updateLocationFilter({})} className="inline-flex min-h-11 items-center px-2 text-[13px] font-arabic font-bold text-[var(--danger)] hover:underline">
                                     {tr("مسح فلتر الموقع")}
                                 </button>
                             </div>
                         )}
                     </div>
-                </div>
-                <div className="flex gap-2 pt-1 pb-2">
-                    <button type="button" data-testid="filters-apply-btn" onClick={() => setShowFilters(false)} className="flex-1 min-h-12 px-5 rounded-full bg-[var(--primary)] text-[var(--on-primary)] font-arabic font-bold text-sm">{tr("تطبيق الفلاتر")}</button>
                 </div>
                 </div>
             </BottomSheet>
@@ -535,7 +538,7 @@ export default function CategoryPage() {
             {safeLoadError && safeListings.length > 0 && (
                 <div data-testid="category-load-error" className="mb-4 rounded-2xl border border-[var(--danger)]/30 bg-[var(--danger)]/10 p-3 text-sm text-[var(--danger)] font-arabic-body flex items-center justify-between gap-3">
                     <span>{tr("تعذر تحميل البيانات")}</span>
-                    <button type="button" data-testid="category-retry" onClick={() => setReloadTick((t) => (safeInt(t, 1000000) % 1000000) + 1)} className="font-bold underline shrink-0">{tr("إعادة المحاولة")}</button>
+                    <button type="button" data-testid="category-retry" onClick={() => setReloadTick((t) => (safeInt(t, 1000000) % 1000000) + 1)} className="inline-flex min-h-11 shrink-0 items-center px-2 font-bold underline">{tr("إعادة المحاولة")}</button>
                 </div>
             )}
 
@@ -561,7 +564,7 @@ export default function CategoryPage() {
                 {safeHasMore && (
                     <div className="mt-6 text-center" ref={loadMoreSentinelRef}>
                         <button type="button" data-testid="category-load-more" onClick={loadMore} disabled={safeLoadingMore}
-                            className="bg-[var(--surface)] border border-[var(--border)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm text-[var(--text)] hover:border-[var(--primary)] disabled:opacity-50">
+                            className="min-h-11 bg-[var(--surface)] border border-[var(--border)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm text-[var(--text)] hover:border-[var(--primary)] disabled:opacity-50">
                             {tr("عرض المزيد")}
                         </button>
                     </div>

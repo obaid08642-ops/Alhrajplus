@@ -573,6 +573,7 @@ export default function ChatPage() {
     const [rawThreadSearch, setThreadSearch] = useState(null); // {q, results}
     const [rawGlobalSearch, setGlobalSearch] = useState(null); // {q, results, nextCursor}
     const globalSearchSeqRef = useRef(0);
+    const deepConvoTriedRef = useRef(new Set());
     const [rawForwardSrc, setForwardSrc] = useState(null); // message being forwarded (mobile parity)
     const forwardTo = async (other) => {
         const src = cleanMessage(rawForwardSrc);
@@ -851,6 +852,24 @@ export default function ChatPage() {
                     if (found) {
                         setActiveConvoId(initialConvo);
                         if (found.other) setActiveOther(found.other);
+                    } else if (!deepConvoTriedRef.current.has(initialConvo)) {
+                        // Archived or past the first inbox page: fetch
+                        // that one thread directly instead of silently
+                        // landing on the list (missed-call taps).
+                        deepConvoTriedRef.current.add(initialConvo);
+                        try {
+                            const { data: one } = await api.get("/chat/conversations", { params: { convo: initialConvo } });
+                            const rows = cleanConvos(Array.isArray(one) ? one : (isObj(one) && Array.isArray(one.conversations) ? one.conversations : itemsOf(one)));
+                            const row = rows.find((c) => c.id === initialConvo);
+                            if (row) {
+                                setConvos((prev) => {
+                                    const base = cleanConvos(prev);
+                                    return base.some((c) => c.id === row.id) ? base : [row, ...base];
+                                });
+                                setActiveConvoId(initialConvo);
+                                if (row.other) setActiveOther(row.other);
+                            }
+                        } catch (_) { /* list stays usable */ }
                     }
                 }
                 if (initialTo && user.id && initialTo !== user.id) {

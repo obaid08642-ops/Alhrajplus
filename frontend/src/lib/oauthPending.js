@@ -88,10 +88,27 @@ export function sanitizeOAuthReturnTo(value) {
     // router into "//host" or a traversal: reject, do not decode.
     if (/%(?:2f|5c|00|01|02|03|04|05|06|07|08|09|0a|0b|0c|0d|0e|0f|10|11|12|13|14|15|16|17|18|19|1a|1b|1c|1d|1e|1f|7f)/i.test(path)) return null;
     const lower = path.toLowerCase();
-    if (lower.startsWith("/login") || lower.startsWith("/register")
-        || lower === "/auth" || lower.startsWith("/auth/")
-        || lower.startsWith("/auth?") || lower.startsWith("/auth#")) return null;
-    return path;
+    // Auth screens are never destinations, country-prefixed or not
+    // ("/sa/login" used to pass and bounce the OAuth landing back
+    // into sign-in), with or without a trailing slash.
+    const bare = lower.split(/[?#]/, 1)[0];
+    if (/^\/(?:(?:sa|ae|kw|qa|bh|om|eg)\/)?(?:login|register|forgot-password|reset-password|verify-email)\/?$/.test(bare)
+        || bare === "/auth" || bare.startsWith("/auth/")) return null;
+    // Strip sensitive + nested-returnTo params exactly like the
+    // guest gate, so an OAuth landing cannot grow encoding layers.
+    const q = path.indexOf("?");
+    if (q < 0) return path;
+    const hashAt = path.indexOf("#", q);
+    const query = hashAt >= 0 ? path.slice(q + 1, hashAt) : path.slice(q + 1);
+    const hash = hashAt >= 0 ? path.slice(hashAt) : "";
+    const kept = query.split("&").filter((pair) => {
+        if (!pair) return false;
+        const key = pair.split("=")[0].toLowerCase();
+        return !["token", "access_token", "refresh_token", "password",
+            "secret", "otp", "code", "challenge_id",
+            "returnto", "return_to"].includes(key);
+    });
+    return path.slice(0, q) + (kept.length ? `?${kept.join("&")}` : "") + hash;
 }
 
 function currentReturnTo() {

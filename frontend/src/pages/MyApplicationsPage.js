@@ -142,6 +142,9 @@ export default function MyApplicationsPage() {
     const [nextCursor, setNextCursor] = useState(null);
     const [hasMore, setHasMore] = useState(false);
     const [error, setError] = useState("");
+    const statusFilter = ["submitted", "viewed", "shortlisted",
+        "rejected", "hired", "withdrawn"].includes(params.get("status"))
+        ? params.get("status") : "";
     const path = tab === "inbox"
         ? "/users/me/job-applicants" : "/users/me/job-applications";
 
@@ -150,7 +153,8 @@ export default function MyApplicationsPage() {
         setLoading(true); setError("");
         try {
             const { data } = await api.get(path,
-                { params: applicationPageParams() });
+                { params: { ...applicationPageParams(),
+                    ...(statusFilter ? { status: statusFilter } : {}) } });
             const state = applicationPageState(data);
             setRows(cleanRows(field(state, "items"), cleanApplication, MAX_ROWS));
             setNextCursor(state.nextCursor);
@@ -159,14 +163,16 @@ export default function MyApplicationsPage() {
             setRows([]); setNextCursor(null); setHasMore(false);
             setError(errorText(e, tr("تعذر تحميل البيانات")));
         } finally { setLoading(false); }
-    }, [path, tr, user, authLoading]);
+    }, [path, tr, user, authLoading, statusFilter]);
 
     const loadMore = async () => {
         if (loadingMore || !hasMore) return;
         setLoadingMore(true);
         try {
-            const { data } = await api.get(path, { params:
-                applicationPageParams({ cursor: nextCursor, offset: rows.length }) });
+            const { data } = await api.get(path, { params: {
+                ...applicationPageParams(
+                    { cursor: nextCursor, offset: rows.length }),
+                ...(statusFilter ? { status: statusFilter } : {}) } });
             const state = applicationPageState(data);
             setRows((prev) => appendUniqueById(prev, cleanRows(field(state, "items"), cleanApplication, MAX_ROWS)).slice(0, MAX_ROWS));
             setNextCursor(state.nextCursor);
@@ -243,8 +249,24 @@ export default function MyApplicationsPage() {
             {tab === "inbox" && <EmployerProfilePanel />}
             <div className="flex gap-2 mb-4">
                 {[["mine", tr("تقديماتي")], ["inbox", tr("المتقدمون لوظائفي")]].map(([key, label]) => (
-                    <button type="button" key={key} onClick={() => setParams(key === "inbox" ? { tab: "inbox" } : {})}
+                    <button type="button" key={key} onClick={() => setParams({ ...(key === "inbox" ? { tab: "inbox" } : {}),
+                            ...(statusFilter ? { status: statusFilter } : {}) })}
                         className={`rounded-xl px-4 py-2 text-sm font-arabic font-bold border ${tab === key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-transparent" : "bg-[var(--surface)] border-[var(--border)] text-[var(--text)]"}`}>
+                        {label}
+                    </button>
+                ))}
+            </div>
+            <div className="flex flex-wrap gap-2 mb-4" data-testid="applications-status-filter">
+                {[["", tr("كل الحالات")],
+                  ...Object.keys(APPLICATION_STATUS).map((key) => [
+                      key, tr(statusMeta(key).label)])].map(([key, label]) => (
+                    <button type="button" key={key || "all"}
+                        data-testid={`applications-status-${key || "all"}`}
+                        aria-pressed={statusFilter === key}
+                        onClick={() => setParams({
+                            ...(tab === "inbox" ? { tab: "inbox" } : {}),
+                            ...(key ? { status: key } : {}) })}
+                        className={`min-h-[44px] rounded-full px-4 py-2 text-xs font-arabic font-bold border ${statusFilter === key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-transparent" : "bg-[var(--surface)] border-[var(--border)] text-[var(--text)]"}`}>
                         {label}
                     </button>
                 ))}
@@ -261,7 +283,7 @@ export default function MyApplicationsPage() {
             <div className="space-y-3">
                 {!loading && !error && rows.length === 0 && (
                     <div className="text-center py-10 text-[var(--text-muted)] font-arabic-body space-y-3" data-testid="applications-empty">
-                        <p>{tab === "inbox" ? tr("لا متقدمون بعد") : tr("لم تقدّم على أي وظيفة بعد")}</p>
+                        <p>{statusFilter ? tr("لا نتائج مطابقة") : tab === "inbox" ? tr("لا متقدمون بعد") : tr("لم تقدّم على أي وظيفة بعد")}</p>
                         <Link to={tab === "inbox" ? "/post" : "/category/jobs"}
                             data-testid="applications-empty-cta"
                             className="inline-block rounded-xl px-4 py-2 text-sm font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)]">

@@ -596,6 +596,7 @@ export function getApiErrorContract(err) {
     else if (status === 403) kind = "authorization_denied";
     else if (status === 422) kind = "validation_failed";
     else if (status === 429) kind = "rate_limited";
+    else if (status === 503) kind = "service_busy";
     else if (status >= 500) kind = "service_unavailable";
 
     return {
@@ -603,7 +604,7 @@ export function getApiErrorContract(err) {
         status,
         detail,
         retryAfterSeconds: safeRetryAfter(headers),
-        retryable: kind === "network_unavailable" || kind === "rate_limited" || kind === "service_unavailable",
+        retryable: kind === "network_unavailable" || kind === "rate_limited" || kind === "service_unavailable" || kind === "service_busy",
         requiresSignIn: kind === "authentication_required",
         // State marker only: no payment URL, amount, token or provider
         // is ever exposed, because no payment flow exists to open.

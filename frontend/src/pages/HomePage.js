@@ -10,7 +10,6 @@ import { CategoryIcon } from "@/components/ui";
 // renders once the listings request resolves, so its chunk loads
 // in parallel with that fetch instead of blocking first paint.
 const ListingCard = lazy(() => import("@/components/listings/ListingCard"));
-import PriceDisplay from "@/components/listings/PriceDisplay";
 // Discovery sections sit below the carousel/categories and each
 // self-fetches: lazy so their code stays out of the entry chunk
 // (first paint is carousel + categories + listing grid).
@@ -578,13 +577,23 @@ function NearbySection({ listings, loading, t, layout, setLayout, loadingMore, h
                     <Link to="/post" data-testid="home-empty-post-btn" className="inline-flex items-center gap-1 min-h-[48px] rounded-full px-6 py-2.5 font-bold text-sm font-arabic focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]" style={{ backgroundColor: "var(--lime)", color: "var(--on-lime)" }}><Plus className="h-4 w-4" strokeWidth={3} aria-hidden="true" />{tr("أضف إعلانك")}</Link>
                 </div>
             ) : safeLayout === "wide" ? (
-                <div className="space-y-3">
-                    {safeListings.map((l) => (
-                        <Fragment key={l.id}>
-                            <WideListingCard listing={l} />
-                        </Fragment>
-                    ))}
-                </div>
+                // Wide layout reuses the real card (list form): the
+                // bespoke WideListingCard had no favorite/compare/
+                // hide buttons and no sold/demo badges, so switching
+                // layout silently dropped those actions.
+                <Suspense fallback={(
+                    <div className="space-y-3">
+                        {Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-28 rounded-[20px] bg-[var(--skeleton)] animate-pulse"></div>)}
+                    </div>
+                )}>
+                    <div className="space-y-3">
+                        {safeListings.map((l) => (
+                            <Fragment key={l.id}>
+                                <ListingCard listing={l} layout="list" />
+                            </Fragment>
+                        ))}
+                    </div>
+                </Suspense>
             ) : (
                 <Suspense fallback={(
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -617,31 +626,6 @@ function NearbySection({ listings, loading, t, layout, setLayout, loadingMore, h
     );
 }
 
-
-function WideListingCard({ listing }) {
-    const safeListing = cleanListing(listing);
-    if (!safeListing) return null;
-    const safeImage = safeListing.images[0] || "";
-    return (
-        <Link to={`/listing/${encodeURIComponent(safeListing.id)}`} className="shaary-card-enter group flex bg-[var(--surface)] rounded-[20px] overflow-hidden border border-[var(--border)] hover:border-[var(--primary-strong)] hover:shadow-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
-            <div className="w-32 sm:w-48 shrink-0 aspect-square overflow-hidden bg-[var(--surface-sunken)]">
-                {safeImage ? (
-                    <img src={optimizeImage(safeImage, { w: 480 })} srcSet={buildSrcSet(safeImage, [240, 320, 480, 640])} sizes="(max-width: 640px) 128px, 192px" alt={safeListing.title} loading="lazy" decoding="async" width={480} height={480} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-                ) : <div className="w-full h-full bg-[var(--category-bg)] flex flex-col items-center justify-center gap-2 p-3 text-center"><CategoryIcon category={safeListing.category} size={56} /><span className="text-[14px] font-arabic font-bold text-[var(--text)] line-clamp-3">{safeListing.title}</span></div>}
-            </div>
-            <div className="flex-1 p-3 sm:p-4 flex flex-col justify-between min-w-0">
-                <div>
-                    <h3 className="font-arabic font-bold text-sm sm:text-base text-[var(--text)] line-clamp-2 mb-1 group-hover:text-[var(--primary-text)]">{safeListing.title}</h3>
-                    <p className="text-xs text-[var(--text-muted)] font-arabic-body line-clamp-2">{safeListing.description}</p>
-                </div>
-                <div className="flex items-baseline justify-between mt-2 gap-2">
-                    <div><PriceDisplay listing={safeListing} size="wide" /></div>
-                    <span className="text-xs text-[var(--text-muted)] font-arabic-body truncate">{safeListing.city}</span>
-                </div>
-            </div>
-        </Link>
-    );
-}
 
 function CTASection({ t, user }) {
     const hasUser = (() => { try { return !!user; } catch (_) { return false; } })();

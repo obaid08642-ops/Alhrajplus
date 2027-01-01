@@ -350,6 +350,21 @@ export function AuthProvider(props) {
         }
         return applyAuthResponse(response);
     });
+    // Staging-only test sign-in: renders only when the server flag
+    // staging_test_login is true (hard staging guard server-side;
+    // always false in production). Secret is never stored.
+    const stagingLogin = (email, secret) => guard("stagingLogin", async () => {
+        const identifier = cleanOtpEmail(email);
+        const cleanSecret = safeStr(secret, 512).trim();
+        if (!identifier || cleanSecret.length < 32) {
+            throw new Error("invalid_credentials");
+        }
+        const response = await api.post("/auth/staging/login", {
+            email: identifier, secret: cleanSecret,
+            platform: Platform.OS === "ios" ? "ios" : "android",
+        });
+        return applyAuthResponse(response);
+    });
     const register = (payload) => guard("register", async () => {
         const response = await api.post("/auth/register", cleanRecord(payload) || {});
         return applyAuthResponse(response);
@@ -376,7 +391,7 @@ export function AuthProvider(props) {
     });
 
     return (
-        <AuthCtx.Provider value={{ user, loading, sessionState, login, register, requestEmailOtp, verifyEmailOtp, logout, refresh: fetchMe, mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge: () => safeSet(setMfaChallenge, null) }}>
+        <AuthCtx.Provider value={{ user, loading, sessionState, login, register, requestEmailOtp, verifyEmailOtp, stagingLogin, logout, refresh: fetchMe, mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge: () => safeSet(setMfaChallenge, null) }}>
             {children}
         </AuthCtx.Provider>
     );
@@ -399,6 +414,7 @@ export const useAuth = () => {
         register: fn("register"),
         requestEmailOtp: fn("requestEmailOtp"),
         verifyEmailOtp: fn("verifyEmailOtp"),
+        stagingLogin: fn("stagingLogin"),
         logout: fn("logout"),
         refresh: fn("refresh"),
         mfaChallenge: challenge && safeStr(challenge.id, 128)

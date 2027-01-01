@@ -105,7 +105,7 @@ export default function MyReportsPage() {
     const [error, setError] = useState("");
 
     useEffect(() => {
-        if (!loading && !user && sessionState === "guest") nav(`/login?returnTo=${encodeURIComponent("/my-reports")}`);
+        if (!loading && !user && sessionState === "guest") nav(`/login?returnTo=${encodeURIComponent("/my-reports")}`, { replace: true });
     }, [loading, user, sessionState, nav]);
 
     const seqRef = useRef(0);

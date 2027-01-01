@@ -24,15 +24,19 @@ export default function ListingCompareMobile({ navigation, routeIds, routeCountr
     const [state, setState] = useState("loading");
     const [error, setError] = useState("");
 
-    const load = useCallback(async () => {
+    // Discover audit: viewing a shared compare link must never
+    // overwrite the viewer's own set (web parity). Route ids are
+    // only displayed; the store is written by explicit remove/clear.
+    const [viewIds, setViewIds] = useState(null);
+    const load = useCallback(async (overrideIds) => {
         setState("loading"); setError("");
-        let ids = (routeIds || "").split(",").map((x) => x.trim()).filter(Boolean);
-        if (ids.length >= 2) {
-            await setCompareIds(ids.slice(0, 4));
-        } else {
+        let ids = Array.isArray(overrideIds) ? overrideIds
+            : [...new Set((routeIds || "").split(",").map((x) => x.trim()).filter(Boolean))].slice(0, 4);
+        if (ids.length < 2 && !Array.isArray(overrideIds)) {
             await syncCompareFromAccount();
             ids = await loadCompareIds();
         }
+        setViewIds(ids);
         if (ids.length < 2) { setState("empty"); return; }
         try {
             const { data: payload } = await api.get("/compare/listings", {
@@ -73,7 +77,9 @@ export default function ListingCompareMobile({ navigation, routeIds, routeCountr
         [t("السعر"), (i) => (i.price != null ? `${i.price} ${i.currency || ""}` : "—")],
         [t("المدينة"), (i) => i.city_name || i.city || "—"],
         [t("الفئة"), (i) => i.category_name || i.category || "—"],
-        [t("الحالة"), (i) => i.status || "—"],
+        // Condition, not lifecycle status (status already badges
+        // sold/paused in the header; "active" is not a condition).
+        [t("الحالة"), (i) => i.condition || "—"],
         ...attrKeys.map((k) => [k, (i) => {
             const v = i.attributes?.[k] ?? i.custom_fields?.[k];
             return v == null ? "—" : String(v);
@@ -83,9 +89,10 @@ export default function ListingCompareMobile({ navigation, routeIds, routeCountr
         <ScrollView horizontal={false} testID="listing-compare">
             <View style={s.headRow}>
                 {items.map((i) => (
-                    <TouchableOpacity key={i.id} style={s.headCell}
-                        accessibilityRole="button"
-                        onPress={() => navigation?.navigate?.("ListingDetail", { id: i.id })}>
+                    <View key={i.id} style={s.headCell}>
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            onPress={() => navigation?.navigate?.("ListingDetail", { id: i.id })}>
                         {!!i.images?.[0] && (
                             <Image source={{ uri: i.images[0] }} style={s.img} />
                         )}
@@ -93,7 +100,21 @@ export default function ListingCompareMobile({ navigation, routeIds, routeCountr
                         {i.status && i.status !== "active" && (
                             <Text style={s.sold}>{i.status === "sold" ? t("تم البيع") : i.status}</Text>
                         )}
-                    </TouchableOpacity>
+                        </TouchableOpacity>
+                        <TouchableOpacity testID={`compare-remove-${i.id}`}
+                            accessibilityRole="button"
+                            accessibilityLabel={t("في المقارنة — إزالة")}
+                            onPress={async () => {
+                                const own = await loadCompareIds();
+                                if (own.includes(String(i.id))) {
+                                    await setCompareIds(own.filter((x) => x !== String(i.id)));
+                                }
+                                load((viewIds || []).filter((x) => String(x) !== String(i.id)));
+                            }}
+                            style={s.removeBtn}>
+                            <Text style={s.removeText}>{t("في المقارنة — إزالة")}</Text>
+                        </TouchableOpacity>
+                    </View>
                 ))}
             </View>
             {missing.length > 0 && (
@@ -114,7 +135,7 @@ export default function ListingCompareMobile({ navigation, routeIds, routeCountr
                     accessibilityRole="button" testID="compare-share">
                     <Text style={s.btnText}>{t("مشاركة المقارنة")}</Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={async () => { await clearCompare(); load(); }}
+                <TouchableOpacity onPress={async () => { await clearCompare(); setData(null); load([]); }}
                     style={s.btnGhost} accessibilityRole="button" testID="compare-clear">
                     <Text style={s.btnGhostText}>{t("مسح المقارنة")}</Text>
                 </TouchableOpacity>
@@ -140,4 +161,6 @@ const makeStyles_s = (palette) => StyleSheet.create({
     btnText: { color: palette.onPrimary, fontWeight: "800" },
     btnGhost: { minHeight: 44, justifyContent: "center", borderWidth: 1, borderColor: palette.border, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 16 },
     btnGhostText: { color: palette.text, fontWeight: "700" },
+    removeBtn: { minHeight: 44, justifyContent: "center", marginTop: 6 },
+    removeText: { color: palette.danger, fontWeight: "700", fontSize: 12 },
 });

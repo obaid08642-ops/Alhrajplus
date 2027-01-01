@@ -76,12 +76,15 @@ export function normalizeProviders(data) {
         passwordRegister: pickPassword(d, ["password_register",
             "password_login", "password_auth", "password"]),
         passwordReset: pickPassword(d, ["password_reset"]),
+        // Staging-only test sign-in: true only behind the server's
+        // hard staging environment guard; never in production.
+        stagingTestLogin: field(d, "staging_test_login") === true,
     };
 }
 
 export function anySignInMethod(providers) {
     const p = rec(providers);
-    return ["google", "apple", "appleNative", "x", "snapchat", "telegram", "emailOtp", "password"]
+    return ["google", "apple", "appleNative", "x", "snapchat", "telegram", "emailOtp", "password", "stagingTestLogin"]
         .some((k) => field(p, k) === true);
 }
 
@@ -154,6 +157,9 @@ export const ERROR_MESSAGES_AR = Object.freeze({
     contact_unavailable: "رقم التواصل غير متاح حاليًا.", // i18n-data: Arabic source key, translated via t()/tr() at render
     network_unavailable: "تعذر الاتصال بالخدمة. تحقق من الإنترنت ثم أعد المحاولة.", // i18n-data: Arabic source key, translated via t()/tr() at render
     service_unavailable: "الخدمة غير متاحة مؤقتًا. أعد المحاولة لاحقًا.", // i18n-data: Arabic source key, translated via t()/tr() at render
+    service_busy: "الخدمة مشغولة مؤقتًا. حاول مرة أخرى بعد قليل.", // i18n-data: Arabic source key, translated via t()/tr() at render
+    state_store_unavailable: "الخدمة مشغولة مؤقتًا. حاول مرة أخرى بعد قليل.", // i18n-data: Arabic source key, translated via t()/tr() at render
+    staging_test_login_forbidden: "حساب الاختبار غير متاح بهذه البيانات.", // i18n-data: Arabic source key, translated via t()/tr() at render
     validation_failed: "تحقق من البيانات المدخلة ثم أعد المحاولة.", // i18n-data: Arabic source key, translated via t()/tr() at render
     authorization_denied: "ليس لديك صلاحية لإتمام هذه العملية.", // i18n-data: Arabic source key, translated via t()/tr() at render
     authentication_required: "انتهت جلسة الدخول. سجل الدخول ثم أعد المحاولة.", // i18n-data: Arabic source key, translated via t()/tr() at render

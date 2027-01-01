@@ -42,7 +42,7 @@ import {
 } from "@/lib/locationSelection";
 import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
 import { privacyRegionsOf } from "@/lib/privacyAck";
-import { stashPendingAction as rawStashPendingAction } from "@/lib/guestGate";
+import { stashPendingAction as rawStashPendingAction, loginUrlFor } from "@/lib/guestGate";
 import { advanceToTestId } from "@/lib/formUx";
 import { POST_STEP_KEYS, migrateWizardStep, stepPartForField } from "@/lib/pickerFields";
 import ListingImageGrid from "@/components/listings/ListingImageGrid";
@@ -482,7 +482,7 @@ export default function PostListing() {
     const releaseAction = (key) => { actionBusyRef.current.delete(key); };
 
     useEffect(() => {
-        if (loading !== true && !user) { try { stashPendingAction(window.localStorage, "publish", {}); } catch (_) {} const search = typeof window !== "undefined" && window.location ? safeStr(window.location.search, 500) : ""; const here = typeof window !== "undefined" && window.location ? safeStr(window.location.pathname, 200) : "/post"; nav(`/login?returnTo=${encodeURIComponent(`${here}${search}`)}`); }
+        if (loading !== true && !user) { try { stashPendingAction(window.localStorage, "publish", {}); } catch (_) {} const search = typeof window !== "undefined" && window.location ? safeStr(window.location.search, 500) : ""; const here = typeof window !== "undefined" && window.location ? safeStr(window.location.pathname, 200) : "/post"; nav(loginUrlFor(`${here}${search}`), { replace: true }); }
     }, [loading, user, nav]);
 
     useEffect(() => {
@@ -2597,7 +2597,19 @@ export default function PostListing() {
     const currentSegment = POST_STEP_KEYS[wizardStep];
     const wizardNext = () => {
         if (wizardStep === 1 && !classificationComplete) {
+            // Blocked advance must explain itself (mobile parity):
+            // reopening an already-open grid was a silent dead tap.
             setCategoryOpen(true);
+            const errs = collectErrors();
+            const blocked = {};
+            for (const k of ["category", "intent", "subcategory"]) {
+                if (errs[k]) { blocked[k] = errs[k]; markTouched(k); }
+            }
+            if (Object.keys(blocked).length) {
+                setFieldErrors((er) => ({ ...er, ...blocked }));
+                setErr(tr("أكمل العناصر الناقصة قبل النشر"));
+                focusFirstError(blocked);
+            }
             return;
         }
         setWizardStep((v) => Math.min(5, v + 1));

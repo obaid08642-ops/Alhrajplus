@@ -5,7 +5,8 @@
  * deletion stated honestly.
  */
 import { useEffect, useRef, useState } from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { useNavigation } from "@react-navigation/native";
 import { ShieldCheck } from "lucide-react-native";
 import api from "../api";
 import { useI18n } from "../I18nContext";
@@ -32,6 +33,8 @@ const colorOf = (palette, key, fallback) => {
 };
 
 export default function MyTrustDataPanelMobile() {
+  let navigation = null;
+  try { navigation = useNavigation(); } catch { navigation = null; }
   const i18n = useI18n();
   const t = (key) => {
     try {
@@ -163,6 +166,18 @@ export default function MyTrustDataPanelMobile() {
         `${t("يظهر للآخرين: اسمك ومدينتك وشاراتك ومستوى ثقتك، ورقم هاتفك فقط إذا أبقيت إظهاره مفعّلًا.")} ${t("يبقى خاصًا: بريدك ورقم مستندك وبيانات جلستك لا تظهر للمشترين.")}`,
         "",
         t("حذف الحساب وكل بياناته: من الإعدادات ← طلب حذف الحساب، ويُراجع الطلب قبل التنفيذ."))}
+      <TouchableOpacity
+        testID="my-data-privacy-link"
+        accessibilityRole="button"
+        accessibilityLabel={t("سياسة الخصوصية")}
+        onPress={() => {
+          try { navigation?.navigate?.("StaticPage", { slug: "privacy" }); } catch { /* no nav host */ }
+        }}
+        style={{ minHeight: 48, justifyContent: "center", marginTop: 8 }}>
+        <Text style={{ color: colorOf(palette, "primaryText", safeGet(colors, "primary")), fontWeight: "900", fontSize: 13 }}>
+          {t("سياسة الخصوصية")}
+        </Text>
+      </TouchableOpacity>
     </View>
   );
 }

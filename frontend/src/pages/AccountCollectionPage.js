@@ -4,6 +4,7 @@ import { Bookmark, Heart, List, RefreshCw, Search, Tag, Users, BellRing, Trash2,
 import api from "@/lib/api";
 import { useI18n } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { loginUrlFor } from "@/lib/guestGate";
 import ListingCard from "@/components/listings/ListingCard";
 import TrustBadge, { TrustMeaning, TRUST_TIER_LABELS, TRUST_CRITERION_LABELS } from "@/components/listings/TrustBadge";
 import { AppealBlock, QualitySummary, ReconfirmPrompt } from "@/components/seller/SellerOpsBits";
@@ -12,6 +13,8 @@ import { demandPrefillQuery } from "@/lib/searchRecovery";
 import CollectionTabs from "@/components/account/CollectionTabs";
 import { Skeleton } from "@/components/ui";
 import { featuredState } from "@/lib/earnedCoins";
+import { barePathOf } from "@/lib/barePath";
+import { setFavoriteCached } from "@/lib/favoriteBatcher";
 // Earned-coins upgrade moved here from the duplicate profile tab so
 // /my-listings is the one canonical place to manage a listing.
 const EarnedCoinsUpgradeDialog = lazy(() => import("@/components/EarnedCoinsUpgradeDialog"));
@@ -107,7 +110,10 @@ export default function AccountCollectionPage() {
   // interceptor additionally strips any stray query country.
   const country = safeCountry(user?.country_code);
   const location = useLocation();
-  const pathname = safeStr(location?.pathname, 200);
+  // /{cc}/favorites is the same screen as /favorites: match the
+  // view/tabs on the bare path or the country form silently fell
+  // back to the favorites view with no active tab.
+  const pathname = barePathOf(safeStr(location?.pathname, 200) || "/favorites");
   const config = (Object.prototype.hasOwnProperty.call(views, pathname) ? views[pathname] : null) || views["/favorites"];
   const Icon = config.icon;
   const [rows, setRows] = useState([]);
@@ -299,7 +305,7 @@ export default function AccountCollectionPage() {
   const Action = ({ id, onClick, children, danger = false }) => <button type="button" disabled={actionBusy === id} onClick={onClick} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold disabled:opacity-50 ${danger ? "bg-[var(--danger-bg)] text-[var(--danger)]" : "bg-[var(--primary)]/10 text-[var(--primary-text)]"}`}>{children}</button>;
 
   if (authLoading) return <main className="max-w-6xl mx-auto px-3 sm:px-6 py-6" role="status" aria-live="polite" aria-label={t("جاري التحميل...")} data-testid="collection-skeleton"><Skeleton variant="list" lines={5} /></main>;
-  if (!user) return <main className="max-w-6xl mx-auto px-3 sm:px-6 py-20 text-center" data-testid="collection-guest"><div className="mx-auto w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary-text)] flex items-center justify-center mb-4"><Icon className="w-5 h-5" /></div><h1 className="font-arabic font-bold text-xl text-[var(--text)] mb-5">{t(config.title)}</h1><Link to={`/login?returnTo=${encodeURIComponent(pathname && pathname.startsWith("/") && !pathname.startsWith("//") ? pathname : "/favorites")}`} data-testid="collection-guest-login-btn" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{t("تسجيل الدخول")}</Link></main>;
+  if (!user) return <main className="max-w-6xl mx-auto px-3 sm:px-6 py-20 text-center" data-testid="collection-guest"><div className="mx-auto w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary-text)] flex items-center justify-center mb-4"><Icon className="w-5 h-5" /></div><h1 className="font-arabic font-bold text-xl text-[var(--text)] mb-5">{t(config.title)}</h1><Link to={loginUrlFor(pathname || "/favorites")} data-testid="collection-guest-login-btn" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{t("تسجيل الدخول")}</Link></main>;
   return <main className="max-w-6xl mx-auto px-3 sm:px-6 py-5 pb-6">
     <div className="flex items-center justify-between gap-3 mb-5"><div className="flex items-center gap-3 min-w-0"><div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary-text)] flex items-center justify-center shrink-0"><Icon className="w-5 h-5" /></div><div className="min-w-0"><h1 className="font-arabic font-bold text-xl sm:text-2xl text-[var(--text)] truncate">{t(config.title)}</h1><p className="text-xs text-[var(--text-muted)] font-arabic-body">{t("البيانات مرتبطة بدولة حسابك")}: {country}</p></div></div><button type="button" onClick={load} disabled={busy} className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] disabled:opacity-50" aria-label={t("تحديث")}><RefreshCw className={`w-4 h-4 ${busy ? "animate-spin" : ""}`} /></button></div>
     <CollectionTabs active={pathname} />
@@ -324,7 +330,7 @@ export default function AccountCollectionPage() {
       <p className="mb-4 text-xs font-arabic-body text-[var(--text-muted)]">{t("الإعلانات المحذوفة قابلة للاستعادة خلال 30 يوماً من الحذف، ثم تُحذف نهائياً مع وسائطها.")}</p>
     )}
     {prefillQ && !rows.some((r) => safeStr(r.q, 500).trim().toLowerCase() === prefillQ.toLowerCase()) && <div data-testid="saved-prefill-alert" className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex flex-wrap items-center justify-between gap-3"><p className="font-arabic font-bold text-sm text-[var(--text)]">{t("نبّهني عند توفر إعلان مطابق")}: {prefillQ}</p><button type="button" disabled={actionBusy === "save-prefill-alert"} onClick={savePrefillAlert} className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)] disabled:opacity-50"><BellRing className="w-4 h-4" />{t("حفظ البحث")}</button></div>}
-    {busy ? <div className="py-20 text-center text-[var(--text-muted)] font-arabic-body">{t("جاري التحميل...")}</div> : config.key === "following" ? <Following data={following} country={country} Action={Action} perform={perform} t={t} reload={load} /> : rows.length === 0 ? empty : <CollectionRows kind={config.key} rows={rows} Action={Action} perform={perform} decide={decide} runSearch={runSearch} country={country} t={t} reload={load} mutedSearches={mutedSearches} reconfirmDue={reconfirmDue} mineView={mineView} onUpgrade={setUpgradeListing} appealId={appealId} />}
+    {busy ? <div className="py-20 text-center text-[var(--text-muted)] font-arabic-body">{t("جاري التحميل...")}</div> : config.key === "following" ? <Following data={following} country={country} Action={Action} perform={perform} t={t} reload={load} /> : rows.length === 0 ? empty : <CollectionRows kind={config.key} rows={rows} Action={Action} perform={perform} decide={decide} runSearch={runSearch} country={country} t={t} reload={load} mutedSearches={mutedSearches} reconfirmDue={reconfirmDue} mineView={mineView} onUpgrade={setUpgradeListing} appealId={appealId} userId={user?.id} />}
     {!busy && hasMore && (
       <div className="mt-6 text-center">
         <button type="button" onClick={loadMore} data-testid="collection-load-more"
@@ -340,10 +346,10 @@ export default function AccountCollectionPage() {
   </main>;
 }
 
-function CollectionRows({ kind, rows: rawRows, Action, perform, decide, runSearch, country, t, reload, mutedSearches, reconfirmDue, mineView, onUpgrade, appealId }) {
+function CollectionRows({ kind, rows: rawRows, Action, perform, decide, runSearch, country, t, reload, mutedSearches, reconfirmDue, mineView, onUpgrade, appealId, userId }) {
   const rows = cleanRows(rawRows, kind);
   if (["favorites", "watches", "mine", "hidden"].includes(kind)) {
-    return <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{rows.map((row) => { const listing = row.listing || row; const id = listing.id || row.listing_id; return <div key={id} className="shaary-card-enter rounded-3xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden"><ListingCard listing={listing} showHide={kind !== "hidden"} staggerEnter={false} />{kind === "favorites" && <div className="p-3 pt-0"><Action id={`fav-${id}`} danger onClick={() => perform(`fav-${id}`, () => api.delete(`/favorites/${id}`), reload)}><Heart className="w-4 h-4" />{t("إزالة من المفضلة")}</Action></div>}{kind === "hidden" && <div className="p-3 pt-0"><Action id={`unhide-${id}`} onClick={() => perform(`unhide-${id}`, () => api.delete(`/hidden-listings/${id}`), reload)}><Eye className="w-4 h-4" />{t("إظهار الإعلان")}</Action></div>}{kind === "watches" && <div className="p-3 pt-0 flex items-center justify-between gap-2"><span className="text-xs text-[var(--text-muted)] font-arabic-body">{row.target_price ? `${t("تنبيه عند")} ${safeNum(row.target_price).toLocaleString()}` : t("متابعة الإعلان")}</span><Action id={`watch-${id}`} danger onClick={() => perform(`watch-${id}`, () => api.delete(`/watches/${id}`), reload)}><Trash2 className="w-4 h-4" />{t("إلغاء المتابعة")}</Action></div>}{kind === "mine" && (listing.quality_score != null || listing.moderation === "rejected" || listing.status === "rejected" || listing.status === "deleted" || id === appealId || reconfirmDue?.[id]) && <div className="p-3 pt-0 space-y-2"><QualitySummary score={listing.quality_score} grade={listing.quality_grade} tips={listing.quality_tips} /><AppealBlock listing={listing} onDone={reload} autoOpen={id === appealId} />{reconfirmDue?.[id] && <ReconfirmPrompt item={reconfirmDue[id]} onDone={reload} />}</div>}{kind === "mine" && <div className="p-3 pt-0 flex flex-wrap items-center gap-2">
+    return <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{rows.map((row) => { const listing = row.listing || row; const id = listing.id || row.listing_id; return <div key={id} className="shaary-card-enter rounded-3xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden"><ListingCard listing={listing} showHide={kind !== "hidden"} staggerEnter={false} />{kind === "favorites" && <div className="p-3 pt-0"><Action id={`fav-${id}`} danger onClick={() => perform(`fav-${id}`, async () => { await api.delete(`/favorites/${id}`); setFavoriteCached(id, false, userId); }, reload)}><Heart className="w-4 h-4" />{t("إزالة من المفضلة")}</Action></div>}{kind === "hidden" && <div className="p-3 pt-0"><Action id={`unhide-${id}`} onClick={() => perform(`unhide-${id}`, () => api.delete(`/hidden-listings/${id}`), reload)}><Eye className="w-4 h-4" />{t("إظهار الإعلان")}</Action></div>}{kind === "watches" && <div className="p-3 pt-0 flex items-center justify-between gap-2"><span className="text-xs text-[var(--text-muted)] font-arabic-body">{row.target_price ? `${t("تنبيه عند")} ${safeNum(row.target_price).toLocaleString()}` : t("متابعة الإعلان")}</span><Action id={`watch-${id}`} danger onClick={() => perform(`watch-${id}`, () => api.delete(`/watches/${id}`), reload)}><Trash2 className="w-4 h-4" />{t("إلغاء المتابعة")}</Action></div>}{kind === "mine" && (listing.quality_score != null || listing.moderation === "rejected" || listing.status === "rejected" || listing.status === "deleted" || id === appealId || reconfirmDue?.[id]) && <div className="p-3 pt-0 space-y-2"><QualitySummary score={listing.quality_score} grade={listing.quality_grade} tips={listing.quality_tips} /><AppealBlock listing={listing} onDone={reload} autoOpen={id === appealId} />{reconfirmDue?.[id] && <ReconfirmPrompt item={reconfirmDue[id]} onDone={reload} />}</div>}{kind === "mine" && <div className="p-3 pt-0 flex flex-wrap items-center gap-2">
         {mineView === "archived" || listing.status === "archived"
           ? <Action id={`restore-${id}`} onClick={() => perform(`restore-${id}`, () => api.post(`/listings/${id}/restore`), reload)}>{t("استعادة من الأرشيف")}</Action>
           : mineView === "deleted"

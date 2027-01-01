@@ -158,7 +158,7 @@ export default function AdjacentPage() {
     const busyRef = useRef(new Set());
 
     useEffect(() => {
-        if (!loading && !user) nav(`/login?returnTo=${encodeURIComponent("/adjacent")}`);
+        if (!loading && !user) nav(`/login?returnTo=${encodeURIComponent("/adjacent")}`, { replace: true });
     }, [loading, user, nav]);
 
     const endpoint = {

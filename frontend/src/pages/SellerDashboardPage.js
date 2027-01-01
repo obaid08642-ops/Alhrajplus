@@ -48,7 +48,7 @@ function Stat({ icon: Icon, label, value, numericValue, sub, to }) {
 
 function Section({ title, testId, children }) {
     return (
-        <section data-testid={testId} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 space-y-3">
+        <section id={testId} data-testid={testId} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 space-y-3">
             <h2 className="font-arabic font-black text-base text-[var(--text)]">{title}</h2>
             {children}
         </section>
@@ -214,6 +214,8 @@ export default function SellerDashboardPage() {
     const [due, setDue] = useState([]);
     const [dueTotal, setDueTotal] = useState(0);
     const [busy, setBusy] = useState(true);
+    const [listLimit, setListLimit] = useState(5);
+    const [dueBusy, setDueBusy] = useState(false);
     const [error, setError] = useState("");
     const seqRef = useRef(0);
     // Seller tools are account-scoped: display/deps use the account
@@ -221,7 +223,7 @@ export default function SellerDashboardPage() {
     const cc = safeCountry(user?.country_code);
 
     useEffect(() => {
-        if (!loading && !user && sessionState === "guest") nav(`/login?returnTo=${encodeURIComponent("/seller-dashboard")}`);
+        if (!loading && !user && sessionState === "guest") nav(`/login?returnTo=${encodeURIComponent("/seller-dashboard")}`, { replace: true });
     }, [loading, user, sessionState, nav]);
 
     const load = useCallback(async () => {
@@ -231,8 +233,10 @@ export default function SellerDashboardPage() {
         try {
             const params = cc ? { country_code: cc } : {};
             const [dash, dueRes] = await Promise.all([
-                api.get("/seller/dashboard", { params }),
-                api.get("/listings/reconfirm-due", { params })
+                api.get("/seller/dashboard",
+                    { params: { ...params, list_limit: listLimit } }),
+                api.get("/listings/reconfirm-due",
+                    { params: { ...params, limit: 50, offset: 0 } })
                     .catch(() => ({ data: { items: [] } })),
             ]);
             if (seqRef.current !== seq) return; // stale country
@@ -246,9 +250,27 @@ export default function SellerDashboardPage() {
                 setError(errorText(e, tr("تعذر تحميل البيانات")));
             }
         } finally { if (seqRef.current === seq) setBusy(false); }
-    }, [user, cc]);
+    }, [user, cc, listLimit]);
     useEffect(() => { load(); }, [load]);
 
+    const loadMoreDue = async () => {
+        if (dueBusy || due.length >= dueTotal) return;
+        setDueBusy(true);
+        try {
+            const params = cc ? { country_code: cc } : {};
+            const { data: res } = await api.get("/listings/reconfirm-due",
+                { params: { ...params, limit: 50, offset: due.length } });
+            const rows = cleanRows(field(res, "items"), cleanListingRow, 50);
+            setDue((prev) => [...prev,
+                ...rows.filter((r) => !prev.some((x) => x.id === r.id))]);
+            setDueTotal(strictCount(field(res, "total"), dueTotal));
+        } catch (_) { /* button stays for retry */ }
+        finally { setDueBusy(false); }
+    };
+    const moreLists = listLimit < 50 &&
+        ((data?.listings?.expiring_soon_count || 0) > listLimit ||
+         (data?.awaiting_reply?.total || 0) > listLimit ||
+         (data?.listings?.rejected || 0) > listLimit);
     const listings = data?.listings || {};
     const quality = listings.quality || {};
     const offers = data?.offers || {};
@@ -316,16 +338,19 @@ export default function SellerDashboardPage() {
                         <Stat icon={Flag} label={tr("بلاغات على إعلاناتي")} value={num(reports.open)} numericValue={strictCount(reports.open)}
                             sub={`${tr("مفتوحة")} · ${tr("تم اتخاذ إجراء")} ${num(reports.action_taken)} · ${tr("لا مخالفة")} ${num(reports.no_violation)}`} />
                         <Stat icon={MessagesSquare} label={tr("ردود منتظرة")} value={num(awaiting.total)} numericValue={strictCount(awaiting.total)}
-                            sub={`${tr("أسئلة بلا رد")} ${num(awaiting.questions)} · ${tr("تعليقات بلا رد")} ${num(awaiting.comments)}`} />
+                            sub={`${tr("أسئلة بلا رد")} ${num(awaiting.questions)} · ${tr("تعليقات بلا رد")} ${num(awaiting.comments)}`}
+                            to="/seller-dashboard#dashboard-awaiting" />
                         <Stat icon={Star} label={tr("تقييمي")}
                             value={rating.average != null ? `${rating.average}/5` : "—"}
-                            sub={rating.count ? `${num(rating.count)} ${tr("تقييم")}` : tr("لا تقييمات بعد")} />
+                            sub={rating.count ? `${num(rating.count)} ${tr("تقييم")}` : tr("لا تقييمات بعد")}
+                            to={user?.id ? `/seller/${encodeURIComponent(user.id)}` : undefined} />
                         <Stat icon={Users} label={tr("المتابعون")} value={num(data.followers)} numericValue={strictCount(data.followers)}
-                            sub={tr("البيانات مرتبطة بالدولة المختارة")} />
+                            sub={tr("البيانات مرتبطة بالدولة المختارة")}
+                            to={user?.id ? `/seller/${encodeURIComponent(user.id)}` : undefined} />
                     </div>
 
                     {(lists.awaiting_reply || []).length > 0 && (
-                        <Section title={`${tr("ردود منتظرة")} (${num(awaiting.total)})`} testId="dashboard-awaiting-reply">
+                        <Section title={`${tr("ردود منتظرة")} (${num(awaiting.total)})`} testId="dashboard-awaiting">
                             <ul className="space-y-2">
                                 {lists.awaiting_reply.map((item) => (
                                     <li key={`${item.kind}-${item.id}`} className="flex flex-wrap items-center gap-2 text-sm">
@@ -356,6 +381,14 @@ export default function SellerDashboardPage() {
                                             onDone={(id) => { setDue((rows) => rows.filter((r) => r.id !== id)); setDueTotal((n) => Math.max(0, n - 1)); }} />
                                     </div>
                                 ))}
+                                {due.length < dueTotal && (
+                                    <button type="button" data-testid="dashboard-reconfirm-more"
+                                        onClick={loadMoreDue} disabled={dueBusy}
+                                        className="min-h-[44px] px-5 rounded-xl border border-[var(--border)] font-arabic font-bold text-sm text-[var(--text)] disabled:opacity-50">
+                                        {dueBusy ? tr("جاري التحميل...") : tr("عرض المزيد")}
+                                        {" "}({num(due.length)} / {num(dueTotal)})
+                                    </button>
+                                )}
                             </div>
                         </Section>
                     )}
@@ -428,6 +461,16 @@ export default function SellerDashboardPage() {
                         </Section>
                     )}
 
+                    {moreLists && (
+                        <div className="text-center">
+                            <button type="button" data-testid="dashboard-lists-more"
+                                onClick={() => setListLimit((n) => Math.min(50, n + 15))}
+                                disabled={busy}
+                                className="min-h-[44px] px-6 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm disabled:opacity-50">
+                                {busy ? tr("جاري التحميل...") : tr("عرض المزيد")}
+                            </button>
+                        </div>
+                    )}
                     <SellerS20Panels />
                     <SellerFeaturePanels country={cc} userId={safeId(field(user, "id"))} />
 
