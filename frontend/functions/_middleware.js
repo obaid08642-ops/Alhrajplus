@@ -312,6 +312,27 @@ function seoMetaBare(pathname) {
       alternates: countryAlternates("/deals"),
     };
   }
+  // Country-prefixed legal/static pages (/{cc}/terms, /{cc}/privacy,
+  // /{cc}/refunds, /{cc}/safety, /{cc}/about, /{cc}/contact): the
+  // mobile deep-link resolver and per-country sitemaps use this
+  // form, but it fell into the true-404 branch while the unprefixed
+  // page worked. Indexable, self-canonical, ar-{CC} alternates +
+  // x-default — the country home/deals pattern.
+  if (parts.length === 2 && COUNTRIES.has(parts[0]) &&
+      STATIC_INDEXABLE[`/${parts[1]}`] &&
+      ["terms", "privacy", "refunds", "safety", "about", "contact"]
+        .includes(parts[1])) {
+    const page = STATIC_INDEXABLE[`/${parts[1]}`];
+    return {
+      status: 200,
+      title: `${page.title} | ${BRAND}`,
+      description: page.description,
+      canonicalPath: pathname,
+      robots: INDEX_ROBOTS,
+      locale: `ar_${parts[0].toUpperCase()}`,
+      alternates: countryAlternates(`/${parts[1]}`),
+    };
+  }
   // Country-prefixed auth/post (/{cc}/login, /{cc}/register,
   // /{cc}/post): noindex, canonical is the unprefixed page (same
   // screen, one URL). /{cc}/post previously fell through to the
@@ -319,7 +340,11 @@ function seoMetaBare(pathname) {
   // country-prefixed publish link hit a dead page.
   if (parts.length === 2 && COUNTRIES.has(parts[0]) &&
       ["login", "register", "post", "profile", "settings",
-       "forgot-password", "reset-password", "verify-email"]
+       "forgot-password", "reset-password", "verify-email",
+       "delete-account", "cancel-deletion",
+       // Discover audit 2027-01-01: /{cc}/search|map|favorites
+       // answered the true-404 branch while /{cc}/compare worked.
+       "search", "map", "favorites"]
         .includes(parts[1])) {
     return {
       status: 200,
@@ -633,6 +658,152 @@ function shellCacheControl(meta) {
     : "private, no-cache";
 }
 
+
+// Security headers for shell responses (discovery audit 2027-01-01):
+// Cloudflare Pages _headers applies ONLY to static-asset responses,
+// never to Pages Function responses -- so every HTML shell this
+// middleware rewrites (home, country homes, login, admin, 404, the
+// merged SEO snapshot) shipped live with NO Content-Security-Policy
+// at all, despite _headers carrying one and the merge code assuming
+// "shell headers carry the app CSP". The function must set the set
+// itself. Values mirror public/_headers /* exactly; CSP script-src
+// hashes the shell's own inline scripts at runtime (the same bodies
+// scripts/csp-inline-hashes.mjs pins into build/_headers), so no
+// 'unsafe-inline' is needed and a build-env change cannot desync it.
+const SECURITY_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+  "x-frame-options": "SAMEORIGIN",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "permissions-policy":
+    "camera=(self), microphone=(self), geolocation=(self), payment=(), usb=()",
+};
+const CSP_TAIL =
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+  "font-src 'self' data: https://fonts.gstatic.com; " +
+  "img-src 'self' data: blob: https://media.shaary.net " +
+  "https://res.cloudinary.com https://tiles.openfreemap.org " +
+  "https://lh3.googleusercontent.com https://pbs.twimg.com " +
+  "https://*.sc-cdn.net https://www.googletagmanager.com " +
+  "https://www.google-analytics.com; " +
+  "media-src 'self' blob: https://media.shaary.net " +
+  "https://res.cloudinary.com; " +
+  "connect-src 'self' https://tiles.openfreemap.org " +
+  "https://api.shaary.net wss://api.shaary.net " +
+  "https://*.r2.cloudflarestorage.com https://us.i.posthog.com " +
+  "https://us-assets.i.posthog.com https://www.googletagmanager.com " +
+  "https://www.google-analytics.com " +
+  "https://region1.google-analytics.com " +
+  "https://cloudflareinsights.com https://static.cloudflareinsights.com; " +
+  "frame-src 'self'; worker-src 'self' blob:; manifest-src 'self'; " +
+  "object-src 'none'; base-uri 'self'; frame-ancestors 'self'; " +
+  "form-action 'self'";
+const CSP_SCRIPT_HOSTS =
+  "https://www.googletagmanager.com https://us.i.posthog.com " +
+  "https://us-assets.i.posthog.com https://static.cloudflareinsights.com";
+let cspMemo = { key: null, value: null };
+
+async function shellCsp(html) {
+  // HEAD/redirect: no body to hash; reuse the memoized shell CSP
+  // from this isolate when a GET already computed it.
+  if (typeof html !== "string" && cspMemo.value) return cspMemo.value;
+  const bodies = [];
+  if (typeof html === "string") {
+    const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+    let m;
+    while ((m = re.exec(html)) !== null) {
+      if (/\bsrc\s*=/.test(m[1] || "")) continue;
+      if (/type\s*=\s*["']application\/ld\+json["']/.test(m[1] || "")) continue;
+      if (m[2].trim()) bodies.push(m[2]);
+    }
+  }
+  const key = bodies.join("\u0000");
+  if (cspMemo.key === key && cspMemo.value) return cspMemo.value;
+  const hashes = [];
+  for (const body of bodies) {
+    const digest = await crypto.subtle.digest(
+      "SHA-256", new TextEncoder().encode(body));
+    let bin = "";
+    for (const byte of new Uint8Array(digest)) bin += String.fromCharCode(byte);
+    hashes.push(`'sha256-${btoa(bin)}'`);
+  }
+  const value = "default-src 'self'; script-src 'self' " +
+    [...new Set(hashes)].sort().join(" ") +
+    (hashes.length ? " " : "") + CSP_SCRIPT_HOSTS + "; " + CSP_TAIL;
+  cspMemo = { key, value };
+  return value;
+}
+
+async function applySecurityHeaders(headers, html) {
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    headers.set(name, value);
+  }
+  headers.set("content-security-policy", await shellCsp(html));
+  return headers;
+}
+
+// Admin SEO settings (site title/description/keywords/og image per
+// country) were saved to D1 but consumed nowhere: the panel's save
+// always failed (flat body vs {settings}) and even a stored value
+// changed nothing live. The Worker now exposes the allowlisted
+// values at /api/seo/public-settings; country home/deals shells
+// apply them at the edge. Fail-open with a short timeout: a settings
+// outage must never break or delay the shell beyond the budget.
+function applySeoSettings(html, settings, { titleAndDescription }) {
+  if (!settings || typeof settings !== "object") return html;
+  const clean = (v, max) => typeof v === "string" &&
+    v.trim() && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v)
+    ? v.trim() : null;
+  let out = html;
+  const title = titleAndDescription ? clean(settings.site_title, 200) : null;
+  const description = titleAndDescription
+    ? clean(settings.site_description, 500) : null;
+  const keywords = clean(settings.meta_keywords, 500);
+  const ogImage = clean(settings.og_image, 500);
+  if (title) {
+    out = out.replace(/<title>[^<]*<\/title>/i,
+      `<title>${escapeAttr(title)}</title>`);
+    out = setMeta(out, "name", "title", title);
+    out = setMeta(out, "property", "og:title", title);
+    out = setMeta(out, "name", "twitter:title", title);
+  }
+  if (description) {
+    out = setMeta(out, "name", "description", description);
+    out = setMeta(out, "property", "og:description", description);
+    out = setMeta(out, "name", "twitter:description", description);
+  }
+  if (keywords) out = setMeta(out, "name", "keywords", keywords);
+  if (ogImage && (/^\/[A-Za-z0-9._~%/-]*$/.test(ogImage) &&
+      !ogImage.startsWith("//") || /^https:\/\/[^\s"'<>]+$/.test(ogImage))) {
+    const absolute = ogImage.startsWith("/")
+      ? SITE_ORIGIN + ogImage : ogImage;
+    out = setMeta(out, "property", "og:image", absolute);
+    out = setMeta(out, "name", "twitter:image", absolute);
+  }
+  return out;
+}
+
+async function fetchSeoSettings(country) {
+  try {
+    const res = await fetch(
+      `${API_ORIGIN}/api/seo/public-settings?country=${country}`,
+      {
+        headers: { accept: "application/json" },
+        signal: typeof AbortSignal !== "undefined" &&
+          typeof AbortSignal.timeout === "function"
+          ? AbortSignal.timeout(800) : undefined,
+        cf: { cacheTtl: 300, cacheEverything: true },
+      });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data && typeof data === "object" ? data.settings : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+export { shellCsp, applySeoSettings };
+
 export async function onRequest(context) {
   const url = new URL(context.request.url);
   const target = proxyPath(url.pathname);
@@ -694,6 +865,7 @@ export async function onRequest(context) {
               const value = upstreamRes.headers.get(name);
               if (value) mergedHeaders.set(name, value);
             }
+            await applySecurityHeaders(mergedHeaders, shell);
             return new Response(merged, {
               status: 200, headers: mergedHeaders,
             });
@@ -739,11 +911,12 @@ export async function onRequest(context) {
     shellHeaders.set("cache-control", shellCacheControl(meta));
     shellHeaders.delete("access-control-allow-origin");
     shellHeaders.set("x-robots-tag", "noindex, follow");
+    const html = await shellRes.text();
+    if (!html.includes('id="root"')) return upstreamRes;
+    await applySecurityHeaders(shellHeaders, html);
     if (context.request.method === "HEAD") {
       return new Response(null, { status: 404, headers: shellHeaders });
     }
-    const html = await shellRes.text();
-    if (!html.includes('id="root"')) return upstreamRes;
     return new Response(rewriteShell(html, meta), {
       status: 404,
       headers: shellHeaders,
@@ -773,10 +946,10 @@ export async function onRequest(context) {
     const sep = meta.redirect.includes("?")
       ? (url.search ? "&" + url.search.slice(1) : "")
       : url.search;
-    return Response.redirect(
-      new URL(meta.redirect + sep, url.origin).toString(),
-      301,
-    );
+    const redirectHeaders = await applySecurityHeaders(new Headers(), null);
+    redirectHeaders.set("location",
+      new URL(meta.redirect + sep, url.origin).toString());
+    return new Response(null, { status: 301, headers: redirectHeaders });
   }
 
   const response = await context.next();
@@ -793,6 +966,9 @@ export async function onRequest(context) {
     if (meta.robots.startsWith("noindex")) {
       headers.set("x-robots-tag", "noindex, follow");
     }
+    // No body to hash on HEAD; the memoized CSP from the last GET
+    // shell (same deploy) is reused when present.
+    await applySecurityHeaders(headers, null);
     return new Response(null, { status: meta.status, headers });
   }
 
@@ -802,9 +978,13 @@ export async function onRequest(context) {
   // a missing asset that fell back to the shell is classified above
   // (unknown path -> 404) instead of soft-200 HTML.
   if (!html.includes('id="root"')) {
+    const staticHeaders = new Headers(response.headers);
+    staticHeaders.delete("content-length");
+    staticHeaders.delete("etag");
+    await applySecurityHeaders(staticHeaders, html);
     return new Response(html, {
       status: response.status,
-      headers: response.headers,
+      headers: staticHeaders,
     });
   }
 
@@ -819,7 +999,15 @@ export async function onRequest(context) {
   if (meta.robots.startsWith("noindex")) {
     headers.set("x-robots-tag", "noindex, follow");
   }
-  return new Response(rewriteShell(html, meta), {
+  await applySecurityHeaders(headers, html);
+  let out = rewriteShell(html, meta);
+  const homeMatch = /^\/(sa|ae|kw|qa|bh|om|eg)(\/deals)?$/.exec(url.pathname);
+  if (homeMatch && meta.status === 200) {
+    const settings = await fetchSeoSettings(homeMatch[1].toUpperCase());
+    out = applySeoSettings(out, settings,
+      { titleAndDescription: !homeMatch[2] });
+  }
+  return new Response(out, {
     status: meta.status,
     headers,
   });

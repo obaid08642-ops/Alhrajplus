@@ -176,13 +176,19 @@ test('garbage DB rows are contained (dashboard/trade-ins/locations)', async () =
   assert.equal(r.status, 200);
   assert.ok(!JSON.stringify(r.body).includes('leak-me'));
   const st3 = await makeState();
-  on(st3, 'FROM locations WHERE country_code', { results: [
-    { id: 'reg-1', country_code: 'EG', parent_id: null, level: '__proto__',
-      slug: 'r', name_ar: 'منطقة', name_en: null, lat: null, lng: null,
-      sort_order: 1, is_active: 1 },
-    { id: 'city-1', country_code: 'EG', parent_id: 'reg-1', level: 'adm2',
-      slug: 'cairo', name_ar: 'القاهرة', name_en: 'Cairo', lat: 30.05,
-      lng: 31.25, sort_order: 1, is_active: 1 }] });
+  // Parent walk by PK (D1 read budget 2027-01-01): one row per
+  // first() call, keyed by the bound id.
+  const garbageLocs = {
+    'reg-1': { id: 'reg-1', country_code: 'EG', parent_id: null,
+      level: '__proto__', slug: 'r', name_ar: 'منطقة', name_en: null,
+      lat: null, lng: null, sort_order: 1, is_active: 1 },
+    'city-1': { id: 'city-1', country_code: 'EG', parent_id: 'reg-1',
+      level: 'adm2', slug: 'cairo', name_ar: 'القاهرة',
+      name_en: 'Cairo', lat: 30.05, lng: 31.25, sort_order: 1,
+      is_active: 1 },
+  };
+  on(st3, 'FROM locations WHERE id = ?',
+    (sql, binds) => garbageLocs[binds[0]] ?? null);
   assert.equal((await call(st3, '/api/locations/get/city-1?country=EG')).status, 500);
 });
 
@@ -231,12 +237,17 @@ test('valid flows still work (auto-reply, meta, location)', async () => {
   assert.equal(r.body.template, 'أهلا بك');
   assert.equal((await call(st, '/api/meta/lifecycle?country=EG')).status, 200);
   const st2 = await makeState();
-  on(st2, 'FROM locations WHERE country_code', { results: [
-    { id: 'reg-1', country_code: 'EG', parent_id: null, level: 'adm1',
-      slug: 'cairo-region', name_ar: 'منطقة القاهرة', name_en: null,
-      lat: null, lng: null, sort_order: 1, is_active: 1 },
-    { id: 'city-1', country_code: 'EG', parent_id: 'reg-1', level: 'adm2',
-      slug: 'cairo', name_ar: 'القاهرة', name_en: 'Cairo', lat: 30.05,
-      lng: 31.25, sort_order: 1, is_active: 1 }] });
+  const locs = {
+    'reg-1': { id: 'reg-1', country_code: 'EG', parent_id: null,
+      level: 'adm1', slug: 'cairo-region', name_ar: 'منطقة القاهرة',
+      name_en: null, lat: null, lng: null, sort_order: 1,
+      is_active: 1 },
+    'city-1': { id: 'city-1', country_code: 'EG', parent_id: 'reg-1',
+      level: 'adm2', slug: 'cairo', name_ar: 'القاهرة',
+      name_en: 'Cairo', lat: 30.05, lng: 31.25, sort_order: 1,
+      is_active: 1 },
+  };
+  on(st2, 'FROM locations WHERE id = ?',
+    (sql, binds) => locs[binds[0]] ?? null);
   assert.equal((await call(st2, '/api/locations/get/city-1?country=EG')).status, 200);
 });

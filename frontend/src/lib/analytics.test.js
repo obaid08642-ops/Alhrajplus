@@ -1,11 +1,13 @@
 jest.mock("@/lib/api", () => ({ __esModule: true, default: { post: jest.fn() } }));
 
 import api from "@/lib/api";
-import { getAnalyticsConsent, getAnalyticsIds, setAnalyticsConsent, trackEvent, trackSessionHeartbeat } from "./analytics";
+import { flushAnalyticsQueue, getAnalyticsConsent, getAnalyticsIds, setAnalyticsConsent, trackEvent, trackSessionHeartbeat } from "./analytics";
 
 function lastPayload() {
+    flushAnalyticsQueue();
     const calls = api.post.mock.calls;
-    return calls[calls.length - 1][1];
+    const events = calls[calls.length - 1][1].events;
+    return events[events.length - 1];
 }
 
 function setViewport(width, height) {
@@ -25,6 +27,8 @@ describe("analytics malformed inputs", () => {
 
     test("healthy event payload is unchanged in shape and values", () => {
         trackEvent("listing_view", { category: "cars", listing_id: "42", country_code: "EG", duration_ms: 1200 });
+        expect(api.post).not.toHaveBeenCalled(); // queued, not per-event
+        flushAnalyticsQueue();
         expect(api.post).toHaveBeenCalledTimes(1);
         expect(api.post.mock.calls[0][0]).toBe("/analytics/events");
         const payload = lastPayload();
@@ -49,7 +53,11 @@ describe("analytics malformed inputs", () => {
         trackEvent({ name: "x" }, {});
         trackEvent("   ", {});
         trackEvent(42, {});
+        flushAnalyticsQueue();
+        // Two valid events total (first already flushed by
+        // lastPayload above), each flush one batched POST.
         expect(api.post).toHaveBeenCalledTimes(2);
+        expect(api.post.mock.calls[1][1].events).toHaveLength(1);
         trackEvent("  listing_view  ", {});
         expect(lastPayload().event).toBe("listing_view");
     });
@@ -121,6 +129,7 @@ describe("analytics malformed inputs", () => {
 
     test("denied consent stays off; withdrawing deletes minted ids", () => {
         trackEvent("page_view", {});
+        flushAnalyticsQueue();
         expect(api.post).toHaveBeenCalledTimes(1);
         expect(window.localStorage.getItem("hp_visitor_id")).toMatch(/^v_/);
         setAnalyticsConsent(false);
@@ -139,5 +148,19 @@ describe("analytics malformed inputs", () => {
         api.post.mockRejectedValue(new Error("async boom"));
         expect(() => trackSessionHeartbeat()).not.toThrow();
         expect(lastPayload().event).toBe("session_heartbeat");
+    });
+
+    test("events batch: 20 flush immediately, session_end flushes, withdrawal drops queue", () => {
+        for (let i = 0; i < 19; i++) trackEvent("page_view", {});
+        expect(api.post).not.toHaveBeenCalled();
+        trackEvent("page_view", {});
+        expect(api.post).toHaveBeenCalledTimes(1);
+        expect(api.post.mock.calls[0][1].events).toHaveLength(20);
+        trackEvent("session_end", {});
+        expect(api.post).toHaveBeenCalledTimes(2);
+        trackEvent("page_view", {});
+        setAnalyticsConsent(false);
+        flushAnalyticsQueue();
+        expect(api.post).toHaveBeenCalledTimes(2);
     });
 });

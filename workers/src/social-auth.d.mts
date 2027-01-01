@@ -3,6 +3,10 @@
 export declare const SOCIAL_PROVIDERS: readonly ['google', 'apple', 'snapchat', 'x'];
 export declare const STATE_TTL_MS: number;
 export declare const JWKS_CACHE_TTL_MS: number;
+export declare const SNAPCHAT_APP_DISPLAY_NAME: 'Shaary';
+export declare const SNAPCHAT_APP_DOMAIN: 'shaary.net';
+export declare const SNAPCHAT_CANONICAL_REDIRECT_URI: 'https://api.shaary.net/api/auth/snapchat/callback';
+export declare function isCanonicalSnapchatRedirectUri(raw: unknown): boolean;
 
 export type SocialProvider = 'google' | 'apple' | 'snapchat' | 'x';
 
@@ -15,6 +19,9 @@ export interface ProviderMeta {
   scope: string;
   pkce: boolean;
   nonce: boolean;
+  displayName?: string;
+  domain?: string;
+  canonicalRedirectUri?: string;
   envVars: readonly string[];
 }
 export declare const PROVIDER_META: Record<SocialProvider, ProviderMeta>;

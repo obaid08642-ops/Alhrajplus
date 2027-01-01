@@ -4,6 +4,8 @@ import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { Link, useSearchParams as rawUseSearchParams } from "react-router-dom";
 import api from "@/lib/api";
+import { fetchSuggestions } from "@/lib/searchSuggest";
+import { queueSearchLog } from "@/lib/searchLog";
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
 import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
@@ -224,8 +226,9 @@ export function SearchPage() {
         // on every keystroke made the dropdown flicker/pulse.
         const timer = setTimeout(async () => {
             try {
-                const { data } = await api.get("/search/suggest", { params: { q: query, limit: 8 } });
-                if (seq !== suggSeqRef.current) return;
+                const data = await fetchSuggestions(api, query,
+                    { country: safeCountry(country), lang });
+                if (data == null || seq !== suggSeqRef.current) return;
                 const rows = itemsOf(data);
                 const seen = new Set(); const out = [];
                 for (const row of rows) {
@@ -237,7 +240,7 @@ export function SearchPage() {
             } catch (_) { /* keep previous suggestions; search itself still runs */ }
         }, 220);
         return () => clearTimeout(timer);
-    }, [safeQ]);
+    }, [safeQ, country, lang]);
     const rememberSearch = useCallback((value) => {
         if (!safeStr(value, 200).trim()) return;
         setRecentSearches((prev) => {
@@ -373,22 +376,18 @@ export function SearchPage() {
                 // if they bounce. Fire-and-forget; ignore errors for guests / aborts.
                 if (safeQ.trim().length >= 2) {
                     rememberSearch(safeQ);
-                    api.post("/search/log", { query: safeQ.trim(), country_code: safeCountry(country) || undefined, results: nextItems.length }).catch(() => {});
-                    if (nextItems.length === 0) {
-                        // Dialect dictionary learning from empty search.
-                        api.post("/search/empty", { term: safeQ.trim(), result_count: 0, category: safeCategoryKey || undefined, city: selectionNames(safeLocationFilter).city || undefined }).catch(() => {});
-                    }
-                    if (!searchUserId) {
-                        // Guest trending signal (distinct-actor gated
-                        // server-side); signed-in users use the
-                        // per-user event below instead.
-                        api.post("/search/event", { q: safeQ.trim(), country_code: safeCountry(country) || undefined }).catch(() => {});
-                    }
-                    api.post("/users/me/search-event", {
+                    // One coalesced log per settled search
+                    // (searchLog.js): guests never fire the
+                    // signed-in /users/me/search-event into a 401.
+                    queueSearchLog(api, {
                         query: safeQ.trim(),
-                        city: selectionNames(safeLocationFilter).city || searchUserCity || "",
-                        results_count: nextItems.length,
-                    }).catch(() => {});
+                        countryCode: safeCountry(country) || "",
+                        resultsCount: nextItems.length,
+                        signedIn: !!searchUserId,
+                        category: safeCategoryKey || "",
+                        city: selectionNames(safeLocationFilter).city
+                            || searchUserCity || "",
+                    });
                 }
             } catch (err) {
                 // Explicit error + retry (S14): a network failure is
@@ -422,6 +421,10 @@ export function SearchPage() {
         if (rawBase.photo_only === true) base.photo_only = true;
         if (rawBase.has_video === true) base.has_video = true;
         if (["3","3.5","4","4.5"].includes(String(rawBase.min_rating))) base.min_rating = String(rawBase.min_rating);
+        // Discover audit: condition rode page 1 but was dropped from
+        // the load-more rebuild, so page 2+ silently widened past
+        // the chosen condition (new/used/...).
+        if (CONDITION_VALUES.includes(rawBase.condition)) base.condition = rawBase.condition;
         if (safeId(rawBase.location_id)) base.location_id = safeId(rawBase.location_id);
         if (safeLat(rawBase.lat) != null && safeLng(rawBase.lng) != null) { base.lat = safeLat(rawBase.lat); base.lng = safeLng(rawBase.lng); }
         for (const k of Object.keys(rawBase)) { if (k.startsWith("cf_") && safeKey(k)) { const v = rawBase[k]; if (typeof v === "string" && safeStr(v, 200)) base[k] = safeStr(v, 200); else if (typeof v === "number" && Number.isFinite(v)) base[k] = v; else if (typeof v === "boolean") base[k] = v; } }
@@ -746,7 +749,13 @@ export function SearchPage() {
                     )}
                 </div>
             )}
-            <BottomSheet open={showFilters} onClose={() => setShowFilters(false)} title={tr("الفلاتر")} snapPoints={[0.92]} initialSnap={0}>
+            <BottomSheet open={showFilters} onClose={() => setShowFilters(false)} title={tr("الفلاتر")} snapPoints={[0.92]} initialSnap={0}
+                footer={(
+                    <div className="flex gap-2">
+                        <button type="button" data-testid="filters-clear-btn" onClick={clearAllFilters} className="min-h-12 shrink-0 whitespace-nowrap px-5 rounded-full border-2 border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] font-arabic font-bold text-sm">{tr("مسح الكل")}</button>
+                        <button type="button" data-testid="filters-apply-btn" onClick={() => { if (safeMinPrice && safeMaxPrice && Number(safeMinPrice) > Number(safeMaxPrice)) { setMinPrice(safeMaxPrice); setMaxPrice(safeMinPrice); } setShowFilters(false); }} className="flex-1 min-w-0 min-h-12 whitespace-nowrap px-5 rounded-full bg-[var(--primary)] text-[var(--on-primary)] font-arabic font-bold text-sm">{tr("عرض النتائج")}</button>
+                    </div>
+                )}>
                     <div data-testid="filter-panel" className="space-y-3">
                         <div className="grid grid-cols-2 gap-2">
                             <input aria-label={tr("السعر من")} data-testid="filter-min" type="number" inputMode="numeric" min="0" placeholder={tr("السعر من")} value={safeMinPrice} onChange={(e) => setMinPrice(strictPrice(e.target.value))} className="min-h-12 bg-[var(--surface)] rounded-full px-4 text-sm border-2 border-[var(--border-strong)] text-[var(--text)] outline-none focus:border-[var(--primary-strong)] font-arabic-body" />
@@ -831,15 +840,11 @@ export function SearchPage() {
                                 <span data-testid="location-filter-chip" className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary)]/10 border border-[var(--primary)]/30 px-3 py-1 text-[12px] font-arabic font-bold text-[var(--text)]">
                                     {selectionPathLabel(safeLocationFilter, lang)}
                                 </span>
-                                <button type="button" data-testid="clear-location-filter" onClick={() => setLocationFilter({})} className="text-[12px] font-arabic text-[var(--danger)] hover:underline">
+                                <button type="button" data-testid="clear-location-filter" onClick={() => setLocationFilter({})} className="inline-flex min-h-11 items-center px-2 text-[13px] font-arabic font-bold text-[var(--danger)] hover:underline">
                                     {tr("مسح فلتر الموقع")}
                                 </button>
                             </div>
                         )}
-                        <div className="flex gap-2 pt-2 pb-2">
-                            <button type="button" data-testid="filters-clear-btn" onClick={clearAllFilters} className="min-h-12 px-5 rounded-full border-2 border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)] font-arabic font-bold text-sm">{tr("مسح الكل")}</button>
-                            <button type="button" data-testid="filters-apply-btn" onClick={() => { if (safeMinPrice && safeMaxPrice && Number(safeMinPrice) > Number(safeMaxPrice)) { setMinPrice(safeMaxPrice); setMaxPrice(safeMinPrice); } setShowFilters(false); }} className="flex-1 min-h-12 px-5 rounded-full bg-[var(--primary)] text-[var(--on-primary)] font-arabic font-bold text-sm">{tr("عرض النتائج")}</button>
-                        </div>
                     </div>
             </BottomSheet>
 
@@ -931,7 +936,8 @@ export function MapPage() {
     const cardStripRef = useRef(null);
     const safeItems = cleanMapPins(items);
     const safeQuery = safeStr(query, 200);
-    const safeMapCategories = cleanCategories(categories).filter((c) => c.key !== "all" && safeId(c.id));
+    const safeMapCategories = cleanCategories(categories).filter((c) => c.key !== "all" && safeId(c.id)
+        && c.name !== "كل الفئات" && c.name_ar !== "كل الفئات"); // i18n-data: DB label comparison
     const safeMyPos = Array.isArray(myPos) && safeLat(myPos[0]) != null && safeLng(myPos[1]) != null ? [safeLat(myPos[0]), safeLng(myPos[1])] : null;
     const safeLoadError = safeStr(loadError, 300);
     const countryCenterFallback = countryCenter(country);
@@ -947,7 +953,7 @@ export function MapPage() {
 
     useEffect(() => {
         const cc = safeCountry(country) || undefined;
-        api.get("/meta/categories", { params: { lang, country_code: cc } })
+        api.get("/meta/categories", { params: { lang, country_code: cc, view: "summary" } })
             .then(({ data }) => setCategories(cleanCategories(itemsOf(data)).filter((c) => c.key !== "all")))
             .catch(() => setCategories([]));
         api.get("/locations/children", { params: { country: cc, level: "adm2", limit: 200 } })
@@ -1065,10 +1071,16 @@ export function MapPage() {
         <div data-testid="map-page"
             className="relative mx-auto w-full max-w-[1600px] px-3 sm:px-4 pt-3 overflow-hidden"
             style={{
-                height: "calc(100dvh - 124px - env(safe-area-inset-top, 0px))",
+                // Subtract only the TopBar (65px): the old 124px
+                // subtraction PLUS the 120px bottom padding below
+                // double-counted the floating-bar reserve, shrinking
+                // the map and clipping its filter sheet on short
+                // screens. Layout no longer adds its own reserve on
+                // /map (single reserve owner: this padding).
+                height: "calc(100dvh - 65px - env(safe-area-inset-top, 0px))",
                 paddingBottom: `calc(${MAP_BOTTOM_RESERVE}px + env(safe-area-inset-bottom, 0px))`,
             }}>
-            <style>{`@media (min-width:1024px){[data-testid="map-page"]{height:calc(100dvh - 68px - env(safe-area-inset-top, 0px))!important;padding-bottom:16px!important}}`}</style>
+            <style>{`@media (min-width:1024px){[data-testid="map-page"]{padding-bottom:16px!important}}`}</style>
             <h1 className="sr-only">{tr("الإعلانات على الخريطة")}</h1>
             <div className="relative h-full w-full overflow-hidden rounded-[28px] border border-[var(--border)] shadow-sm" data-testid="map-frame">
                 <Suspense fallback={<div className="w-full h-full bg-[var(--surface-elevated)]" aria-busy="true" />}>
@@ -1108,7 +1120,7 @@ export function MapPage() {
 
                 {/* Category chips row, fixed under the search pill */}
                 <div className="absolute inset-x-0 top-[76px] z-[1000] sm:top-[84px]">
-                    <div className="flex gap-2 overflow-x-auto px-3 pb-1 sm:px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    <div className="flex snap-x gap-2 overflow-x-auto px-3 pb-1 pe-8 sm:px-4 sm:pe-10 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                         role="listbox" aria-label={tr("الفئة")} data-testid="map-category-chips">
                         <button type="button" role="option" aria-selected={!categoryId}
                             data-testid="map-category-all" onClick={() => { setCategoryId(""); setSubcategoryId(""); }}
@@ -1129,16 +1141,24 @@ export function MapPage() {
 
                 {/* Clean secondary filters sheet */}
                 {filtersOpen && (
-                    <div role="dialog" aria-label={tr("الفلاتر")} className="absolute inset-x-3 top-[132px] z-[1001] max-h-[calc(100%-144px)] overflow-y-auto rounded-[24px] border border-[var(--border)] bg-[var(--surface)]/97 p-4 shadow-2xl backdrop-blur sm:inset-x-auto sm:start-4 sm:w-[380px]"
+                    <div role="dialog" aria-label={tr("الفلاتر")} className="absolute inset-x-3 top-[132px] z-[1001] flex max-h-[calc(100%-144px)] flex-col overflow-hidden rounded-[24px] border border-[var(--border)] bg-[var(--surface)]/97 shadow-2xl backdrop-blur sm:inset-x-auto sm:start-4 sm:w-[380px]"
                         data-testid="map-filters-sheet">
-                        <div className="mb-3 flex items-center justify-between">
+                        <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-2">
                             <span className="font-arabic text-[15px] font-black text-[var(--text)]">{tr("الفلاتر")}</span>
+                            <span className="flex items-center">
                             <button type="button" data-testid="map-filters-clear"
                                 onClick={() => { setCityId(""); setCategoryId(""); setSubcategoryId(""); setQuery(""); setMinPrice(""); setMaxPrice(""); setRadiusKm(0); }}
                                 className="min-h-11 rounded-full px-3 text-[13px] font-bold font-arabic text-[var(--primary-text)]">
                                 {tr("مسح كل الفلاتر")}
                             </button>
+                            <button type="button" data-testid="map-filters-close" aria-label={tr("إغلاق")}
+                                onClick={() => setFiltersOpen(false)}
+                                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--text)]">
+                                <X className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                            </span>
                         </div>
+                        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-2">
                         <div className="grid grid-cols-2 gap-2.5">
                             <select aria-label={tr("الفئة الفرعية")} data-testid="map-subcategory-filter" value={safeId(subcategoryId) || ""} onChange={(e) => setSubcategoryId(safeId(e.target.value) || "")} disabled={!mapSubcategories.length} className="col-span-2 min-h-12 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 text-[14px] font-arabic text-[var(--text)] disabled:opacity-60">
                                 <option value="">{tr("الكل")}</option>
@@ -1155,21 +1175,24 @@ export function MapPage() {
                                 {[5, 10, 25, 50, 100].map((km) => <option key={km} value={km}>{km} {tr("كم")}</option>)}
                             </select>
                         </div>
+                        </div>
+                        <div className="shrink-0 border-t border-[var(--border)] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                         <button type="button" data-testid="map-filters-apply" onClick={() => setFiltersOpen(false)}
-                            className="mt-3.5 min-h-12 w-full rounded-full bg-[var(--primary)] font-arabic text-[15px] font-black text-[var(--on-primary)]">
+                            className="min-h-12 w-full whitespace-nowrap rounded-full bg-[var(--primary)] font-arabic text-[15px] font-black text-[var(--on-primary)]">
                             {tr("عرض النتائج")} ({safeItems.length})
                         </button>
+                        </div>
                     </div>
                 )}
 
                 {/* Locate + count, above the card strip */}
                 <button type="button" data-testid="map-locate-btn" onClick={locate}
                     aria-label={tr("موقعي الحالي")}
-                    className="absolute end-3 bottom-[132px] z-[1000] flex h-[52px] w-[52px] items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)]/95 text-[var(--primary-text)] shadow-lg backdrop-blur sm:end-4">
+                    className={`absolute end-3 ${safeItems.length > 0 ? "bottom-[132px]" : "bottom-3"} z-[1000] flex h-[52px] w-[52px] items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--primary-text)] shadow-lg sm:end-4`}>
                     <LocateFixed className="h-6 w-6" aria-hidden="true" />
                 </button>
                 <span data-testid="map-count"
-                    className="absolute start-3 bottom-[132px] z-[1000] rounded-full bg-[var(--brand-black)]/85 px-3.5 py-2 text-[12px] font-black font-arabic text-[var(--on-media)] shadow-lg backdrop-blur sm:start-4">
+                    className={`absolute start-3 ${safeItems.length > 0 ? "bottom-[132px]" : "bottom-3"} z-[1000] flex min-h-11 items-center rounded-full bg-[var(--brand-black)] px-3.5 py-2 text-[12px] font-black font-arabic text-[var(--on-media)] shadow-lg sm:start-4`}>
                     {safeItems.length} {tr("إعلان على الخريطة")}
                 </span>
                 {coverage && (
@@ -1178,21 +1201,21 @@ export function MapPage() {
                     </span>
                 )}
 
-                {loading && <div className="absolute z-[1002] start-1/2 top-[132px] -translate-x-1/2 rtl:translate-x-1/2 rounded-full bg-[var(--surface)]/95 px-4 py-2 text-xs font-arabic shadow-lg" role="status">{tr("جاري تحميل الخريطة...")}</div>}
-                {safeLoadError && (
-                    <div className="absolute z-[1002] start-1/2 top-[132px] -translate-x-1/2 rtl:translate-x-1/2 flex items-center gap-2 rounded-full bg-[var(--danger)] px-4 py-2.5 text-xs font-bold font-arabic text-[var(--on-danger)] shadow-lg" role="alert" data-testid="map-error">
+                {loading && !filtersOpen && <div className="absolute z-[1002] start-1/2 top-[132px] w-max max-w-[calc(100%-24px)] -translate-x-1/2 rtl:translate-x-1/2 rounded-2xl bg-[var(--surface)] px-4 py-2 text-center text-xs font-arabic shadow-lg" role="status">{tr("جاري تحميل الخريطة...")}</div>}
+                {safeLoadError && !filtersOpen && (
+                    <div className="absolute z-[1002] start-1/2 top-[132px] flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 rtl:translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl bg-[var(--danger)] px-4 py-2.5 text-center text-xs font-bold font-arabic text-[var(--on-danger)] shadow-lg" role="alert" data-testid="map-error">
                         <span>{safeLoadError}</span>
-                        <button type="button" data-testid="map-retry-btn" onClick={() => setRetryNonce((n) => n + 1)} className="font-black underline">{tr("إعادة المحاولة")}</button>
+                        <button type="button" data-testid="map-retry-btn" onClick={() => setRetryNonce((n) => n + 1)} className="inline-flex min-h-11 items-center px-2 font-black underline">{tr("إعادة المحاولة")}</button>
                     </div>
                 )}
-                {!loading && !safeLoadError && safeItems.length === 0 && (
-                    <div className="absolute z-[1002] start-1/2 top-[132px] -translate-x-1/2 rtl:translate-x-1/2 whitespace-nowrap rounded-full bg-[var(--surface)]/95 px-4 py-2.5 text-xs font-bold font-arabic text-[var(--text)] shadow-lg" data-testid="map-empty">{emptyText}</div>
+                {!loading && !safeLoadError && !filtersOpen && safeItems.length === 0 && (
+                    <div className="absolute z-[1002] start-1/2 top-[132px] w-max max-w-[calc(100%-24px)] -translate-x-1/2 rtl:translate-x-1/2 rounded-2xl bg-[var(--surface)] px-4 py-2.5 text-center text-xs font-bold font-arabic text-[var(--text)] shadow-lg" data-testid="map-empty">{emptyText}</div>
                 )}
 
                 {/* Bottom listing card strip (selected pin syncs here) */}
                 {safeItems.length > 0 && (
                     <div ref={cardStripRef} data-testid="map-pin-list"
-                        className="absolute inset-x-0 bottom-3 z-[1000] flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-3 pb-1 sm:px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                        className="absolute inset-x-0 bottom-3 z-[1000] flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-3 pb-1 pe-8 sm:px-4 sm:pe-10 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                         {safeItems.slice(0, 30).map((it) => (
                             <Link key={it.id} to={`/listing/${encodeURIComponent(it.id)}`}
                                 data-map-card={it.id} data-testid={`map-card-${it.id}`}

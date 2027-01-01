@@ -12,7 +12,7 @@ import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard from "../components/ListingCard";
-import { normRatingsPage, ratingPayload } from "../sellerRatings";
+import { mergeRatingItems, normRatingsPage, ratingPayload } from "../sellerRatings";
 import { thumbUrl } from "../imageUrl";
 import {
   SERIOUSNESS_LEVEL_LABELS, VERIFICATION_LEVEL_LABELS,
@@ -41,7 +41,7 @@ const platformOS=str(tryCall(()=>Platform.OS,""),16);
 const safeLabel=(labels,key)=>str(tryCall(()=>labelOf(labels,str(key,64)),""),200);
 const safeThumb=(url)=>str(tryCall(()=>thumbUrl(str(url,2000),300),""),2000);
 const cleanSeller=(raw)=>{const o=asObj(raw);if(!o)return null;const ver=asObj(safeGet(o,"verification"))||{};const levelsRaw=safeGet(ver,"levels");const levels=[];if(Array.isArray(levelsRaw))for(let i=0;i<levelsRaw.length&&levels.length<20;i++){let r;try{r=levelsRaw[i];}catch(_){continue;}const ro=asObj(r);if(ro)levels.push({key:str(safeGet(ro,"key"),64),status:str(safeGet(ro,"status"),64),number_masked:str(safeGet(ro,"number_masked"),64)});}const ser=asObj(safeGet(o,"seriousness"))||{};const created=str(safeGet(o,"created_at"),64);const yr=created?tryCall(()=>new Date(created).getFullYear(),NaN):NaN;return{name:str(safeGet(o,"name"),200),store_name:str(safeGet(o,"store_name"),200),store_logo:str(safeGet(o,"store_logo"),2000),avatar_url:str(safeGet(o,"avatar_url"),2000),verified:safeGet(o,"verified")===true,store_description:str(safeGet(o,"store_description"),2000),bio:str(safeGet(o,"bio"),2000),store_slug:str(safeGet(o,"store_slug"),120),city:str(safeGet(o,"city"),120),country_code:str(safeGet(o,"country_code"),8),created_at:created,created_year:Number.isFinite(yr)&&yr>=1970&&yr<=2100?yr:null,rating_avg:safeGet(o,"rating_avg")==null?null:clampNum(safeGet(o,"rating_avg"),0,5,0),rating_count:safeGet(o,"rating_count")==null?null:clampNum(safeGet(o,"rating_count"),0,1000000000,0),followers:safeGet(o,"followers")==null?null:clampNum(safeGet(o,"followers"),0,1000000000,0),store_cover:str(safeGet(o,"store_cover"),2000),business_hours:asObj(safeGet(o,"business_hours")),verification:{levels},seriousness:{available:safeGet(ser,"available")===true,score:clampNum(safeGet(ser,"score"),0,100,0),level:str(safeGet(ser,"level"),64)}};};
-const cleanListings=(v)=>{if(!Array.isArray(v))return[];const out=[];const seen=new Set();for(let i=0;i<v.length&&out.length<100;i++){let raw;try{raw=v[i];}catch(_){continue;}const o=asObj(raw);if(!o)continue;const id=idVal(safeGet(o,"id"));if(id===null||seen.has(String(id)))continue;seen.add(String(id));const copy=tryCall(()=>({...o}),{id});out.push({...copy,id,title:str(safeGet(o,"title"),300)});}return out;};
+const cleanListings=(v)=>{if(!Array.isArray(v))return[];const out=[];const seen=new Set();for(let i=0;i<v.length&&out.length<1000;i++){let raw;try{raw=v[i];}catch(_){continue;}const o=asObj(raw);if(!o)continue;const id=idVal(safeGet(o,"id"));if(id===null||seen.has(String(id)))continue;seen.add(String(id));const copy=tryCall(()=>({...o}),{id});out.push({...copy,id,title:str(safeGet(o,"title"),300)});}return out;};
 export default function SellerProfileScreen(props) { 
   const route=asObj(safeGet(asObj(props),"route"));
   const navigation=asObj(safeGet(asObj(props),"navigation"));
@@ -84,6 +84,13 @@ export default function SellerProfileScreen(props) {
   const [facetsRaw,setFacets]=useState([]);
   const [catNamesRaw,setCatNames]=useState({});
   const [storeTotalRaw,setStoreTotal]=useState(0);
+  const [catalogSortRaw,setCatalogSort]=useState("newest");
+  const [ratingsTotalRaw,setRatingsTotal]=useState(0);
+  const [ratingsBusyRaw,setRatingsBusy]=useState(false);
+  const [rateShownRaw,setRateShown]=useState(5);
+  const [followersRaw,setFollowers]=useState([]);
+  const [followersTotalRaw,setFollowersTotal]=useState(0);
+  const [followersBusyRaw,setFollowersBusy]=useState(false);
   const [searchingRaw,setSearching]=useState(false);
   const searchSeqRef=useRef(0);
   const loadSeqRef=useRef(0);
@@ -116,6 +123,14 @@ export default function SellerProfileScreen(props) {
   const catNames=asObj(catNamesRaw)||{};
   const storeTotal=Math.round(clampNum(storeTotalRaw,0,1000000000,0));
   const searching=searchingRaw===true;
+  const catalogSort=["newest","oldest","price_asc","price_desc","views"]
+    .includes(catalogSortRaw)?catalogSortRaw:"newest";
+  const ratingsTotal=Math.round(clampNum(ratingsTotalRaw,0,1000000000,0));
+  const ratingsBusy=ratingsBusyRaw===true;
+  const rateShown=Math.max(5,Math.round(clampNum(rateShownRaw,5,1000,5)));
+  const followersList=Array.isArray(followersRaw)?followersRaw:[];
+  const followersTotal=Math.round(clampNum(followersTotalRaw,0,1000000000,0));
+  const followersBusy=followersBusyRaw===true;
   const userId=idVal(safeGet(user,"id"));
   const retryText=t("إعادة المحاولة");
   const followText=following?t("متابَع"):t("متابعة");
@@ -136,7 +151,7 @@ export default function SellerProfileScreen(props) {
     if(sellerId===null){setLoadState("not_found");setLoading(false);return false;}
     const seq=++loadSeqRef.current;
     searchSeqRef.current+=1;
-    setStoreQuery("");setAppliedQuery("");setFacetCategory("");
+    setStoreQuery("");setAppliedQuery("");setFacetCategory("");setCatalogSort("newest");setRateShown(5);
     setLoading(true);setLoadState("loading");
     try{
       const res=await callApi(()=>api.get(`/sellers/${sellerId}`));
@@ -152,7 +167,7 @@ export default function SellerProfileScreen(props) {
       return false;
     }
     const [lRes,rRes]=await Promise.allSettled([
-      callApi(()=>api.get(`/sellers/${sellerId}/listings`,{params:{limit:20}})),
+      callApi(()=>api.get(`/sellers/${sellerId}/listings`,{params:{limit:20,sort:"newest"}})),
       callApi(()=>api.get(`/sellers/${sellerId}/ratings`,{params:{limit:20}})),
     ]);
     if(seq!==loadSeqRef.current)return false;
@@ -163,7 +178,8 @@ export default function SellerProfileScreen(props) {
       setStoreTotal(Math.round(clampNum(safeGet(data,"total"),0,1000000000,0)));
       setFacets(safeGet(asObj(safeGet(data,"facets")),"categories")||[]);
     }
-    if(rRes.status==="fulfilled"){const rp=normRatingsPage(safeGet(rRes.value,"data"));setRatings(rp.items);setRatingAgg(rp.aggregate);}
+    if(rRes.status==="fulfilled"){const rp=normRatingsPage(safeGet(rRes.value,"data"));setRatings(rp.items);setRatingAgg(rp.aggregate);setRatingsTotal(rp.items_total||rp.items.length);}
+    try{const fr=await callApi(()=>api.get(`/sellers/${sellerId}/followers`,{params:{limit:20,offset:0}}));if(seq===loadSeqRef.current){const fd=asObj(safeGet(fr,"data"))||{};setFollowers(Array.isArray(safeGet(fd,"items"))?safeGet(fd,"items"):[]);setFollowersTotal(Math.round(clampNum(safeGet(fd,"total"),0,1000000000,0)));}}catch(_){}
     if(userId!==null){
       try{const fs=await callApi(()=>api.get(`/sellers/${sellerId}/follow-status`));if(seq===loadSeqRef.current)setFollowing(safeGet(safeGet(fs,"data"),"following")===true);}catch(_){}
       try{const bs=await callApi(()=>api.get(`/blocks/${sellerId}/status`));if(seq===loadSeqRef.current)setBlocked(blockedByMeOf(safeGet(bs,"data")));}catch(_){}
@@ -176,7 +192,7 @@ export default function SellerProfileScreen(props) {
   useEffect(()=>{
     if(!sellerCountry||!facets.length)return undefined;
     let active=true;
-    callApi(()=>api.get("/meta/categories",{params:{country_code:sellerCountry}}))
+    callApi(()=>api.get("/meta/categories",{params:{country_code:sellerCountry,view:"summary"}}))
       .then((res)=>{
         if(!active)return;
         const data=safeGet(res,"data");
@@ -211,12 +227,12 @@ export default function SellerProfileScreen(props) {
     }catch(_){safeAlert(t("خطأ"),t("حدث خطأ. حاول مرة أخرى."));return false;}
     finally{followRef.current=false;}
   };
-  const fetchFiltered=async(q,categoryId)=>{
+  const fetchFiltered=async(q,categoryId,sortOverride)=>{
     if(sellerId===null)return false;
     const seq=++searchSeqRef.current;
     setSearching(true);
     try{
-      const params={limit:20};
+      const params={limit:20,sort:sortOverride||catalogSort};
       if(q)params.q=q;
       if(categoryId)params.category_id=categoryId;
       const res=await callApi(()=>api.get(`/sellers/${sellerId}/listings`,{params}));
@@ -242,17 +258,51 @@ export default function SellerProfileScreen(props) {
     setStoreQuery("");setAppliedQuery("");setFacetCategory("");
     fetchFiltered("","");
   };
+  const pickSort=(next)=>{
+    if(next===catalogSort)return;
+    setCatalogSort(next);fetchFiltered(appliedQuery,facetCategory,next);
+  };
+  const loadMoreRatings=async()=>{
+    if(ratingsBusy||sellerId===null)return false;
+    setRatingsBusy(true);
+    try{
+      const r=await callApi(()=>api.get(`/sellers/${sellerId}/ratings`,
+        {params:{limit:20,offset:ratings.length}}));
+      const rp=normRatingsPage(safeGet(r,"data"));
+      setRatings(mergeRatingItems(ratings,rp.items));
+      setRatingAgg(rp.aggregate);
+      setRatingsTotal(rp.items_total||ratings.length+rp.items.length);
+      return true;
+    }catch(_){return false;}
+    finally{setRatingsBusy(false);}
+  };
+  const loadMoreFollowers=async()=>{
+    if(followersBusy||sellerId===null)return false;
+    setFollowersBusy(true);
+    try{
+      const fr=await callApi(()=>api.get(`/sellers/${sellerId}/followers`,
+        {params:{limit:20,offset:followersList.length}}));
+      const fd=asObj(safeGet(fr,"data"))||{};
+      const next=Array.isArray(safeGet(fd,"items"))?safeGet(fd,"items"):[];
+      setFollowers([...followersList,...next.filter((f)=>
+        !followersList.some((x)=>String(safeGet(asObj(x),"id"))
+          ===String(safeGet(asObj(f),"id"))))]);
+      setFollowersTotal(Math.round(clampNum(safeGet(fd,"total"),0,1000000000,followersTotal)));
+      return true;
+    }catch(_){return false;}
+    finally{setFollowersBusy(false);}
+  };
   const loadMoreListings=async()=>{
     if(moreRef.current||sellerId===null)return false;
     moreRef.current=true;setLoadingMore(true);
     try{
-      const moreParams={limit:20,skip:listings.length};
+      const moreParams={limit:20,skip:listings.length,sort:catalogSort};
       if(appliedQuery)moreParams.q=appliedQuery;
       if(facetCategory)moreParams.category_id=facetCategory;
       const res=await callApi(()=>api.get(`/sellers/${sellerId}/listings`,{params:moreParams}));
       const data=asObj(safeGet(res,"data"))||{};
       const next=cleanListings(safeGet(data,"items"));
-      setListings(cleanListings([...listings,...next]).slice(0,100));
+      setListings(cleanListings([...listings,...next]));
       setListingTotal(Math.round(clampNum(safeGet(data,"total"),0,1000000000,listingTotal)));
       return true;
     }catch(_){return false;}
@@ -270,7 +320,7 @@ export default function SellerProfileScreen(props) {
     }
     setShowRate(false);
     safeAlert(t("شكراً لك!"));
-    try{const r=await callApi(()=>api.get(`/sellers/${sellerId}/ratings`,{params:{limit:20}}));const rp=normRatingsPage(safeGet(r,"data"));setRatings(rp.items);setRatingAgg(rp.aggregate);}catch(_){}
+    try{const r=await callApi(()=>api.get(`/sellers/${sellerId}/ratings`,{params:{limit:20}}));const rp=normRatingsPage(safeGet(r,"data"));setRatings(rp.items);setRatingAgg(rp.aggregate);setRatingsTotal(rp.items_total||rp.items.length);}catch(_){}
     try{const latest=await callApi(()=>api.get(`/sellers/${sellerId}`));const clean=cleanSeller(safeGet(latest,"data"));if(clean)setSeller(clean);}catch(_){}
     ratingRef.current=false;
     return true;
@@ -431,6 +481,20 @@ export default function SellerProfileScreen(props) {
                     <Text style={[s.actionText, facetCategory===f.category_id&&{ color: themeColors.primaryFg }]}>{str(catNames[f.category_id],200)||f.category_id} ({f.count})</Text>
                 </Pressable>)}
             </ScrollView>}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 8, paddingHorizontal: 12, marginBottom: 8 }}
+                testID="seller-store-sort">
+                {[["newest",t("الأحدث")],["oldest",t("الأقدم")],
+                  ["price_asc",t("الأقل سعرًا")],["price_desc",t("الأعلى سعرًا")],
+                  ["views",t("الأكثر مشاهدة")]].map(([key,label])=>
+                <Pressable key={key} accessibilityRole="button"
+                    accessibilityLabel={label}
+                    accessibilityState={{selected:catalogSort===key}}
+                    onPress={()=>pickSort(key)} testID={`seller-sort-${key}`}
+                    style={({ pressed }) => [s.actionBtn, catalogSort===key&&{ backgroundColor: themeColors.primary }, pressed && { opacity: stateTokens.pressedOpacity }]}>
+                    <Text style={[s.actionText, catalogSort===key&&{ color: themeColors.primaryFg }]}>{label}</Text>
+                </Pressable>)}
+            </ScrollView>
             <FlatList data={listings} keyExtractor={item => String(item.id)} numColumns={2} scrollEnabled={false} contentContainerStyle={{
       paddingHorizontal: 8
     }} renderItem={({
@@ -441,7 +505,7 @@ export default function SellerProfileScreen(props) {
     }}>
                         <ListingCard listing={item} />
                     </View>} ListEmptyComponent={<Text style={s.muted} testID="seller-store-empty">{(appliedQuery||facetCategory)?t("لا نتائج مطابقة"):t("لا توجد بيانات")}</Text>} />
-            {listings.length < listingTotal && <TouchableOpacity accessibilityRole="button" accessibilityLabel={moreText} accessibilityState={{disabled:loadingMore,busy:loadingMore}} onPress={loadMoreListings} disabled={loadingMore} testID="seller-listings-more" style={[s.actionBtn, { alignSelf: "center", marginTop: 8 }]}><Text style={s.actionText}>{loadingMore ? loadingMoreText : moreText}</Text></TouchableOpacity>}
+            {listings.length < listingTotal && <TouchableOpacity accessibilityRole="button" accessibilityLabel={moreText} accessibilityState={{disabled:loadingMore,busy:loadingMore}} onPress={loadMoreListings} disabled={loadingMore} testID="seller-listings-more" style={[s.actionBtn, { alignSelf: "center", marginTop: 8 }]}><Text style={s.actionText}>{loadingMore ? loadingMoreText : `${moreText} (${listings.length} / ${listingTotal})`}</Text></TouchableOpacity>}
 
             <Text style={s.sectionTitle}>{t("التقييمات")}{ratingAgg.average!==null&&ratingAgg.average!==undefined?` ${ratingAgg.average} (${ratingAgg.count||0})`:""}</Text>
             {ratings.length === 0 ? <Text style={s.muted}>{t("لا توجد تقييمات بعد")}</Text> : ratings.map(r => <View key={r.id} style={s.ratingItem}>
@@ -449,12 +513,21 @@ export default function SellerProfileScreen(props) {
                         {r.body ? <Text style={s.ratingComment}>{r.body}</Text> : null}
                     </View>)}
 
+            {ratings.length < ratingsTotal && <TouchableOpacity accessibilityRole="button" accessibilityLabel={moreText} accessibilityState={{disabled:ratingsBusy,busy:ratingsBusy}} onPress={loadMoreRatings} disabled={ratingsBusy} testID="seller-ratings-more" style={[s.actionBtn, { alignSelf: "center", marginTop: 8 }]}><Text style={s.actionText}>{ratingsBusy ? loadingMoreText : `${moreText} (${ratings.length} / ${ratingsTotal})`}</Text></TouchableOpacity>}
+            {followersTotal > 0 && (<View testID="seller-followers">
+                <Text style={s.sectionTitle}>{t("متابعون")} ({followersTotal})</Text>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 12 }}>
+                    {followersList.map((f)=>{const fo=asObj(f)||{};const fid=idVal(safeGet(fo,"id"));const fname=str(safeGet(fo,"name"),200)||t("مستخدم");return fid===null?null:(<Pressable key={String(fid)} accessibilityRole="button" accessibilityLabel={fname} testID={`seller-follower-${fid}`} onPress={()=>safeNav(navigation,"SellerProfile",{sellerId:fid})} style={({ pressed }) => [s.actionBtn, pressed && { opacity: stateTokens.pressedOpacity }]}><Text style={s.actionText}>{fname}</Text></Pressable>);})}
+                </View>
+                {followersList.length < followersTotal && <TouchableOpacity accessibilityRole="button" accessibilityLabel={moreText} accessibilityState={{disabled:followersBusy,busy:followersBusy}} onPress={loadMoreFollowers} disabled={followersBusy} testID="seller-followers-more" style={[s.actionBtn, { alignSelf: "center", marginTop: 8 }]}><Text style={s.actionText}>{followersBusy ? loadingMoreText : `${moreText} (${followersList.length} / ${followersTotal})`}</Text></TouchableOpacity>}
+            </View>)}
             <Modal visible={showRate} transparent animationType="fade" onRequestClose={closeRate}>
                 <KeyboardAvoidingView behavior={platformOS === "ios" ? "padding" : undefined} style={s.modalBg}>
                     <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={closeRate} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
                     <View style={s.modalCard}>
                         <Text style={s.modalTitle}>{t("قيّم البائع")}</Text>
-                        {listings.slice(0,5).map(it=><TouchableOpacity key={String(it.id)} accessibilityRole="button" accessibilityState={{selected:String(rateListingId)===String(it.id)}} onPress={()=>setRateListing(it.id)} testID={`mobile-rating-listing-${it.id}`} style={{minHeight:48,justifyContent:"center",paddingHorizontal:12,borderRadius:12,marginBottom:6,backgroundColor:String(rateListingId)===String(it.id)?themeColors.primary:themeColors.surfaceElevated}}><Text numberOfLines={1} style={{color:String(rateListingId)===String(it.id)?themeColors.primaryFg:themeColors.text,fontWeight:"800"}}>{it.title||String(it.id)}</Text></TouchableOpacity>)}
+                        {listings.slice(0,rateShown).map(it=><TouchableOpacity key={String(it.id)} accessibilityRole="button" accessibilityState={{selected:String(rateListingId)===String(it.id)}} onPress={()=>setRateListing(it.id)} testID={`mobile-rating-listing-${it.id}`} style={{minHeight:48,justifyContent:"center",paddingHorizontal:12,borderRadius:12,marginBottom:6,backgroundColor:String(rateListingId)===String(it.id)?themeColors.primary:themeColors.surfaceElevated}}><Text numberOfLines={1} style={{color:String(rateListingId)===String(it.id)?themeColors.primaryFg:themeColors.text,fontWeight:"800"}}>{it.title||String(it.id)}</Text></TouchableOpacity>)}
+                        {listings.length>rateShown&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={moreText} onPress={()=>setRateShown(rateShown+10)} testID="mobile-rating-listings-more" style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:themeColors.primary,fontWeight:"800"}}>{moreText} ({rateShown} / {listings.length})</Text></TouchableOpacity>}
                         <View style={s.starsRow}>
                             {[1, 2, 3, 4, 5].map(n => <TouchableOpacity accessibilityRole="button" accessibilityLabel={String(n)} accessibilityState={{selected:n===stars}} key={n} onPress={() => onStarsChange(n)} style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}>
                                     <Star size={28} color={n <= stars ? themeColors.warning : themeColors.textMuted} fill={n <= stars ? themeColors.warning : "transparent"} />

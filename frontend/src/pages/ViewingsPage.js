@@ -127,7 +127,7 @@ export default function ViewingsPage() {
     useEffect(() => {
         if (!loading && !user && sessionState === "guest") {
             const target = focusId ? `/viewings/${encodeURIComponent(String(focusId).slice(0, 128))}` : "/viewings";
-            nav(`/login?returnTo=${encodeURIComponent(target)}`);
+            nav(`/login?returnTo=${encodeURIComponent(target)}`, { replace: true });
         }
     }, [loading, user, sessionState, nav, focusId]);
 

@@ -222,6 +222,28 @@ export function normalizeLedger(raw) {
   return out;
 }
 
+// One ledger page with its server total: load-more keys off the
+// total, so movements older than the first page stay reachable.
+export function normalizeLedgerPage(raw) {
+  const items = normalizeLedger(raw);
+  const total = firstNonNeg(raw, ["total"]);
+  return {
+    items,
+    total: total === null ? items.length : Math.max(total, items.length),
+  };
+}
+export function mergeLedgerPage(prev, next) {
+  const seen = new Set();
+  const out = [];
+  for (const tx of [...(Array.isArray(prev) ? prev : []),
+      ...(Array.isArray(next) ? next : [])]) {
+    if (!isRecord(tx) || !tx.id || seen.has(tx.id)) continue;
+    seen.add(tx.id);
+    out.push(tx);
+  }
+  return out;
+}
+
 // Ledger purpose -> Arabic i18n source key (translated in all locales).
 const PURPOSE_KEYS = Object.freeze({
   qualified_referral: "مكافأة دعوة مؤهلة", // i18n-data: tr()/t() key, see translations

@@ -124,41 +124,39 @@ curl https://api.shaary.net/api/auth/x/start
 
 ### 2.2 Snapchat Login Kit — الإعدادات المطلوبة
 
-#### مكان: https://kit.snapchat.com → My Apps → My Snap Kit App
+المرجع الكامل وخطوات المالك: `docs/SNAPCHAT-LOGIN-KIT-AR.md`.
+الويب والموبايل يستخدمان نفس Redirect المسجّل في Snapchat
+(الخادم يبدّل الكود ثم يحوّل الموبايل إلى `shaary://auth/callback`):
 
 ```
-✅ Status: Production (ليس Development — هذا مهم!)
-✅ OAuth2 Redirect URLs:
-    https://shaary.net/auth/snapchat/callback                      ← الويب
-    https://api.shaary.net/api/auth/snapchat/callback-redirect ← الموبايل
-✅ Scopes requested:
-    user.display_name
-    user.bitmoji.avatar
-    user.external_id
-✅ App Type: Web (OAuth 2.0)
+✅ اسم التطبيق المعروض: Shaary (والعربي: شاري)
+✅ Website URL: https://shaary.net
+✅ OAuth2 Redirect URL (واحد للويب والموبايل):
+    https://api.shaary.net/api/auth/snapchat/callback
+✅ Scopes: user.external_id + user.display_name + user.bitmoji.avatar
+✅ نوع العميل: Confidential (Client ID + Client Secret على الخادم)
 ✅ Privacy Policy URL: https://shaary.net/privacy
 ✅ Terms of Service URL: https://shaary.net/terms
 ```
 
-#### المتغيرات في Render
-```env
-SNAPCHAT_CLIENT_ID="<Public Client ID من My Snap Kit App>"
-SNAPCHAT_CLIENT_SECRET="<Confidential Client Secret>"
+لا تسجّل `https://shaary.net/auth/snapchat/callback` ولا
+`.../callback-redirect` كبديل: الكود لا يرسلهما إلى Snapchat،
+وتسجيلهما وحدهما ينتهي بـ `redirect_uri_mismatch`.
+
+#### المتغيرات على خادم Cloudflare Workers (أسماء فقط)
 ```
+SNAPCHAT_CLIENT_ID
+SNAPCHAT_CLIENT_SECRET
+SNAPCHAT_REDIRECT_URI
+```
+القيم السرية يزرعها المالك بنفسه ولا تُكتب في أي ملف.
 
 #### الأخطاء الشائعة
 | الخطأ | السبب | الحل |
 |---|---|---|
-| `redirect_uri_mismatch` | URL غير مسجّل بالضبط | أضف **كلا URLs** بدون trailing slash |
-| `invalid_scope` | scope مكتوب خطأ | استخدم الـ scopes أعلاه نصاً كاملاً |
-| `Production not approved` | تطبيقك في Development mode | اطلب Production review من Snap (≤ 48h) |
-| `forbidden` بعد scope grant | استخدمت confidential secret على Web flow بدلاً من PKCE | الكود يستخدم PKCE بشكل صحيح — يعني المشكلة في الـ secret في Dashboard |
-
-#### ✅ التحقق
-```bash
-curl https://api.shaary.net/api/auth/snapchat/start
-# {"auth_url":"https://accounts.snapchat.com/accounts/oauth2/auth?..."}
-```
+| `redirect_uri_mismatch` | URL غير مسجّل بالضبط | سجّل القيمة الرسمية أعلاه حرفيًا، بلا شرطة أخيرة |
+| `invalid_scope` | scope غير مفعّل في البوابة | فعّل الثلاثة في قسم Scopes بالمستند المرجعي |
+| زر Snapchat مختفٍ | متغير ناقص أو Redirect غير رسمي | الكود يخفي الزر بدل إرسال المستخدم لخطأ؛ راجع المتغيرات الثلاثة |
 
 ---
 
@@ -169,7 +167,7 @@ curl https://api.shaary.net/api/auth/snapchat/start
 | **Google** | `https://api.shaary.net/api/auth/google/callback` | نفس الـ Web (الباك يحول للموبايل تلقائياً) |
 | **Apple** | `https://api.shaary.net/api/auth/apple/callback` | نفس الـ Web |
 | **X (Twitter)** | `https://shaary.net/auth/x/callback` | `https://api.shaary.net/api/auth/x/callback-redirect` |
-| **Snapchat** | `https://shaary.net/auth/snapchat/callback` | `https://api.shaary.net/api/auth/snapchat/callback-redirect` |
+| **Snapchat** | `https://api.shaary.net/api/auth/snapchat/callback` | نفس الويب (الباك يحول للموبايل تلقائياً) |
 
 ---
 

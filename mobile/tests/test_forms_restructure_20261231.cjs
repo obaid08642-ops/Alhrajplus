@@ -11,6 +11,7 @@ const primitives = read("src/components/ui/primitives.js");
 const feedback = read("src/components/ui/feedback.js");
 const taxonomy = read("src/components/TaxonomyFieldsMobile.js");
 const filters = read("src/components/TaxonomyFiltersMobile.js");
+const catalogCache = read("src/catalogCache.js");
 const location = read("src/components/LocationPicker.js");
 const post = read("src/screens/PostScreen.js");
 const auth = read("src/screens/AuthScreens.js");
@@ -41,10 +42,14 @@ assert(feedback.includes('position: "absolute"'), "sheet backdrop is a sibling")
 // failed catalogs are evicted (retryable), cascade auto-opens,
 // date fields use the native picker, chips are >=44.
 assert(!taxonomy.includes("function PickerCell"), "old PickerCell gone");
-assert(taxonomy.includes("catalogCache.delete(cacheKey)"),
+// One shared catalog cache for posting + filters (request budget
+// 2027-01-01): both surfaces import it, failed catalogs evict there.
+assert(taxonomy.includes('from "../catalogCache"'),
+  "posting uses the shared catalog cache");
+assert(filters.includes('from "../catalogCache"'),
+  "filters use the shared catalog cache");
+assert(catalogCache.includes("catalogCache.delete(cacheKey)"),
   "failed catalog not cached for the session");
-assert(filters.includes("catalogCache.delete(cacheKey)"),
-  "filters: failed catalog not cached");
 assert(taxonomy.includes('openNext("model")'), "brand advances to model");
 assert(taxonomy.includes('openNext("trim")'), "model advances to trim");
 assert(taxonomy.includes('setAutoOpenKey("year")'), "model/trim advances to year");

@@ -222,7 +222,7 @@ export function AdjacentScreen(props) { const { palette } = useThemeMode(); cons
                 }));
         }
         if (tab === "barter" || tab === "deals") {
-            jobs.push(api.get("/meta/categories")
+            jobs.push(api.get("/meta/categories", { params: { view: "summary" } })
                 .then((res) => {
                     if (!aliveRef.current || seqRef.current !== seq) return;
                     const data = field(res, "data");

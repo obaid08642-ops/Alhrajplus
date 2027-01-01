@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import api from "@/lib/api";
+import api, { clearSemiStaticCache } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { Icon } from "../../components/ui";
 import AdminLoadError from "@/components/admin/AdminLoadError";
@@ -87,6 +87,9 @@ export default function ControlsPanel() {
         const setters = { catalog: setCatalog, countries: setCountries, banner: setBanner, moderation: setModeration, lifecycle: setLifecycle };
         try {
             await api.put(`/admin/controls/${encodeURIComponent(key)}`, { value: norm });
+            // Banner/catalog/countries/lifecycle public reads are
+            // semi-static cached: drop them so the save shows now.
+            clearSemiStaticCache();
             setters[key](norm);
             setSaved(tr("تم حفظ التحكمات"));
         } catch (e) { setError(errText(e, tr("تعذر حفظ البيانات"))); }

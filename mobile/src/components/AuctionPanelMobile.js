@@ -299,7 +299,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
   const refresh = () => {
     if (!listingId) return Promise.resolve();
     const seq = ++pollSeqRef.current; // sequence race guard: stale poll never overwrites newer
-    return api.get(`/auctions/${encodeURIComponent(listingId)}/bids`)
+    return api.get(`/auctions/${encodeURIComponent(listingId)}/bids`, { retry: false })
       .then((res) => {
         if (!aliveRef.current || pollSeqRef.current !== seq) return;
         const { auction, bids: rows } = auctionBidsPayloadOf(field(res, "data"));

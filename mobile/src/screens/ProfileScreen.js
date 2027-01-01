@@ -180,10 +180,10 @@ export default function ProfileScreen() {
   const onProfileFocus = useCallback(() => { load(); }, [load]);
   useFocusEffect(onProfileFocus);
   if (!user) {
-    return <View style={{
+    return <ScrollView style={{
       flex: 1,
       backgroundColor: palette.bg
-    }}>
+    }} contentContainerStyle={{ paddingBottom: 32 }}>
                 <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={palette.bg} />
                 <View testID="profile-guest" style={[s.guestWrap, {
         paddingTop: topInset + 60
@@ -206,8 +206,15 @@ export default function ProfileScreen() {
                             <Text style={s.guestSecondaryText}>{t("حساب جديد")}</Text>
                         </TouchableOpacity>
                     </View>
+                    <View style={[s.menuCard, { alignSelf: "stretch", marginHorizontal: 0, marginTop: 20 }]} testID="profile-guest-menu">
+                        <MenuRow icon={Settings} label={t("الإعدادات واللغة والدولة")} onPress={() => go("Settings")} testID="profile-guest-settings" />
+                        <MenuRow icon={Shield} label={t("مركز السلامة")} onPress={() => go("StaticPage", { slug: "safety" })} testID="profile-guest-safety" />
+                        <MenuRow icon={FileText} label={t("الشروط والأحكام")} onPress={() => go("StaticPage", { slug: "terms" })} testID="profile-guest-terms" />
+                        <MenuRow icon={Shield} label={t("سياسة الخصوصية")} onPress={() => go("StaticPage", { slug: "privacy" })} testID="profile-guest-privacy" />
+                        <MenuRow icon={Mail} label={t("تواصل معنا")} onPress={() => go("StaticPage", { slug: "contact" })} testID="profile-guest-contact" last />
+                    </View>
                 </View>
-            </View>;
+            </ScrollView>;
   }
   const togglePhoneVisibility = async () => {
     if (!user || phoneRef.current) return; // double-tap phone guard
@@ -357,35 +364,28 @@ export default function ProfileScreen() {
                 <MenuSection label={t("نشاطي والبيع والشراء")} testID="profile-menu-section-activity" />
                 <MenuRow icon={Sparkles} label={t("العملات المكتسبة والدعوات")} onPress={() => go("Coins")} testID="menu-coins" />
                 <MenuRow icon={LayoutDashboard} label={t("لوحة البائع")} onPress={() => go("SellerDashboard")} testID="menu-seller-dashboard" />
+                <MenuRow icon={Settings} label={t("إعدادات واجهة المتجر")} onPress={() => go("StorefrontSettings")} testID="profile-storefront" />
                 <MenuRow icon={Flag} label={t("بلاغاتي")} onPress={() => go("MyReports")} testID="menu-my-reports" />
                 <MenuRow icon={CalendarClock} label={t("مواعيد المعاينة")} onPress={() => go("Viewings")} testID="menu-viewings" />
                 <MenuRow icon={CalendarClock} label={t("الحزم والحجز والإيجار والمقايضة")} onPress={() => go("Adjacent")} testID="menu-adjacent" />
                 <MenuRow icon={Flag} label={t("طلبات الشراء")} onPress={() => go("BuyRequests")} testID="menu-buy-requests" />
                 <MenuRow icon={FileText} label={t("تقديماتي")} onPress={() => go("MyApplications")} testID="menu-my-applications" />
                 <MenuRow icon={Settings} label={t("ملف سيارتي")} onPress={() => go("MyCars")} testID="menu-my-cars" />
-                <MenuSection label={t("حسابي والأمان")} testID="profile-menu-section-account" />
-                <MenuRow icon={Bell} label={t("الإشعارات")} onPress={() => go("Notifications")} />
-                <MenuRow icon={User} label={t("إعدادات الحساب")} onPress={() => go("AccountSettings")} testID="menu-account-settings" />
-                <MenuRow icon={Settings} label={t("الإعدادات")} onPress={() => go("Settings")} />
-                <MenuRow icon={UsersIcon} label={t("متابعاتي")} onPress={() => go("Following")} />
+                <MenuRow icon={UsersIcon} label={t("متابعاتي")} onPress={() => go("Following")} testID="menu-following" />
                 <MenuRow icon={Flag} label={t("الإعلانات المخفية")} onPress={() => go("HiddenListings")} testID="menu-hidden-listings" />
                 <MenuRow icon={Sparkles} label={t("القسم المجاني — عطاء وإعادة استخدام")} onPress={() => go("FreeSection")} testID="menu-free-section" />
                 <MenuRow icon={LayoutDashboard} label={t("المعارض والوكالات — مجانًا")} onPress={() => go("Entities")} testID="menu-entities" />
-                <MenuRow icon={Settings} label={t("إعدادات واجهة المتجر")} onPress={() => go("StorefrontSettings")} testID="profile-storefront" />
-                <MenuRow icon={Bell} label={t("الإشعارات")} onPress={() => go("Notifications")} />
-                <MenuRow icon={Bell} label={t("تنبيهات الأسعار")} onPress={() => go("PriceAlerts")} testID="profile-price-alerts" />
                 <MenuRow icon={Bell} label={t("قائمة المتابعة")} onPress={() => go("Watchlist")} testID="profile-watchlist" />
+                <MenuSection label={t("حسابي والأمان")} testID="profile-menu-section-account" />
+                <MenuRow icon={User} label={t("إعدادات الحساب")} onPress={() => go("AccountSettings")} testID="menu-account-settings" />
+                <MenuRow icon={Settings} label={t("الإعدادات")} onPress={() => go("Settings")} testID="menu-settings" />
+                <MenuRow icon={Bell} label={t("الإشعارات")} onPress={() => go("Notifications")} testID="menu-notifications" />
+                <MenuRow icon={Bell} label={t("تنبيهات الأسعار")} onPress={() => go("PriceAlerts")} testID="profile-price-alerts" />
                 <MenuRow icon={CalendarClock} label={t("مركز الثقة — التقييم الأعمى والجدية والتوثيق")} onPress={() => go("Trust")} testID="menu-trust" />
                 <MenuRow icon={Shield} label={t("التحقق من البائع")} onPress={() => go("VerifySeller")} testID="menu-verify-seller" />
-                <MenuRow icon={Mail} label={t("الدعم والمساعدة")} onPress={() => go("Support")} testID="profile-support" />
-                <MenuRow icon={Settings} label={t("الإعدادات")} onPress={() => go("Settings")} />
                 <MenuRow icon={Shield} label={t("جلسات تسجيل الدخول")} onPress={() => go("Sessions")} testID="profile-sessions" />
                 <MenuRow icon={Shield} label={t("التحقق بخطوتين")} onPress={() => go("MfaSecurity")} testID="profile-mfa" />
                 <MenuRow icon={Smartphone} label={t("سجل المكالمات الصوتية")} onPress={() => go("CallHistory")} testID="profile-call-history" />
-                <MenuRow icon={BookOpen} label={t("أدلة الشراء الآمن")} onPress={() => go("Guides")} testID="menu-guides" />
-                <MenuRow icon={Sparkles} label={t("وكيل الشراء")} onPress={() => go("BuyingAgent")} testID="menu-buying-agent" />
-                <MenuRow icon={BookOpen} label={t("مقارنة منصات الإعلانات المبوبة")} onPress={() => go("Compare")} testID="menu-compare" />
-                <MenuRow icon={BookOpen} label={t("تقرير أسعار السوق")} onPress={() => go("MarketReport")} testID="menu-market-report" />
                 {field(user, "email_verified") !== true && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة إرسال بريد التحقق")} accessibilityState={{ disabled: verifyBusy, busy: verifyBusy }} onPress={resendVerification} activeOpacity={0.65} disabled={verifyBusy} style={[s.menuRow, s.menuRowBorder]} testID="profile-resend-verification">
                     <Mail size={20} color={palette.primary} />
                     <Text style={s.menuLabel}>{t("إعادة إرسال بريد التحقق")}</Text>
@@ -400,6 +400,11 @@ export default function ProfileScreen() {
                     {phoneBusy ? <ActivityIndicator size="small" color={palette.primary} /> : (I18nManager.isRTL ? <ChevronLeft size={16} color={palette.textMuted} /> : <ChevronRight size={16} color={palette.textMuted} />)}
                 </TouchableOpacity>
                 <MenuSection label={t("المساعدة والمعلومات")} testID="profile-menu-section-help" />
+                <MenuRow icon={Mail} label={t("الدعم والمساعدة")} onPress={() => go("Support")} testID="profile-support" />
+                <MenuRow icon={BookOpen} label={t("أدلة الشراء الآمن")} onPress={() => go("Guides")} testID="menu-guides" />
+                <MenuRow icon={Sparkles} label={t("وكيل الشراء")} onPress={() => go("BuyingAgent")} testID="menu-buying-agent" />
+                <MenuRow icon={BookOpen} label={t("مقارنة منصات الإعلانات المبوبة")} onPress={() => go("Compare")} testID="menu-compare" />
+                <MenuRow icon={BookOpen} label={t("تقرير أسعار السوق")} onPress={() => go("MarketReport")} testID="menu-market-report" />
                 <MenuRow icon={Info} label={t("عن التطبيق")} onPress={() => go("StaticPage", {
         slug: "about"
       })} />
@@ -408,10 +413,13 @@ export default function ProfileScreen() {
       })} testID="profile-safety" />
                 <MenuRow icon={FileText} label={t("الشروط والأحكام")} onPress={() => go("StaticPage", {
         slug: "terms"
-      })} />
+      })} testID="profile-terms" />
                 <MenuRow icon={Shield} label={t("سياسة الخصوصية")} onPress={() => go("StaticPage", {
         slug: "privacy"
-      })} />
+      })} testID="profile-privacy" />
+                <MenuRow icon={Shield} label={t("سياسة المجانية وعدم الدفع")} onPress={() => go("StaticPage", {
+        slug: "refunds"
+      })} testID="profile-refunds" />
                 <MenuRow icon={LogOut} label={t("تسجيل الخروج")} tint={palette.danger} danger onPress={onLogout} last />
             </View>
 

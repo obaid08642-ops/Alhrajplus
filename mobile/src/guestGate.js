@@ -149,7 +149,28 @@ export function sanitizeReturnTo(value) {
     if (/%25(2f|5c|00|0[0-9a-f]|1[0-9a-f]|7f)/i.test(path)) return null;
     if (path.split("/").some((seg) => seg === "." || seg === ".."
         || /^(%2e|\.){1,2}$/i.test(seg))) return null;
-    return path;
+    // Parity with web: auth screens are never return targets (the
+    // sign-in loop), %-encoded unreserved pathname bytes are
+    // rejected, and sensitive/nested-returnTo params are stripped
+    // instead of carried across the sign-in boundary.
+    const pathname = path.split(/[?#]/, 1)[0];
+    if (/%(?:2d|2e|30|31|32|33|34|35|36|37|38|39|41|42|43|44|45|46|47|48|49|4a|4b|4c|4d|4e|4f|50|51|52|53|54|55|56|57|58|59|5a|5f|61|62|63|64|65|66|67|68|69|6a|6b|6c|6d|6e|6f|70|71|72|73|74|75|76|77|78|79|7a|7e)/i.test(pathname)) return null;
+    const lower = pathname.toLowerCase();
+    if (/^\/(?:(?:sa|ae|kw|qa|bh|om|eg)\/)?(?:login|register|forgot-password|reset-password|verify-email)\/?$/.test(lower)
+        || lower === "/auth" || lower.startsWith("/auth/")) return null;
+    const q = path.indexOf("?");
+    if (q < 0) return path;
+    const hashAt = path.indexOf("#", q);
+    const query = hashAt >= 0 ? path.slice(q + 1, hashAt) : path.slice(q + 1);
+    const hash = hashAt >= 0 ? path.slice(hashAt) : "";
+    const kept = query.split("&").filter((pair) => {
+        if (!pair) return false;
+        const key = pair.split("=")[0].toLowerCase();
+        return !["token", "access_token", "refresh_token", "password",
+            "secret", "otp", "code", "challenge_id",
+            "returnto", "return_to"].includes(key);
+    });
+    return path.slice(0, q) + (kept.length ? `?${kept.join("&")}` : "") + hash;
 }
 
 function cleanContextId(value) {

@@ -84,7 +84,7 @@ export default function MapScreenWeb(props) {
 
   useEffect(() => {
     let alive = true;
-    api.get("/meta/categories", { params: {} })
+    api.get("/meta/categories", { params: { view: "summary" } })
       .then(({ data }) => {
         if (!alive) return;
         const rows = Array.isArray(data?.items) ? data.items : [];

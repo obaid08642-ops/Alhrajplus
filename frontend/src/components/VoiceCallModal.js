@@ -163,6 +163,8 @@ export default function VoiceCallModal(props) {
     const speakerBusyRef = useRef(false);
     const socketRef = useRef(null);
     socketRef.current = socket;
+    const statusRef = useRef("idle");
+    statusRef.current = status;
 
     const stopRing = useCallback(() => {
         if (ringTimerRef.current) clearInterval(ringTimerRef.current);
@@ -670,18 +672,29 @@ export default function VoiceCallModal(props) {
             }
         };
         // REST signal poll: covers a callee/caller whose socket is
-        // down or who opened from a push notification. WS remains
-        // the fast path; acceptEvent dedupes by call state.
+        // down or who opened from a push notification. While the
+        // socket is up it is the only path needed pre-accept
+        // (invite/offer/answer/reject all arrive on it); after
+        // accept a 5s safety poll catches a missed hangup/state.
+        // Socket down (or unknown): 1s poll as before.
+        // acceptEvent dedupes by call state.
         let afterSeq = 0;
         let polling = false;
+        let lastPollAt = 0;
         const pollTimer = setInterval(async () => {
             const activeId = callRef.current?.call_id || "";
             if (!activeId || polling) return;
+            const wsUp = socketRef.current?.connected === true;
+            const accepted = ["connecting", "connected", "reconnecting"]
+                .includes(statusRef.current);
+            if (wsUp && !accepted) return;
+            if (wsUp && Date.now() - lastPollAt < 5000) return;
+            lastPollAt = Date.now();
             polling = true;
             try {
                 const { data } = await api.get(
                     `/voice/calls/${activeId}/signals`,
-                    { params: { after_seq: afterSeq } });
+                    { params: { after_seq: afterSeq }, retry: false });
                 for (const sig of Array.isArray(data?.signals) ? data.signals : []) {
                     if (Number.isSafeInteger(sig?.seq)) {
                         afterSeq = Math.max(afterSeq, sig.seq);
@@ -698,8 +711,16 @@ export default function VoiceCallModal(props) {
                             data: sig.payload?.data ?? sig.payload ?? {} });
                     }
                 }
-                const { data: stateData } = await api.get(`/voice/calls/${activeId}`);
-                const state = stateData?.call?.state;
+                // State rides the signals response (the server
+                // already loaded the call row): one request per
+                // 1s tick instead of two. The separate GET remains
+                // only as a fallback for an older server.
+                let state = data?.call?.state;
+                if (typeof state !== "string") {
+                    const { data: stateData } = await api.get(
+                        `/voice/calls/${activeId}`, { retry: false });
+                    state = stateData?.call?.state;
+                }
                 if (state === "rejected") {
                     acceptEvent({ type: "call_reject", from: other.id,
                         call_id: activeId, convo_id: convoId, data: {} });

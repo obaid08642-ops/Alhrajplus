@@ -2299,12 +2299,34 @@ const PII_KEYS = new Set([
 const EVENT_NAME_RE = /^[a-z][a-z0-9_.-]{1,63}$/;
 const EMAIL_LIKE_RE = /[^\s@]+@[^\s@]+\.[^\s@]+/;
 
+// Flat client events (web lib/analytics.js + mobile analytics.js,
+// batched {events:[...]} flush 10s/20/hide): dimensions ride at the
+// top level of each event, not inside props. Accept exactly the
+// fields those clients send, validate each with its own bound, and
+// store them merged into props_json. Anything else stays refused:
+// unknown fields 422, PII keys inside props stay banned, and the
+// country is still stamped server-side (client country_code is
+// shape-checked, never trusted, never stored as a dimension).
+const FLAT_STRING_FIELDS: Record<string, number> = {
+  path: 512, category: 128, device_type: 64, os: 64, browser: 64,
+  source: 256, campaign: 256, referrer: 512,
+};
+const ANALYTICS_ID_RE = /^[vs]_[A-Za-z0-9_-]{1,128}$/;
+const FLAT_FIELDS = [
+  ...Object.keys(FLAT_STRING_FIELDS),
+  'visitor_id', 'session_id', 'listing_id', 'duration_ms',
+  'screen_width', 'screen_height',
+];
+const MAX_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
+
 function validateEvent(raw: unknown): { name: string; props: Body } | Response {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return err(422, 'event_invalid');
   }
   const event = raw as Body;
-  const unknown = unknownFields(event, ['name', 'event', 'type', 'props', 'properties']);
+  const unknown = unknownFields(event, [
+    'name', 'event', 'type', 'props', 'properties', ...FLAT_FIELDS,
+  ]);
   if (unknown.length) return err(422, 'unknown_fields', { fields: unknown });
   const name = strictString(
     event.name ?? event.event ?? event.type, 2, 64, EVENT_NAME_RE,
@@ -2315,6 +2337,10 @@ function validateEvent(raw: unknown): { name: string; props: Body } | Response {
   if (/(wallet|showcase|stake|wager|affiliate|topup|checkout|payment|subscription|premium)/.test(name)) {
     return err(422, 'event_name_invalid');
   }
+  // Client country claims: syntax/conflict checked like the
+  // top-level fields; the stamped country is decided by the caller.
+  const countryError = validateCountries(collectCountries(null, event), null);
+  if (countryError) return countryError;
   const propsRaw = event.props ?? event.properties ?? {};
   if (!propsRaw || typeof propsRaw !== 'object' || Array.isArray(propsRaw)) {
     return err(422, 'props_invalid');
@@ -2350,6 +2376,66 @@ function validateEvent(raw: unknown): { name: string; props: Body } | Response {
       return err(422, 'prop_value_invalid', { key });
     }
   }
+  // Flat dimensions (validated, bounded; absent/null/'' = not sent,
+  // matching the clients' undefined-omission). Flat wins over a
+  // same-named prop: the client shape is authoritative.
+  for (const [key, max] of Object.entries(FLAT_STRING_FIELDS)) {
+    const value = event[key];
+    if (value === undefined || value === null || value === '') continue;
+    const clean = strictString(value, 1, max);
+    if (!clean) return err(422, 'prop_value_invalid', { key });
+    if (EMAIL_LIKE_RE.test(clean)) {
+      return err(422, 'pii_not_allowed', { key });
+    }
+    props[key] = clean;
+  }
+  const idFields: Array<[string, string]> = [
+    ['visitor_id', 'v_'], ['session_id', 's_'],
+  ];
+  for (const [key, prefix] of idFields) {
+    const value = event[key];
+    if (value === undefined || value === null || value === '') continue;
+    // Pseudonymous consent-gated analytics ids only, in the exact
+    // shape the clients mint -- never an auth session or device id.
+    if (typeof value !== 'string' || !ANALYTICS_ID_RE.test(value)
+        || !value.startsWith(prefix)) {
+      return err(422, 'prop_value_invalid', { key });
+    }
+    props[key] = value;
+  }
+  const listingId = event.listing_id;
+  if (listingId !== undefined && listingId !== null && listingId !== '') {
+    if (typeof listingId === 'number') {
+      if (!Number.isSafeInteger(listingId) || listingId <= 0) {
+        return err(422, 'prop_value_invalid', { key: 'listing_id' });
+      }
+      props.listing_id = listingId;
+    } else {
+      const clean = strictString(listingId, 1, 128);
+      if (!clean || EMAIL_LIKE_RE.test(clean)) {
+        return err(422, 'prop_value_invalid', { key: 'listing_id' });
+      }
+      props.listing_id = clean;
+    }
+  }
+  const duration = event.duration_ms;
+  if (duration !== undefined && duration !== null) {
+    if (typeof duration !== 'number' || !Number.isFinite(duration)
+        || duration < 0 || duration > MAX_DURATION_MS) {
+      return err(422, 'prop_value_invalid', { key: 'duration_ms' });
+    }
+    props.duration_ms = Math.floor(duration);
+  }
+  for (const key of ['screen_width', 'screen_height']) {
+    const value = event[key];
+    if (value === undefined || value === null) continue;
+    if (typeof value !== 'number' || !Number.isFinite(value)
+        || value < 0 || value > 100000) {
+      return err(422, 'prop_value_invalid', { key });
+    }
+    props[key] = Math.floor(value);
+  }
+  if (Object.keys(props).length > 24) return err(422, 'props_too_many');
   return { name, props };
 }
 
@@ -2360,6 +2446,7 @@ async function analyticsEvents(
   if (!body) return err(400, 'invalid_body');
   const unknown = unknownFields(body, [
     'events', 'name', 'event', 'type', 'props', 'properties',
+    ...FLAT_FIELDS,
   ]);
   if (unknown.length) return err(422, 'unknown_fields', { fields: unknown });
   let rawEvents: unknown[];

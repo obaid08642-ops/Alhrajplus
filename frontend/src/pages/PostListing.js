@@ -42,7 +42,7 @@ import {
 } from "@/lib/locationSelection";
 import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } from "@/lib/appDialog";
 import { privacyRegionsOf } from "@/lib/privacyAck";
-import { stashPendingAction as rawStashPendingAction } from "@/lib/guestGate";
+import { stashPendingAction as rawStashPendingAction, loginUrlFor } from "@/lib/guestGate";
 import { advanceToTestId } from "@/lib/formUx";
 import { POST_STEP_KEYS, migrateWizardStep, stepPartForField } from "@/lib/pickerFields";
 import ListingImageGrid from "@/components/listings/ListingImageGrid";
@@ -323,6 +323,9 @@ export default function PostListing() {
     const stepRef = useRef(rawStep);
     const draftMetaRef = useRef(null);
     const saveChainRef = useRef(Promise.resolve());
+    const lastSavedDraftHashRef = useRef("");
+    const persistDraftRef = useRef(null);
+    const autosaveSuppressedRef = useRef(false);
     const aiReviewRef = useRef(null);
     const originalCfRef = useRef(null); // edit: stored custom_fields snapshot
     const listingFormRef = useRef(null); // edit: live listing form (discard target)
@@ -482,7 +485,7 @@ export default function PostListing() {
     const releaseAction = (key) => { actionBusyRef.current.delete(key); };
 
     useEffect(() => {
-        if (loading !== true && !user) { try { stashPendingAction(window.localStorage, "publish", {}); } catch (_) {} const search = typeof window !== "undefined" && window.location ? safeStr(window.location.search, 500) : ""; const here = typeof window !== "undefined" && window.location ? safeStr(window.location.pathname, 200) : "/post"; nav(`/login?returnTo=${encodeURIComponent(`${here}${search}`)}`); }
+        if (loading !== true && !user) { try { stashPendingAction(window.localStorage, "publish", {}); } catch (_) {} const search = typeof window !== "undefined" && window.location ? safeStr(window.location.search, 500) : ""; const here = typeof window !== "undefined" && window.location ? safeStr(window.location.pathname, 200) : "/post"; nav(loginUrlFor(`${here}${search}`), { replace: true }); }
     }, [loading, user, nav]);
 
     useEffect(() => {
@@ -1470,6 +1473,16 @@ export default function PostListing() {
             if (!existingMeta && !isMeaningfulDraft(currentForm)
                 && !opts.createEvenIfEmpty) return null;
             if (draftState === "conflict" && !opts.force) return null;
+            const payload = buildDraftPayload(currentForm, stepRef.current);
+            const serialized = JSON.stringify(payload);
+            // Hash skip: step/blur/unmount flushes and the 5s
+            // debounce all funnel here; an unchanged payload is
+            // never re-PUT (mobile lastSavedRef parity).
+            if (existingMeta && !opts.force && !opts.createEvenIfEmpty
+                && serialized === lastSavedDraftHashRef.current) {
+                draftDirtyRef.current = false;
+                return existingMeta;
+            }
             setDraftState("saving");
             try {
                 let meta = existingMeta;
@@ -1478,12 +1491,12 @@ export default function PostListing() {
                         kind: editId ? "edit" : "create",
                         listing_id: editId || undefined,
                         country_code: activeCountryCode || undefined,
-                        payload: buildDraftPayload(currentForm, stepRef.current),
+                        payload,
                     });
                     meta = cleanDraftMeta(data); if (!meta) throw new Error("bad draft meta");
                 } else {
                     const { data } = await api.put(`/users/me/listing-drafts/${meta.id}`, {
-                        payload: buildDraftPayload(currentForm, stepRef.current),
+                        payload,
                         base_version: meta.version,
                         force: opts.force,
                         country_code: activeCountryCode || undefined,
@@ -1492,6 +1505,7 @@ export default function PostListing() {
                 }
                 draftMetaRef.current = meta;
                 setDraftMeta(meta);
+                lastSavedDraftHashRef.current = serialized;
                 setDraftState("saved");
                 draftDirtyRef.current = false;
                 funnel("draft_saved", currentForm.category);
@@ -1517,7 +1531,7 @@ export default function PostListing() {
                                 kind: editId ? "edit" : "create",
                                 listing_id: editId || null,
                                 country_code: activeCountryCode || null,
-                                draft_payload: buildDraftPayload(currentForm, stepRef.current),
+                                draft_payload: payload,
                                 local_draft_key: localDraftKey,
                             },
                         }).catch(() => {});
@@ -1613,7 +1627,10 @@ export default function PostListing() {
         } finally { setBusy(false); }
     };
 
-    // Local snapshot immediately + server autosave debounced 800ms.
+    // Local snapshot immediately + server autosave debounced 5s
+    // (was 800ms: a PUT per typing pause). Step change, window
+    // blur/hide and unmount flush immediately; the payload hash
+    // skip in persistDraft makes every redundant flush free.
     const autosaveUserId = user && user.id ? user.id : null;
     useEffect(() => {
         if (!autosaveUserId || hydratedRef.current !== true || !localDraftKey) return;
@@ -1629,14 +1646,42 @@ export default function PostListing() {
         }, 250);
         return () => clearTimeout(tid);
     }, [form, step, wizardStep, autosaveUserId, localDraftKey]);
+    persistDraftRef.current = persistDraft;
     useEffect(() => {
         if (!user || !user.id || hydratedRef.current !== true || busy) return;
-        if (draftState === "conflict") return;
+        if (draftState === "conflict" || autosaveSuppressedRef.current) return;
         if (!cleanDraftMeta(draftMetaRef.current) && !isMeaningfulDraft(form)) return;
-        const tid = setTimeout(() => { persistDraft(); }, 800);
+        draftDirtyRef.current = true;
+        const tid = setTimeout(() => { persistDraft(); }, 5000);
         return () => clearTimeout(tid);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [form, step, wizardStep]);
+    const prevDraftStepRef = useRef(null);
+    useEffect(() => {
+        const prev = prevDraftStepRef.current;
+        prevDraftStepRef.current = `${step}:${wizardStep}`;
+        if (prev === null || prev === `${step}:${wizardStep}`) return;
+        if (hydratedRef.current === true && draftDirtyRef.current
+            && !autosaveSuppressedRef.current) {
+            persistDraftRef.current?.();
+        }
+    }, [step, wizardStep]);
+    useEffect(() => {
+        const flush = () => {
+            if (hydratedRef.current === true && draftDirtyRef.current
+                && !autosaveSuppressedRef.current) {
+                persistDraftRef.current?.();
+            }
+        };
+        const onVisibility = () => { if (document.hidden) flush(); };
+        window.addEventListener("blur", flush);
+        document.addEventListener("visibilitychange", onVisibility);
+        return () => {
+            window.removeEventListener("blur", flush);
+            document.removeEventListener("visibilitychange", onVisibility);
+            flush(); // unmount: never strand the last edits
+        };
+    }, []);
 
     // Draft list for the resume banner (stage 1, create flow only).
     useEffect(() => {
@@ -1737,6 +1782,12 @@ export default function PostListing() {
         try { if (localDraftKey) localStorage.removeItem(localDraftKey); } catch (_) {}
         setDraftMeta(null); draftMetaRef.current = null;
         setDraftConflict(null); setDraftState("");
+        // The form reset below must not autosave/flush a fresh
+        // draft of the just-discarded content.
+        autosaveSuppressedRef.current = true;
+        draftDirtyRef.current = false;
+        lastSavedDraftHashRef.current = "";
+        setTimeout(() => { autosaveSuppressedRef.current = false; }, 0);
         publishKeyRef.current = null; setAiReview(null);
         setFieldErrors({}); setAttempted(false); setTouched([]);
         if (editId && listingFormRef.current) {
@@ -2597,7 +2648,19 @@ export default function PostListing() {
     const currentSegment = POST_STEP_KEYS[wizardStep];
     const wizardNext = () => {
         if (wizardStep === 1 && !classificationComplete) {
+            // Blocked advance must explain itself (mobile parity):
+            // reopening an already-open grid was a silent dead tap.
             setCategoryOpen(true);
+            const errs = collectErrors();
+            const blocked = {};
+            for (const k of ["category", "intent", "subcategory"]) {
+                if (errs[k]) { blocked[k] = errs[k]; markTouched(k); }
+            }
+            if (Object.keys(blocked).length) {
+                setFieldErrors((er) => ({ ...er, ...blocked }));
+                setErr(tr("أكمل العناصر الناقصة قبل النشر"));
+                focusFirstError(blocked);
+            }
             return;
         }
         setWizardStep((v) => Math.min(5, v + 1));

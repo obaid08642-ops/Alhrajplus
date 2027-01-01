@@ -104,7 +104,7 @@ export default function MapScreen(props) {
 
   useEffect(() => {
     let alive = true;
-    api.get("/meta/categories", { params: country ? { country_code: country } : {} })
+    api.get("/meta/categories", { params: country ? { country_code: country, view: "summary" } : { view: "summary" } })
       .then(({ data }) => {
         if (!alive) return;
         const rows = Array.isArray(data?.items) ? data.items : [];
@@ -421,6 +421,7 @@ export default function MapScreen(props) {
                 <Text style={styles.clearFiltersText}>{t("مسح كل الفلاتر")}</Text>
               </TouchableOpacity>
             </View>
+            <ScrollView style={styles.filtersScroll} keyboardShouldPersistTaps="handled">
             <ScrollView horizontal showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.chipsRow}>
               {chip(t("كل المدن"), !cityId, () => setCityId(""), "map-city-all", null)}
@@ -443,6 +444,7 @@ export default function MapScreen(props) {
                 km === 0 ? t("كل المسافات") : `${km} ${t("كم")}`,
                 radiusKm === km, () => setRadiusKm(km), `map-radius-${km}`, null,
               ))}
+            </ScrollView>
             </ScrollView>
             <TouchableOpacity testID="map-filters-apply" onPress={() => setFiltersOpen(false)}
               accessibilityRole="button" style={styles.applyBtn}>
@@ -592,12 +594,14 @@ const makeStyles = (palette) => StyleSheet.create({
   chipTextActive: { color: palette.onMedia },
   filtersSheet: {
     position: "absolute", top: 132, start: 12, end: 12, gap: 10,
+    maxHeight: "72%",
     backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border,
     borderRadius: 24, padding: 16,
     shadowColor: palette.brandBlack, shadowOpacity: 0.22,
     shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 10,
   },
   filtersHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  filtersScroll: { flexShrink: 1 },
   filtersTitle: { fontSize: 15, fontWeight: "900", color: palette.text },
   clearFiltersBtn: { minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
   clearFiltersText: { fontSize: 13, fontWeight: "700", color: palette.primaryText },

@@ -218,6 +218,11 @@ export declare function optionSetKeysForCatalog(
   brand?: string | null,
   model?: string | null,
 ): string[];
+export declare function catalogParentValue(
+  name: string,
+  brand?: string | null,
+  model?: string | null,
+): string | null;
 export declare function catalogPayloadFromRows(
   name: string,
   rowsBySet: Record<string, unknown>,

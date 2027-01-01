@@ -79,7 +79,7 @@ const goNav = (navigation, route, params) => { // route whitelist + double-tap n
   try { navigation?.navigate?.(route, params); } catch {}
 };
 
-const NAV_ROUTES = ["CategoryListings", "ListingDetail", "Login", "SavedSearches", "Following", "MfaSecurity", "Sessions", "AccountSettings", "PriceAlerts", "MyCars", "StorefrontSettings", "CallHistory", "Support", "NotifSettings", "Notifications", "StaticPage", "SavedSearchResults", "SellerProfile"];
+const NAV_ROUTES = ["CategoryListings", "ListingDetail", "Login", "SavedSearches", "Following", "MfaSecurity", "Sessions", "AccountSettings", "PriceAlerts", "MyCars", "StorefrontSettings", "CallHistory", "Support", "NotifSettings", "Notifications", "StaticPage", "SavedSearchResults", "SellerProfile", "Register", "MyListings", "Favorites", "Main"];
 
 const safeColors = { bg: colors.surface, background: colors.surface, surface: colors.surface,
   surfaceCard: colors.surface, surfaceElevated: colors.surfaceSunken, border: colors.border,
@@ -109,7 +109,7 @@ export function CategoriesScreen({
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    api.get("/meta/categories", { params: { lang: langOf(lang) } }).then((res) => { const data = recOf(res).data;
+    api.get("/meta/categories", { params: { lang: langOf(lang), view: "summary" } }).then((res) => { const data = recOf(res).data;
       if (alive) setCats(rowsOf(data, "key")); // alive/sequence race guard
     }).catch(() => {
       if (alive) setCats([]);
@@ -409,6 +409,7 @@ export function SettingsScreen({
   return <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]} testID="settings-screen">
             <Text style={s.pageTitle}>{t("الإعدادات")}</Text>
             <View style={s.menu}>
+                <View style={s.menuSection} testID="settings-section-appearance" accessibilityRole="header"><Text style={s.menuSectionLabel}>{t("المظهر واللغة والدولة")}</Text></View>
                 <TouchableOpacity style={s.menuItem} onPress={toggleDark} testID="settings-dark-toggle">
                     {isDark ? <Moon size={20} color={palette.primary} /> : <Sun size={20} color={palette.primary} />}<Text style={s.menuLabel}>{t("الوضع الداكن")}: {isDark ? t("مفعل") : t("معطل")}</Text>
                 </TouchableOpacity>
@@ -421,26 +422,50 @@ export function SettingsScreen({
                 <TouchableOpacity style={s.menuItem} onPress={() => setCountryOpen(true)} testID="mobile-country-switcher-settings">
                     <Flag size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("دولة التصفح")}: {textOf(country.flag, 8)} {textOf(country.name_ar || country.name, 80) || t("غير محددة")}</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "SavedSearches")}>
+                <View style={s.menuSection} testID="settings-section-activity" accessibilityRole="header"><Text style={s.menuSectionLabel}>{t("نشاطي")}</Text></View>
+                {!user && <TouchableOpacity style={s.menuItem} accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goNav(navigation, "Login", { returnTo: "Settings" })} testID="settings-guest-login"><User size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("تسجيل الدخول")}</Text></TouchableOpacity>}
+                {!user && <TouchableOpacity style={s.menuItem} accessibilityRole="button" accessibilityLabel={t("حساب جديد")} onPress={() => goNav(navigation, "Register")} testID="settings-guest-register"><User size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("حساب جديد")}</Text></TouchableOpacity>}
+                {user && <TouchableOpacity style={s.menuItem} accessibilityRole="button" accessibilityLabel={t("إعلاناتي")} onPress={() => goNav(navigation, "MyListings")} testID="settings-my-listings"><FileText size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("إعلاناتي")}</Text></TouchableOpacity>}
+                {user && <TouchableOpacity style={s.menuItem} accessibilityRole="button" accessibilityLabel={t("المفضلة")} onPress={() => goNav(navigation, "Favorites")} testID="settings-favorites"><Sparkles size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("المفضلة")}</Text></TouchableOpacity>}
+                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "SavedSearches")}>
                     <Search size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("الأبحاث المحفوظة")}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "Following")}>
+                </TouchableOpacity>}
+                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "Following")}>
                     <Users size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("متابعاتي")}</Text>
-                </TouchableOpacity>
+                </TouchableOpacity>}
+                <View style={s.menuSection} testID="settings-section-account" accessibilityRole="header"><Text style={s.menuSectionLabel}>{t("الحساب والخصوصية والأمان")}</Text></View>
                 {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "AccountSettings")} testID="mobile-account-settings"><User size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("إعدادات الحساب")}</Text></TouchableOpacity>}
-                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "MfaSecurity")} testID="mobile-mfa-settings"><Settings size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("التحقق بخطوتين")}</Text></TouchableOpacity>
-                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "Sessions")} testID="mobile-sessions-settings"><ShieldCheck size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("جلسات تسجيل الدخول")}</Text></TouchableOpacity>
-                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "PriceAlerts")} testID="mobile-price-alerts-settings"><Bell size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("تنبيهات الأسعار")}</Text></TouchableOpacity>
-                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "MyCars")} testID="mobile-my-cars"><Car size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("ملف سيارتي")}</Text></TouchableOpacity>
-                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StorefrontSettings")} testID="mobile-storefront-settings"><Settings size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("إعدادات واجهة المتجر")}</Text></TouchableOpacity>
-                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "CallHistory")} testID="mobile-call-history-settings"><Bell size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("سجل المكالمات الصوتية")}</Text></TouchableOpacity>
-                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "Support")} testID="mobile-support-settings"><Settings size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("الدعم والمساعدة")}</Text></TouchableOpacity>
-                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "NotifSettings")}>
+                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "MfaSecurity")} testID="mobile-mfa-settings"><Settings size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("التحقق بخطوتين")}</Text></TouchableOpacity>}
+                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "Sessions")} testID="mobile-sessions-settings"><ShieldCheck size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("جلسات تسجيل الدخول")}</Text></TouchableOpacity>}
+                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "PriceAlerts")} testID="mobile-price-alerts-settings"><Bell size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("تنبيهات الأسعار")}</Text></TouchableOpacity>}
+                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "MyCars")} testID="mobile-my-cars"><Car size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("ملف سيارتي")}</Text></TouchableOpacity>}
+                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StorefrontSettings")} testID="mobile-storefront-settings"><Settings size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("إعدادات واجهة المتجر")}</Text></TouchableOpacity>}
+                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "CallHistory")} testID="mobile-call-history-settings"><Bell size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("سجل المكالمات الصوتية")}</Text></TouchableOpacity>}
+                <View style={s.menuSection} testID="settings-section-notifications" accessibilityRole="header"><Text style={s.menuSectionLabel}>{t("الإشعارات")}</Text></View>
+                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "NotifSettings")}>
                     <Bell size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("إعدادات الإشعارات")}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "Notifications")}>
+                </TouchableOpacity>}
+                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "Notifications")}>
                     <Text style={s.menuLabel}>{t("الإشعارات")}</Text>
-                </TouchableOpacity>
+                </TouchableOpacity>}
+                {user && !user.email_verified && <TouchableOpacity style={s.menuItem} testID="mobile-resend-verification" onPress={() => onceAsync("resend-verification", async () => {
+                    try {
+                      const res = await api.post("/auth/resend-verification", { email: textOf(user.email, 254).trim() });
+                      const data = recOf(recOf(res).data);
+                      showFeedback(t("إعادة إرسال بريد التحقق"),
+                        data.already_verified === true ? t("بريدك موثّق بالفعل")
+                        : data.sent === false ? t("تعذر إرسال بريد التحقق") : t("تم"));
+                    }
+                    catch (e) { showFeedback(t("إعادة إرسال بريد التحقق"), formatApiError(e)); }
+                })}>
+                    <Bell size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("إعادة إرسال بريد التحقق")}</Text>
+                </TouchableOpacity>}
+                {user && <TouchableOpacity style={s.menuItem} onPress={requestAccountDeletion} testID="mobile-delete-account">
+                    <Trash2 size={20} color={palette.notify} /><Text style={[s.menuLabel, { color: palette.notify }]}>{t("طلب حذف الحساب")}</Text>
+                </TouchableOpacity>}
+                {user && <TouchableOpacity style={s.menuItem} accessibilityRole="button" accessibilityLabel={t("تسجيل الخروج")} onPress={async () => { await logout(); goNav(navigation, "Main"); }} testID="settings-logout"><Trash2 size={20} color={palette.notify} /><Text style={[s.menuLabel, { color: palette.notify }]}>{t("تسجيل الخروج")}</Text></TouchableOpacity>}
+                <View style={s.menuSection} testID="settings-section-legal" accessibilityRole="header"><Text style={s.menuSectionLabel}>{t("المساعدة والسياسات")}</Text></View>
+                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, user ? "Support" : "StaticPage", user ? undefined : { slug: "contact" })} testID="mobile-support-settings"><Settings size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("الدعم والمساعدة")}</Text></TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
         key: "safety"
       })} testID="mobile-safety-settings">
@@ -448,12 +473,12 @@ export function SettingsScreen({
                 </TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
         key: "terms"
-      })}>
+      })} testID="mobile-terms-settings">
                     <Text style={s.menuLabel}>{t("الشروط والأحكام")}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
         key: "privacy"
-      })}>
+      })} testID="mobile-privacy-settings">
                     <Text style={s.menuLabel}>{t("سياسة الخصوصية")}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
@@ -471,21 +496,6 @@ export function SettingsScreen({
       })}>
                     <Text style={s.menuLabel}>{t("تواصل معنا")}</Text>
                 </TouchableOpacity>
-                {user && !user.email_verified && <TouchableOpacity style={s.menuItem} testID="mobile-resend-verification" onPress={() => onceAsync("resend-verification", async () => {
-                    try {
-                      const res = await api.post("/auth/resend-verification", { email: textOf(user.email, 254).trim() });
-                      const data = recOf(recOf(res).data);
-                      showFeedback(t("إعادة إرسال بريد التحقق"),
-                        data.already_verified === true ? t("بريدك موثّق بالفعل")
-                        : data.sent === false ? t("تعذر إرسال بريد التحقق") : t("تم"));
-                    }
-                    catch (e) { showFeedback(t("إعادة إرسال بريد التحقق"), formatApiError(e)); }
-                })}>
-                    <Bell size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("إعادة إرسال بريد التحقق")}</Text>
-                </TouchableOpacity>}
-                {user && <TouchableOpacity style={s.menuItem} onPress={requestAccountDeletion} testID="mobile-delete-account">
-                    <Trash2 size={20} color={palette.notify} /><Text style={[s.menuLabel, { color: palette.notify }]}>{t("طلب حذف الحساب")}</Text>
-                </TouchableOpacity>}
             </View>
             {/* Language/country pickers: the one shared option sheet
                 (search, check on current, backdrop never wraps list). */}
@@ -680,28 +690,40 @@ export function StaticPageScreen({
   }]));
   const [page, setPage] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
     let mounted = true;
-    if (slug === "refunds") {
-      setPage(STATIC_FALLBACK.refunds); setLoading(false);
-      return () => { mounted = false; };
-    }
+    setLoading(true);
+    // Every slug — refunds included — fetches the complete text from
+    // /static-pages (the Worker now serves the full web policy for
+    // all six slugs, ar+en). The old refunds pin rendered a short
+    // local summary because the server body was stale; that server
+    // copy is fixed, so pinning only truncated the policy.
     api.get(`/static-pages/${encId(slug)}`, { params: { lang: lang === "en" ? "en" : "ar" } }).then((res) => { const data = recOf(recOf(res).data);
-      if (mounted) setPage({
+      if (!mounted) return;
+      const body = textOf(data.body, 20000);
+      if (!body) throw new Error("empty_static_page");
+      setLoadFailed(false);
+      setPage({
         // Server-managed pages may be localized already.  Translating known
         // Arabic fallback copy keeps the offline and seeded pages aligned.
         title: t(textOf(data.title, 200)),
-        body: textOf(data.body, 20000).includes("@") && !/[\u0600-\u06FF]/.test(textOf(data.body, 20000)) ? stripStatusEmoji(textOf(data.body, 20000)) : t(data.body || "")
+        body: body.includes("@") && !/[\u0600-\u06FF]/.test(body) ? stripStatusEmoji(body) : t(body)
       });
     }).catch(() => {
-      if (mounted) setPage(STATIC_FALLBACK[slug] || STATIC_FALLBACK.about);
+      if (!mounted) return;
+      // Offline summary only, and it must say so with a retry —
+      // never silently present the summary as the complete policy.
+      setLoadFailed(true);
+      setPage(STATIC_FALLBACK[slug] || STATIC_FALLBACK.about);
     }).finally(() => {
       if (mounted) setLoading(false);
     });
     return () => {
       mounted = false;
     };
-  }, [slug, lang]);
+  }, [slug, lang, reloadKey]);
   if (loading) return <View style={{
     flex: 1,
     justifyContent: "center"
@@ -710,7 +732,13 @@ export function StaticPageScreen({
     padding: 18
   }}>
             <Text style={s.pageTitle} testID="static-page-title">{textOf(recOf(page).title, 200)}</Text>
-            <Text style={s.staticBody} testID="static-page-body">{textOf(recOf(page).body, 20000)}</Text>
+            {loadFailed ? <View testID="static-page-load-failed">
+              <Text style={s.errorText}>{t("تعذر تحميل البيانات")}</Text>
+              <TouchableOpacity onPress={() => setReloadKey((k) => k + 1)} testID="static-page-retry" accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} style={{ minHeight: 48, justifyContent: "center" }}>
+                <Text style={[s.staticBody, { color: palette.primaryText, fontWeight: "900" }]}>{t("إعادة المحاولة")}</Text>
+              </TouchableOpacity>
+            </View> : null}
+            <Text selectable style={s.staticBody} testID="static-page-body">{textOf(recOf(page).body, 20000)}</Text>
         </ScrollView>;
 }
 const makeStyles_s = (palette) => StyleSheet.create({
@@ -867,6 +895,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     overflow: "hidden"
   },
   menuItem: {
+    minHeight: 52,
     padding: 14,
     borderBottomWidth: 1,
     borderBottomColor: palette.border,
@@ -880,6 +909,18 @@ const makeStyles_s = (palette) => StyleSheet.create({
   menuLabel: {
     color: palette.text,
     fontWeight: "700",
+    textAlign: "auto"
+  },
+  menuSection: {
+    paddingHorizontal: 14,
+    paddingTop: 16,
+    paddingBottom: 6,
+    backgroundColor: palette.surfaceElevated
+  },
+  menuSectionLabel: {
+    fontSize: 12,
+    fontWeight: "900",
+    color: palette.textMuted,
     textAlign: "auto"
   },
   staticBody: {
@@ -1050,7 +1091,7 @@ export function FollowingScreen({
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     if (!user) { setLoading(false); return; }
-    api.get("/meta/categories").then(({ data: rows }) => {
+    api.get("/meta/categories", { params: { view: "summary" } }).then(({ data: rows }) => {
       const list = Array.isArray(rows?.items) ? rows.items : rows;
       setAllCats(rowsOf(list, "key").filter(c => idOf(c.key) && c.key !== "all"));
     }).catch(() => {});

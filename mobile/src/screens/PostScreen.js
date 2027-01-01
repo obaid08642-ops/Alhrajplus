@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState, useRef } from "react";
 import { showFeedback } from "../feedbackStore";
 import { toLatinDigits } from "../latinDigits";
-import { View, Text, TextInput, ScrollView, TouchableOpacity, Pressable, StyleSheet, Image, ActivityIndicator, Modal, FlatList, KeyboardAvoidingView, Platform, I18nManager } from "react-native";
+import { View, Text, TextInput, ScrollView, TouchableOpacity, Pressable, StyleSheet, Image, ActivityIndicator, Modal, FlatList, KeyboardAvoidingView, Platform, I18nManager, AppState } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Sparkles, Camera, ImageIcon, MapPin, X, Check, ChevronLeft, ChevronRight, ChevronDown, Search, Video as VideoIcon, Play, Clapperboard, Gavel, Eye, Trash2, RotateCcw, Film, TrendingUp, TriangleAlert, Circle, ChevronUp, Phone } from "lucide-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -241,6 +241,8 @@ const s = makeStyles(palette);
   const stepRef = useRef(1);
   const draftMetaRef = useRef(null);
   const saveChainRef = useRef(Promise.resolve());
+  const persistDraftRef = useRef(null);
+  const draftDirtyRef = useRef(false);
   const publishKeyRef = useRef(null);
   const defaultsAppliedRef = useRef(false);
   const sellerDefaultForRef = useRef("");
@@ -662,6 +664,7 @@ const s = makeStyles(palette);
           clientDraftId: saved.client_draft_id || meta?.clientDraftId || null };
         setDraftMeta(nextMeta); draftMetaRef.current = nextMeta;
         lastSavedRef.current = serialized;
+        draftDirtyRef.current = false;
         setDraftStatus("saved");
         setConflictDraft(null);
         funnel("draft_saved", currentForm.category);
@@ -700,7 +703,10 @@ const s = makeStyles(palette);
     return saveChainRef.current;
   };
 
-  // Local snapshot immediately; server autosave debounced 800ms.
+  // Local snapshot immediately; server autosave debounced 5s
+  // (was 800ms: a PUT per typing pause). Step change, app
+  // background and unmount flush immediately; the payload hash
+  // skip (lastSavedRef) makes every redundant flush free.
   useEffect(() => {
     if (!hydrated || !localKey || suppressAutosaveRef.current) return;
     const tid = setTimeout(() => {
@@ -711,13 +717,41 @@ const s = makeStyles(palette);
     }, 250);
     return () => clearTimeout(tid);
   }, [form, step, wizardStep, hydrated, localKey]);
+  persistDraftRef.current = persistDraft;
   useEffect(() => {
     if (!hydrated || suppressAutosaveRef.current || conflictDraft) return;
     if (!draftMetaRef.current?.id && !isMeaningfulDraft(form)) return;
-    const tid = setTimeout(() => { persistDraft(); }, 800);
+    draftDirtyRef.current = true;
+    const tid = setTimeout(() => { persistDraft(); }, 5000);
     return () => clearTimeout(tid);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form, step, wizardStep, hydrated, conflictDraft]);
+  const prevDraftStepRef = useRef(null);
+  useEffect(() => {
+    const prev = prevDraftStepRef.current;
+    prevDraftStepRef.current = `${step}:${wizardStep}`;
+    if (prev === null || prev === `${step}:${wizardStep}`) return;
+    if (draftDirtyRef.current && !suppressAutosaveRef.current) {
+      persistDraftRef.current?.();
+    }
+  }, [step, wizardStep]);
+  useEffect(() => {
+    const flush = () => {
+      if (draftDirtyRef.current && !suppressAutosaveRef.current) {
+        persistDraftRef.current?.();
+      }
+    };
+    let sub = null;
+    try {
+      sub = AppState.addEventListener("change", (next) => {
+        if (next === "background" || next === "inactive") flush();
+      });
+    } catch (_) {}
+    return () => {
+      try { sub?.remove?.(); } catch (_) {}
+      flush(); // unmount: never strand the last edits
+    };
+  }, []);
 
   const discardDraft = async (draft) => {
     const id = draft?.id || draftMetaRef.current?.id;

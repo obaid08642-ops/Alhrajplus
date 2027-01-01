@@ -697,8 +697,10 @@ async function mapNearby(request: Request, env: Env, url: URL): Promise<Response
   const pinIds = pins.map((p) => p.id as string);
   const coverById = new Map<string, string>();
   const demoById = new Map<string, number>();
-  // 90, not 100: each chunk also binds country, and D1 caps bound
-  // parameters at 100 (100 pins + country failed on production).
+  // Chunk 90, not 100: country_code binds too and D1 caps a
+  // statement at 100 bound parameters (100 ids + country = 101
+  // silently failed both reads on a full chunk: no covers, and
+  // real pins fail-closed as sample-labelled).
   for (let i = 0; i < pinIds.length; i += 90) {
     const chunk = pinIds.slice(i, i + 90);
     const marks = chunk.map(() => '?').join(',');
@@ -785,7 +787,23 @@ async function mapCenter(
  *  appear on the map at all. Measured live per request (two counts),
  *  so an empty map distinguishes "no listings" from "listings exist
  *  but carry no coordinates". */
+// Coverage is a whole-country aggregate on every map request;
+// cache it in-isolate per DB+country for 300s (counts move only
+// on publish/expire, and the map pins themselves stay live).
+const mapCoverageCache = new WeakMap<object,
+  Map<string, { storedAt: number; value: Record<string, unknown> }>>();
 async function mapCoverage(
+  db: D1Database, country: string, now: number,
+): Promise<Record<string, unknown>> {
+  let perDb = mapCoverageCache.get(db);
+  if (!perDb) { perDb = new Map(); mapCoverageCache.set(db, perDb); }
+  const hit = perDb.get(country);
+  if (hit && now - hit.storedAt <= 300_000) return hit.value;
+  const value = await mapCoverageLive(db, country, now);
+  perDb.set(country, { storedAt: now, value });
+  return value;
+}
+async function mapCoverageLive(
   db: D1Database, country: string, now: number,
 ): Promise<Record<string, unknown>> {
   const row = firstRow(await db.prepare(
@@ -1129,10 +1147,19 @@ async function sellerListings(request: Request, env: Env, url: URL, sellerId: st
   const categories = rowsOf(facetRes, 50)
     .filter((r) => cleanId(r.category_id) && typeof r.n === 'number')
     .map((r) => ({ category_id: r.category_id, count: r.n }));
+  const sort = singleParam(url, 'sort', 'sort_invalid') || 'newest';
+  const order = {
+    newest: 'l.sort_at DESC, l.id DESC',
+    oldest: 'l.sort_at ASC, l.id ASC',
+    price_asc: '(l.price_minor IS NULL) ASC, l.price_minor ASC, l.id DESC',
+    price_desc: '(l.price_minor IS NULL) ASC, l.price_minor DESC, l.id DESC',
+    views: 'l.view_count DESC, l.sort_at DESC, l.id DESC',
+  }[sort];
+  if (!order) fail(400, 'sort_invalid');
   const result: unknown = await db.prepare(
     `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id ` +
     `WHERE ${PUBLIC_PREDICATE} AND l.seller_id = ?` + qSql + catSql +
-    ' ORDER BY l.sort_at DESC, l.id DESC LIMIT ? OFFSET ?',
+    ` ORDER BY ${order} LIMIT ? OFFSET ?`,
   ).bind(country, now, sellerId, ...qBinds, ...catBinds, limit, skip).all();
   const items = publicItems(result, country, limit);
   // Backend seller listings echo country_code; native country stays.
@@ -1141,6 +1168,7 @@ async function sellerListings(request: Request, env: Env, url: URL, sellerId: st
     limit, skip, has_more: skip + items.length < total,
     ...(q ? { q: rawQ } : {}),
     ...(categoryId ? { category_id: categoryId } : {}),
+    sort,
     facets: { categories },
   }, 200,
     publicCacheHeaders(country, explicit));

@@ -28,6 +28,7 @@ export const EMPTY_CAPABILITIES = Object.freeze({
     google: false, apple: false, x: false, snapchat: false, telegram: false,
     emailOtp: false,
     passwordLogin: false, passwordRegister: false, passwordReset: false,
+    stagingTestLogin: false,
 });
 
 export function cleanCapabilities(raw) {
@@ -59,6 +60,10 @@ export function cleanCapabilities(raw) {
         ]) || (hasPasswordAny && passwordAny
             && get(raw, "password_reset") === undefined
             && get(raw, "password_recovery") === undefined),
+        // Staging-only test sign-in: server flag is true only
+        // behind the hard staging environment guard, so this form
+        // can never render in production.
+        stagingTestLogin: flag(get(raw, "staging_test_login")),
     };
 }
 
@@ -68,5 +73,6 @@ export function anySocial(cap) {
 }
 
 export function anySignIn(cap) {
-    return !!(cap && (cap.emailOtp || cap.passwordLogin || anySocial(cap)));
+    return !!(cap && (cap.emailOtp || cap.passwordLogin
+        || cap.stagingTestLogin || anySocial(cap)));
 }

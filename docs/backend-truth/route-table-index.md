@@ -1,6 +1,6 @@
 # فهرس المسارات والجداول (U-101) — مولّد آليًا، لا يُحرَّر يدويًا
 
-المسارات: 631 | الجداول: 180 | يتيم بلا تصنيف: 0
+المسارات: 634 | الجداول: 180 | يتيم بلا تصنيف: 0
 
 التوليد والفحص: `python3 tools/route_table_index.py --write|--check`.
 مسار أو جدول جديد بلا بند/مالك (وجدول بلا فئة احتفاظ) يُفشل الفحص.
@@ -17,11 +17,11 @@
 | analytics | U-092 | 1 |
 | app-links | U-070 | 12 |
 | auctions | U-007 | 15 |
-| auth | U-022 | 48 |
+| auth | U-022 | 49 |
 | buying-agent | U-084 | 6 |
 | calls | U-027 | 7 |
 | cars | U-042 | 2 |
-| chat | U-024 | 27 |
+| chat | U-024 | 28 |
 | collections | U-035 | 9 |
 | cron-jobs | U-102 | 5 |
 | deals | U-035 | 1 |
@@ -47,7 +47,7 @@
 | search | U-032 | 16 |
 | seller-dashboard | U-046 | 26 |
 | seller-profile | U-005 | 11 |
-| seo | U-075 | 27 |
+| seo | U-075 | 28 |
 | sharing | U-035 | 1 |
 | site-config | U-060 | 8 |
 | support | U-029 | 7 |

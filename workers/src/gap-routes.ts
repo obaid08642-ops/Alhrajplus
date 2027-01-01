@@ -1582,8 +1582,8 @@ async function locationsAdmin(
     const childCounts = new Map<string, number>();
     const ids = rows.map((r) => r.id)
       .filter((v): v is string => typeof v === 'string' && v.length > 0);
-    // 90, not 100: the chunk also binds country (D1 cap is 100
-    // bound parameters; 100 ids + country failed on production).
+    // Chunk 90: cc binds too (100 ids + cc = 101 > D1's 100 cap,
+    // which broke admin locations past 99 rows).
     for (let i = 0; i < ids.length; i += 90) {
       const chunk = ids.slice(i, i + 90);
       const marks = chunk.map(() => '?').join(',');

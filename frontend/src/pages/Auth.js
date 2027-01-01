@@ -42,7 +42,13 @@ function redactText(v) { return safeStr(v, 500).replace(/Bearer\s+[A-Za-z0-9._~+
 function errMsg(e) { try { return redactText(formatAuthError(e, tr)); } catch (_) { return tr("حدث خطأ. حاول مرة أخرى."); } }
 function maskEmail(v) { const x = safeEmail(v); if (!x) return ""; const [local, domain] = x.split("@"); return `${local.slice(0, 2)}•••@${domain}`; }
 function stripSensitiveParams(path) { const q = path.indexOf("?"); if (q < 0) return path; const base = path.slice(0, q); const rest = path.slice(q + 1); const hashAt = rest.indexOf("#"); const query = hashAt >= 0 ? rest.slice(0, hashAt) : rest; const hash = hashAt >= 0 ? rest.slice(hashAt) : ""; const kept = query.split("&").filter((pair) => { const k = pair.split("=")[0].toLowerCase(); return pair && !["token","access_token","refresh_token","password","secret","otp","code"].includes(k); }); return base + (kept.length ? "?" + kept.join("&") : "") + hash; }
-function sanitizeReturnTo(v) { const x = safeStr(v, 2048); try { const r = safeInternalPath(rawSanitizeReturnTo(x)) || safeInternalPath(x); return r ? stripSensitiveParams(r) : ""; } catch (_) { const r = safeInternalPath(x); return r ? stripSensitiveParams(r) : ""; } }
+// NO fallback to the raw value: guestGate rejecting a target
+// (/login?returnTo=..., /sa/login, /auth/callback, encoded forms)
+// is the decision. Re-accepting it here was the login back-loop:
+// the nested returnTo survived, re-encoded on every forgot/
+// register/reload hop and grew until it hit the length cap.
+function sanitizeReturnTo(v) { const x = safeStr(v, 2048); try { const r = safeInternalPath(rawSanitizeReturnTo(x)); return r ? stripSensitiveParams(r) : ""; } catch (_) { return ""; } }
+function authBase(returnTo) { const re = /^\/(sa|ae|kw|qa|bh|om|eg)(?=\/|$)/; try { const m = re.exec(window.location.pathname || ""); if (m) return "/" + m[1]; } catch (_) {} const r = re.exec(typeof returnTo === "string" ? returnTo : ""); return r ? "/" + r[1] : ""; }
 function parsePendingAction(v) { try { if (typeof v !== "string" || v.length > 8192) return null; const r = rawParsePendingAction(v); return isObj(r) ? r : null; } catch (_) { return null; } }
 function resolvePendingAction(pending, user) { try { const r = rawResolvePendingAction(isObj(pending) ? pending : null, user); if (!isObj(r)) return null; const dest = safeInternalPath(get(r, "returnTo")); return dest ? { returnTo: dest } : null; } catch (_) { return null; } }
 function markOAuthPending(provider) { try { if (hasOwn(OAUTH_PATHS, provider)) rawMarkOAuthPending(provider); } catch (_) {} }
@@ -50,9 +56,9 @@ const toast = { error: (m) => { try { const f = get(rawToast, "error"); if (type
 const API_PATHS = ["/auth/providers", "/auth/google/start", "/auth/apple/start", "/auth/x/start", "/auth/snapchat/start", "/auth/forgot-password", "/auth/reset-password", "/meta/countries"];
 async function apiCall(method, path, body, config) { if (!API_PATHS.includes(path)) throw new Error(""); const f = get(rawApi, method); if (typeof f !== "function") throw new Error(""); const res = method === "get" ? await f.call(rawApi, path, config) : await f.call(rawApi, path, body); return { data: get(res, "data") }; }
 const api = { get: (path, config) => apiCall("get", path, undefined, config), post: (path, body) => apiCall("post", path, body) };
-function useAuth() { let raw = null; try { raw = rawUseAuth(); } catch (_) { raw = null; } const wrap = (k) => { const f = get(raw, k); return async (...args) => { if (typeof f !== "function") throw new Error(""); return f.apply(raw, args); }; }; const mc = get(raw, "mfaChallenge"); return { login: wrap("login"), register: wrap("register"), requestEmailOtp: wrap("requestEmailOtp"), verifyEmailOtp: wrap("verifyEmailOtp"), loginWithTelegram: wrap("loginWithTelegram"), verifyMfa: wrap("verifyMfa"), clearMfaChallenge: () => { try { const f = get(raw, "clearMfaChallenge"); if (typeof f === "function") f.call(raw); } catch (_) {} }, mfaChallenge: mc === true || isObj(mc) || (typeof mc === "string" && mc.length > 0) ? mc : null }; }
+function useAuth() { let raw = null; try { raw = rawUseAuth(); } catch (_) { raw = null; } const wrap = (k) => { const f = get(raw, k); return async (...args) => { if (typeof f !== "function") throw new Error(""); return f.apply(raw, args); }; }; const mc = get(raw, "mfaChallenge"); return { login: wrap("login"), register: wrap("register"), requestEmailOtp: wrap("requestEmailOtp"), verifyEmailOtp: wrap("verifyEmailOtp"), stagingLogin: wrap("stagingLogin"), loginWithTelegram: wrap("loginWithTelegram"), verifyMfa: wrap("verifyMfa"), clearMfaChallenge: () => { try { const f = get(raw, "clearMfaChallenge"); if (typeof f === "function") f.call(raw); } catch (_) {} }, mfaChallenge: mc === true || isObj(mc) || (typeof mc === "string" && mc.length > 0) ? mc : null }; }
 function useI18n() { let raw = null; try { raw = rawUseI18n(); } catch (_) { raw = null; } const rawT = get(raw, "t"); return { lang: safeStr(get(raw, "lang"), 16), setLang: (l) => { try { const f = get(raw, "setLang"); if (LANGS.includes(l) && typeof f === "function") f.call(raw, l); } catch (_) {} }, available: get(raw, "available"), isAutoLanguage: get(raw, "isAutoLanguage") === true, t: (k) => { const key = safeStr(k, 64); try { const r = typeof rawT === "function" ? rawT.call(raw, key) : ""; return typeof r === "string" && r ? safeStr(r, 500) : key; } catch (_) { return key; } }, tr }; }
-function useSafeNavigate() { const raw = useNavigate(); return (to) => { const dest = safeInternalPath(to) || "/"; try { if (typeof raw === "function") raw(dest); } catch (_) {} }; }
+function useSafeNavigate() { const raw = useNavigate(); return (to, opts) => { const dest = safeInternalPath(to) || "/"; try { if (typeof raw === "function") raw(dest, isObj(opts) && opts.replace === true ? { replace: true } : undefined); } catch (_) {} }; }
 function useSafeSearchParams() { const raw = useSearchParams(); let params = null; try { params = Array.isArray(raw) ? raw[0] : null; } catch (_) { params = null; } const safeParams = { get: (k) => { if (!["returnTo", "ref", "token", "error"].includes(k)) return null; try { const f = get(params, "get"); const v = typeof f === "function" ? f.call(params, k) : null; return typeof v === "string" ? safeStr(v, k === "token" ? 4096 : k === "ref" ? 64 : 2048) : null; } catch (_) { return null; } } }; return [safeParams, () => {}]; }
 // Honest capabilities (S10): only server-confirmed paths render.
 // A failed fetch is an explicit error state with retry, never a
@@ -258,9 +264,9 @@ function SocialLoginButtons({ cap }) {
                 if (tab) { try { tab.location.href = safe; } catch (_) {} }
                 else { try { window.open(safe, "_blank", "noopener,noreferrer"); } catch (_) {} }
             });
-            if (get(result, "mfaRequired") === true) { const rt = sanitizeReturnTo(searchParams.get("returnTo")); nav(rt && rt !== "/" ? `/login?returnTo=${encodeURIComponent(rt)}` : "/login"); return; }
+            if (get(result, "mfaRequired") === true) { const rt = sanitizeReturnTo(searchParams.get("returnTo")); nav(rt && rt !== "/" ? `${authBase(rt)}/login?returnTo=${encodeURIComponent(rt)}` : `${authBase(rt)}/login`, { replace: true }); return; }
             const returnTo = sanitizeReturnTo(searchParams.get("returnTo")) || "/";
-            nav(postAuthDestination(returnTo, result));
+            nav(postAuthDestination(returnTo, result), { replace: true });
         } catch (e) {
             if (tab) { try { tab.close(); } catch (_) {} }
             if (get(e, "appealUrl") === "/ban-appeal") { nav("/ban-appeal"); return; }
@@ -311,16 +317,16 @@ function SocialLoginButtons({ cap }) {
                 </svg>
                 {safeOauthBusy === "apple" ? tr("جاري التحميل...") : tr("متابعة بحساب Apple")}
             </button>
-            <div className="grid grid-cols-2 gap-2" style={{ display: (safeProviders.x || safeProviders.snapchat) ? undefined : "none" }}>
+            <div className="flex flex-col gap-2" style={{ display: (safeProviders.x || safeProviders.snapchat) ? undefined : "none" }}>
                 <button
                     type="button"
                     data-testid="x-login-btn"
                     disabled={!!safeOauthBusy} aria-busy={safeOauthBusy === "x"}
                     onClick={startX}
                     style={{ display: safeProviders.x ? undefined : "none" }}
-                    className="bg-[var(--brand-black)] hover:bg-[var(--brand-black)]/90 text-[var(--on-media)] py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
+                    className="w-full bg-[var(--brand-black)] hover:bg-[var(--brand-black)]/90 text-[var(--on-media)] border border-[var(--brand-black)] min-h-[48px] py-3 rounded-full font-bold text-sm flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
                 >
-                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2H21.5l-7.55 8.625L23 22h-6.844l-5.36-7.005L4.62 22H1.36l8.07-9.225L1 2h7l4.846 6.405L18.244 2zm-1.197 18h1.86L7.04 4H5.07l11.977 16z"/></svg>
+                    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2H21.5l-7.55 8.625L23 22h-6.844l-5.36-7.005L4.62 22H1.36l8.07-9.225L1 2h7l4.846 6.405L18.244 2zm-1.197 18h1.86L7.04 4H5.07l11.977 16z"/></svg>
                     {safeOauthBusy === "x" ? tr("جاري التحميل...") : tr("متابعة بـ X")}
                 </button>
                 <button
@@ -329,10 +335,10 @@ function SocialLoginButtons({ cap }) {
                     disabled={!!safeOauthBusy} aria-busy={safeOauthBusy === "snapchat"}
                     onClick={startSnap}
                     style={{ display: safeProviders.snapchat ? undefined : "none" }}
-                    className="bg-[var(--surface)] hover:bg-[var(--surface-elevated)] border border-[var(--border)] text-[var(--text)] py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
+                    className="w-full bg-[var(--surface)] hover:bg-[var(--surface-elevated)] text-[var(--text)] border border-[var(--border-strong)] min-h-[48px] py-3 rounded-full font-bold text-sm flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
                 >
-                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M12.166.34c2.853-.04 5.49 1.92 6.34 4.6.31 1.05.21 2.18.21 3.27 0 .85-.21 1.7-.07 2.55.31 0 .61-.07.92-.13.21-.04.42-.07.62-.04.42.07.85.21.92.71.07.55-.42.85-.85.99-.42.21-.92.28-1.34.42-.42.21-.71.55-.85.99-.07.21-.07.42 0 .62.42 1.27 1.34 2.4 2.55 3.06.42.21.92.42 1.41.42.21 0 .42-.07.62.07.21.21.21.55 0 .78-.34.42-.85.71-1.34.99-.71.34-1.55.42-2.33.42-.42 0-.85.13-1.2.42-.42.34-.62.85-.92 1.27-.34.42-.78.55-1.27.55-.42 0-.85-.13-1.27-.21-.42-.07-.85-.07-1.27 0-.55.07-1.06.34-1.55.42-.21.07-.42.07-.62 0-.42-.13-.71-.42-.92-.78-.34-.42-.62-.85-1.06-1.13-.42-.28-.99-.34-1.48-.42-.71-.07-1.41-.13-2.05-.42-.55-.21-.99-.55-1.34-.99-.21-.21-.21-.55-.07-.78.21-.21.42-.13.62-.13.42 0 .85-.13 1.27-.34 1.27-.62 2.26-1.84 2.69-3.21.07-.21 0-.42-.07-.62-.21-.42-.55-.78-.99-.92-.42-.13-.85-.21-1.27-.42-.42-.13-.92-.42-.85-.99 0-.42.42-.62.85-.71.21-.07.42 0 .62.04.34.07.62.13.92.13.13-.85-.07-1.7-.07-2.55 0-1.06-.07-2.18.21-3.21C6.747 2.18 9.319.3 12.166.34z"/></svg>
-                    {safeOauthBusy === "snapchat" ? tr("جاري التحميل...") : "Snapchat"}
+                    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.166.34c2.853-.04 5.49 1.92 6.34 4.6.31 1.05.21 2.18.21 3.27 0 .85-.21 1.7-.07 2.55.31 0 .61-.07.92-.13.21-.04.42-.07.62-.04.42.07.85.21.92.71.07.55-.42.85-.85.99-.42.21-.92.28-1.34.42-.42.21-.71.55-.85.99-.07.21-.07.42 0 .62.42 1.27 1.34 2.4 2.55 3.06.42.21.92.42 1.41.42.21 0 .42-.07.62.07.21.21.21.55 0 .78-.34.42-.85.71-1.34.99-.71.34-1.55.42-2.33.42-.42 0-.85.13-1.2.42-.42.34-.62.85-.92 1.27-.34.42-.78.55-1.27.55-.42 0-.85-.13-1.27-.21-.42-.07-.85-.07-1.27 0-.55.07-1.06.34-1.55.42-.21.07-.42.07-.62 0-.42-.13-.71-.42-.92-.78-.34-.42-.62-.85-1.06-1.13-.42-.28-.99-.34-1.48-.42-.71-.07-1.41-.13-2.05-.42-.55-.21-.99-.55-1.34-.99-.21-.21-.21-.55-.07-.78.21-.21.42-.13.62-.13.42 0 .85-.13 1.27-.34 1.27-.62 2.26-1.84 2.69-3.21.07-.21 0-.42-.07-.62-.21-.42-.55-.78-.99-.92-.42-.13-.85-.21-1.27-.42-.42-.13-.92-.42-.85-.99 0-.42.42-.62.85-.71.21-.07.42 0 .62.04.34.07.62.13.92.13.13-.85-.07-1.7-.07-2.55 0-1.06-.07-2.18.21-3.21C6.747 2.18 9.319.3 12.166.34z"/></svg>
+                    {safeOauthBusy === "snapchat" ? tr("جاري التحميل...") : tr("متابعة بـ Snapchat")}
                 </button>
             </div>
             <button
@@ -341,7 +347,7 @@ function SocialLoginButtons({ cap }) {
                 disabled={!!safeOauthBusy} aria-busy={safeOauthBusy === "telegram"}
                 onClick={startTelegram}
                 style={{ display: safeProviders.telegram ? undefined : "none" }}
-                className="w-full bg-[var(--surface)] hover:bg-[var(--surface-elevated)] border border-[var(--border)] text-[var(--text)] py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
+                className="w-full bg-[var(--surface)] hover:bg-[var(--surface-elevated)] text-[var(--text)] border border-[var(--border-strong)] min-h-[48px] py-3 rounded-full font-bold text-sm flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
             >
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.4 19 19.1c-.2 1-.8 1.2-1.6.8l-4.5-3.3-2.2 2.1c-.2.2-.4.4-.9.4l.3-4.6 8.4-7.6c.4-.3-.1-.5-.6-.2L7.6 13.2 3.1 11.8c-1-.3-1-1 .2-1.4l17.5-6.8c.8-.3 1.5.2 1.1.8Z"/></svg>
                 {safeOauthBusy === "telegram" ? tr("افتح تيليجرام واضغط بدء…") : tr("متابعة بتيليجرام بضغطة واحدة")}
@@ -358,18 +364,18 @@ function SocialLoginButtons({ cap }) {
 // consumed exactly once on a completed sign-in so a stale action can
 // never hijack a later login; expired/malformed stashes land home.
 function postAuthDestination(explicitReturnTo, user) {
-    const safeExplicit = stripSensitiveParams(safeInternalPath(explicitReturnTo));
+    const safeExplicit = sanitizeReturnTo(explicitReturnTo);
     let stash = null;
     try { stash = window.localStorage.getItem(PENDING_ACTION_KEY); } catch (_) { stash = null; }
     try { window.localStorage.removeItem(PENDING_ACTION_KEY); } catch (_) {}
     const pending = parsePendingAction(typeof stash === "string" ? stash : null);
     if (safeExplicit && safeExplicit !== "/") return safeExplicit;
     const resumed = resolvePendingAction(pending, user);
-    return stripSensitiveParams(safeInternalPath(get(resumed, "returnTo"))) || safeExplicit || "/";
+    return sanitizeReturnTo(get(resumed, "returnTo")) || safeExplicit || "/";
 }
 
 export function LoginPage() {
-    const { login, requestEmailOtp, verifyEmailOtp, mfaChallenge, verifyMfa, clearMfaChallenge } = useAuth();
+    const { login, requestEmailOtp, verifyEmailOtp, stagingLogin, mfaChallenge, verifyMfa, clearMfaChallenge } = useAuth();
     const { t, tr } = useI18n();
     const nav = useSafeNavigate();
     const [searchParams] = useSafeSearchParams();
@@ -382,6 +388,9 @@ export function LoginPage() {
     const [password, setPassword] = useState("");
     const [showPw, setShowPw] = useState(false);
     const [err, setErr] = useState("");
+    const [errField, setErrField] = useState("");
+    const fieldErr = (field, msg) => { setErrField(field); setErr(msg); };
+    const clearFieldErr = () => { if (errField) { setErrField(""); setErr(""); } };
     const [showAppealLink, setShowAppealLink] = useState(false);
     const [busy, setBusy] = useState(false);
     const [mfaCode, setMfaCode] = useState("");
@@ -398,6 +407,9 @@ export function LoginPage() {
     // folds behind a one-line summary until the user asks to change
     // it; a complete 6-digit code submits itself (no extra tap).
     const [otpCountryOpen, setOtpCountryOpen] = useState(false);
+    // Staging-only test sign-in (renders only when the server flag
+    // staging_test_login is true; impossible in production).
+    const [stagingSecret, setStagingSecret] = useState("");
     const otpAutoSubmittedRef = useRef("");
     useEffect(() => {
         if (!otpCooldown) return undefined;
@@ -427,14 +439,14 @@ export function LoginPage() {
         prevent(e);
         if (submitRef.current) return;
         const cleanEmail = safeEmail(safeEmailInput);
-        if (!cleanEmail) { setErr(tr("أدخل بريداً إلكترونياً صحيحاً")); return; }
-        if (!safePassword) { setErr(tr("أدخل كلمة المرور")); return; }
+        if (!cleanEmail) { fieldErr("email", tr("أدخل بريداً إلكترونياً صحيحاً")); return; }
+        if (!safePassword.trim()) { fieldErr("password", tr("أدخل كلمة المرور")); return; }
         submitRef.current = true;
         setErr(""); setShowAppealLink(false); setBusy(true);
         try {
             const result = await login(cleanEmail, safePassword);
-            if (get(result, "mfaRequired") !== true) nav(postAuthDestination(returnTo, result));
-        } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); submitRef.current = false; }
+            if (get(result, "mfaRequired") !== true) nav(postAuthDestination(returnTo, result), { replace: true });
+        } catch (e) { setErr(errMsg(e)); setShowAppealLink(get(e, "appealUrl") === "/ban-appeal"); } finally { setBusy(false); submitRef.current = false; }
     };
     const safeOtpMode = otpMode === true;
     const safeOtpSent = otpSent === true;
@@ -447,21 +459,21 @@ export function LoginPage() {
         prevent(e);
         if (submitRef.current) return;
         const cleanEmail = safeEmail(safeEmailInput);
-        if (!cleanEmail) { setErr(tr("أدخل بريداً إلكترونياً صحيحاً")); return; }
+        if (!cleanEmail) { fieldErr("email", tr("أدخل بريداً إلكترونياً صحيحاً")); return; }
         submitRef.current = true;
-        setErr(""); setBusy(true);
+        setErr(""); setErrField(""); setBusy(true);
         try { await requestEmailOtp(cleanEmail, safeOtpCountry); setOtpSent(true); setOtpCooldown(60); }
         catch (e) { setErr(errMsg(e)); } finally { setBusy(false); submitRef.current = false; }
     };
     const submitOtp = async (e) => {
         prevent(e);
         if (submitRef.current) return;
-        if (!/^\d{6}$/.test(safeOtpCode)) { setErr(tr("أدخل رمز التحقق المكوّن من 6 أرقام")); return; }
+        if (!/^\d{6}$/.test(safeOtpCode)) { fieldErr("otp", tr("أدخل رمز التحقق المكوّن من 6 أرقام")); return; }
         submitRef.current = true;
         setErr(""); setBusy(true);
         try {
             const result = await verifyEmailOtp(safeEmail(safeEmailInput), safeOtpCode, safeOtpCountry);
-            if (get(result, "mfaRequired") !== true) nav(postAuthDestination(returnTo, result));
+            if (get(result, "mfaRequired") !== true) nav(postAuthDestination(returnTo, result), { replace: true });
         } catch (e) { setErr(errMsg(e)); setShowAppealLink(get(e, "appealUrl") === "/ban-appeal"); } finally { setBusy(false); submitRef.current = false; }
     };
     useEffect(() => {
@@ -472,14 +484,28 @@ export function LoginPage() {
         submitOtp();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [safeOtpCode, safeOtpSent]);
+    const submitStaging = async (e) => {
+        prevent(e);
+        if (submitRef.current) return;
+        const cleanEmail = safeEmail(safeEmailInput);
+        if (!cleanEmail) { setErr(tr("أدخل بريداً إلكترونياً صحيحاً")); return; }
+        if (!stagingSecret) { setErr(tr("أدخل رمز دخول حساب الاختبار")); return; }
+        submitRef.current = true;
+        setErr(""); setBusy(true);
+        try {
+            const result = await stagingLogin(cleanEmail, stagingSecret);
+            setStagingSecret("");
+            nav(postAuthDestination(returnTo, result), { replace: true });
+        } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); submitRef.current = false; }
+    };
     const submitMfa = async (e) => {
         prevent(e);
         if (submitRef.current) return;
-        if (!safeMfaCode) { setErr(tr("أدخل رمز التحقق")); return; }
+        if (!/^\d{6}$/.test(safeMfaCode) && !/^[A-Za-z0-9-]{8,64}$/.test(safeMfaCode)) { fieldErr("mfa", tr("أدخل رمز التحقق المكوّن من 6 أرقام")); return; }
         submitRef.current = true;
         setErr(""); setBusy(true);
-        try { const signedIn = await verifyMfa(safeMfaCode); nav(postAuthDestination(returnTo, signedIn)); }
-        catch (e) { setErr(errMsg(e)); }
+        try { const signedIn = await verifyMfa(safeMfaCode); nav(postAuthDestination(returnTo, signedIn), { replace: true }); }
+        catch (e) { setErr(errMsg(e)); setShowAppealLink(get(e, "appealUrl") === "/ban-appeal"); }
         finally { setBusy(false); submitRef.current = false; }
     };
 
@@ -496,17 +522,17 @@ export function LoginPage() {
                 <h1 className="font-arabic font-bold text-xl text-center text-[var(--text)] mb-1">{t("login")}</h1>
                 <p className="text-sm text-center text-[var(--text-muted)] mb-6 font-arabic-body">{tr("مرحباً بعودتك")}</p>
 
-                {(safeErr || callbackError) && <div data-testid="login-error" role="alert" aria-live="polite" className="bg-[var(--danger)]/10  text-[var(--danger)] text-sm rounded-xl p-3 mb-4 font-arabic-body">{safeErr || tr(callbackErrorKey(callbackError))}{showAppealLink && <> <Link to="/ban-appeal" data-testid="ban-appeal-link" className="font-bold underline">{tr("استئناف حظر الحساب")}</Link></>}</div>}
+                {(safeErr || callbackError) && <div id="login-error" data-testid="login-error" role="alert" aria-live="polite" className="bg-[var(--danger)]/10  text-[var(--danger)] text-sm rounded-xl p-3 mb-4 font-arabic-body">{safeErr || tr(callbackErrorKey(callbackError))}{showAppealLink && <> <Link to="/ban-appeal" data-testid="ban-appeal-link" className="font-bold underline">{tr("استئناف حظر الحساب")}</Link></>}</div>}
                 <CapabilitiesNotice failed={capFailed} retry={retryCap} />
                 {cap.loaded && !anySignIn(cap) && <div data-testid="no-signin-methods" className="rounded-xl bg-[var(--warning)]/10  border border-[var(--warning)]/40 p-3 text-sm text-[var(--text)] font-arabic-body mb-4">{tr("لا توجد وسيلة دخول مهيأة حالياً. حاول لاحقاً أو تواصل مع الدعم.")}</div>}
 
                 {safeMfaChallenge ? <form noValidate onSubmit={submitMfa} className="space-y-3" data-testid="mfa-login-form">
                     <div className="rounded-xl bg-[var(--primary-tint-bg)] border border-[var(--border)] p-3 text-xs text-[var(--text)] font-arabic-body">{tr("أدخل رمز تطبيق المصادقة المكوّن من 6 أرقام أو أحد رموز الاسترداد. ينتهي الطلب خلال 5 دقائق.")}</div>
-                    <input aria-label={tr("رمز التحقق أو رمز الاسترداد")} data-testid="mfa-login-code" name="one-time-code" autoComplete="one-time-code" inputMode="numeric" ref={mfaCodeRef} required value={safeMfaCode} onChange={(e) => setMfaCode(safeCode(eventValue(e)))} placeholder={tr("رمز التحقق أو رمز الاسترداد")} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-center tracking-[0.15em] text-sm text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30" />
+                    <input aria-label={tr("رمز التحقق أو رمز الاسترداد")} aria-invalid={errField === "mfa" || undefined} aria-describedby={errField === "mfa" ? "login-error" : undefined} dir="ltr" data-testid="mfa-login-code" name="one-time-code" autoComplete="one-time-code" inputMode="numeric" ref={mfaCodeRef} required value={safeMfaCode} onChange={(e) => { clearFieldErr(); setMfaCode(safeCode(eventValue(e))); }} placeholder={tr("رمز التحقق أو رمز الاسترداد")} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-center tracking-[0.15em] text-sm text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30" />
                     <Button type="submit" data-testid="mfa-login-submit" disabled={safeBusy} style={{ width: "100%" }}>{safeBusy ? t("loading") : tr("تأكيد التحقق")}</Button>
                     <button type="button" onClick={() => { safeClearMfa(); setMfaCode(""); }} className="w-full text-xs text-[var(--text-muted)] font-arabic-body">{tr("العودة إلى تسجيل الدخول")}</button>
                 </form> : <>{!cap.loaded && !capFailed ? <div className="space-y-3" data-testid="providers-loading"><Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={safeEmailInput} onChange={(v) => setEmail(safeStr(v, 254))} testid="otp-email" /><p className="text-xs text-center text-[var(--text-muted)] font-arabic-body">{tr("جارٍ التحقق من وسائل الدخول المتاحة… اكتب بريدك الآن ولن يضيع.")}</p></div> : effectiveOtpMode ? <form noValidate onSubmit={safeOtpSent ? submitOtp : requestOtp} className="space-y-3" data-testid="email-otp-form">
-                    <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={safeEmailInput} onChange={(v) => { setEmail(safeStr(v, 254)); setOtpSent(false); setOtpCode(""); }} testid="otp-email" />
+                    <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={safeEmailInput} onChange={(v) => { clearFieldErr(); setEmail(safeStr(v, 254)); setOtpSent(false); setOtpCode(""); }} testid="otp-email" invalid={errField === "email"} />
                     {otpCountryOpen ? <select aria-label={tr("الدولة")} data-testid="otp-country" value={safeOtpCountry} onChange={(e) => { otpCountryTouchedRef.current = true; setOtpCountry(eventValue(e)); setOtpSent(false); setOtpCode(""); }} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-sm text-[var(--text)] font-arabic-body outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30">
                         <option value="EG">{tr("مصر")}</option>
                         <option value="SA">{tr("السعودية")}</option>
@@ -516,26 +542,32 @@ export function LoginPage() {
                         <option value="BH">{tr("البحرين")}</option>
                         <option value="OM">{tr("عُمان")}</option>
                     </select> : <p className="text-xs text-center text-[var(--text-muted)] font-arabic-body" data-testid="otp-country-summary">{tr("الدولة")}: {tr({ EG: "مصر", SA: "السعودية", AE: "الإمارات", KW: "الكويت", QA: "قطر", BH: "البحرين", OM: "عُمان" }[safeOtpCountry] || safeOtpCountry)} <button type="button" data-testid="otp-country-change" onClick={() => setOtpCountryOpen(true)} className="text-[var(--primary-text)] font-bold">{tr("تغيير")}</button></p>}
-                    {safeOtpSent && <input aria-label={tr("رمز التحقق المرسل إلى بريدك")} data-testid="otp-code" name="one-time-code" autoComplete="one-time-code" inputMode="numeric" ref={otpCodeRef} required value={safeOtpCode} onChange={(e) => setOtpCode(safeCode(eventValue(e)))} placeholder={tr("رمز التحقق المرسل إلى بريدك")} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-center tracking-[0.15em] text-sm text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30" />}
+                    {safeOtpSent && <input aria-label={tr("رمز التحقق المرسل إلى بريدك")} aria-invalid={errField === "otp" || undefined} aria-describedby={errField === "otp" ? "login-error" : undefined} dir="ltr" maxLength={6} data-testid="otp-code" name="one-time-code" autoComplete="one-time-code" inputMode="numeric" ref={otpCodeRef} required value={safeOtpCode} onChange={(e) => { clearFieldErr(); setOtpCode(safeCode(eventValue(e)).replace(/\D/g, "").slice(0, 6)); }} placeholder={tr("رمز التحقق المرسل إلى بريدك")} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-center tracking-[0.15em] text-sm text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30" />}
                     <Button type="submit" data-testid="otp-submit" disabled={safeBusy} style={{ width: "100%" }}>{safeBusy ? t("loading") : safeOtpSent ? tr("تأكيد الرمز والدخول") : tr("إرسال رمز الدخول إلى بريدي")}</Button>
                     {safeOtpSent && <p data-testid="otp-sent-to" className="text-xs text-center text-[var(--text-muted)] font-arabic-body">{tr("أُرسل رمز الدخول إلى")} <span dir="ltr">{maskEmail(safeEmailInput)}</span></p>}
                     {safeOtpSent && <button type="button" data-testid="otp-resend" disabled={otpCooldown > 0 || safeBusy} onClick={requestOtp} className="w-full text-xs text-[var(--primary-text)] font-bold font-arabic-body disabled:opacity-50">{otpCooldown > 0 ? `${tr("إعادة إرسال الرمز")} (${otpCooldown})` : tr("إعادة إرسال الرمز")}</button>}
                     <p className="text-xs text-center text-[var(--text-muted)] font-arabic-body">{tr("بدون كلمة مرور: يصلك رمز دخول على بريدك، والحساب الجديد يُنشأ تلقائياً عند أول دخول.")}</p>
                 </form> : showPassword ? <form noValidate onSubmit={submit} className="space-y-3">
-                    <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={safeEmailInput} onChange={(v) => setEmail(safeStr(v, 254))} testid="login-email" />
+                    <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={safeEmailInput} onChange={(v) => { clearFieldErr(); setEmail(safeStr(v, 254)); }} testid="login-email" invalid={errField === "email"} />
                     <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                         <Lock className="w-4 h-4 text-[var(--text-muted)]" />
-                        <input aria-label={t("password")} data-testid="login-password" name="password" autoComplete="current-password" type={safeShowPw ? "text" : "password"} required value={safePassword} onChange={(e) => { const v = eventValue(e); setPassword(v); }} placeholder={t("password")} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
+                        <input aria-label={t("password")} aria-invalid={errField === "password" || undefined} aria-describedby={errField === "password" ? "login-error" : undefined} data-testid="login-password" name="password" autoComplete="current-password" type={safeShowPw ? "text" : "password"} required value={safePassword} onChange={(e) => { clearFieldErr(); const v = eventValue(e); setPassword(v); }} placeholder={t("password")} className="flex-1 min-w-0 w-full bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
                         <button type="button" onClick={() => setShowPw(!safeShowPw)} aria-label={tr(safeShowPw ? "إخفاء كلمة المرور" : "إظهار كلمة المرور")} aria-pressed={safeShowPw} className="text-[var(--text-muted)] p-2 -m-1">{safeShowPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
                     </div>
-                    {cap.passwordReset && <div className="flex justify-end"><Link to={returnTo !== "/" ? `/forgot-password?returnTo=${encodeURIComponent(returnTo)}` : "/forgot-password"} data-testid="forgot-password-link" className="text-xs text-[var(--primary-text)] font-bold font-arabic-body">{t("forgot_password")}</Link></div>}
+                    {cap.passwordReset && <div className="flex justify-end"><Link to={returnTo !== "/" ? `${authBase(returnTo)}/forgot-password?returnTo=${encodeURIComponent(returnTo)}` : `${authBase(returnTo)}/forgot-password`} data-testid="forgot-password-link" className="text-xs text-[var(--primary-text)] font-bold font-arabic-body">{t("forgot_password")}</Link></div>}
                     <Button type="submit" data-testid="login-submit" disabled={safeBusy} style={{ width: "100%" }}>{safeBusy ? t("loading") : t("login")}</Button>
                 </form> : null}
                 {showOtp && showPassword && <button type="button" data-testid="auth-mode-toggle" onClick={() => { setOtpMode(!effectiveOtpMode); setErr(""); }} className="w-full mt-3 text-xs text-[var(--primary-text)] font-bold font-arabic-body">{effectiveOtpMode ? tr("الدخول بكلمة المرور بدلاً من ذلك") : tr("الدخول برمز يصلك على البريد بدلاً من ذلك")}</button>}
-                <SocialLoginButtons cap={cap} /></>}
+                <SocialLoginButtons cap={cap} />
+                {cap.loaded && cap.stagingTestLogin && <form noValidate onSubmit={submitStaging} className="space-y-3 mt-4 rounded-xl border border-dashed border-[var(--warning)]/60 p-3" data-testid="staging-login-form">
+                    <p className="text-xs text-center text-[var(--text-muted)] font-arabic-body">{tr("دخول حساب اختبار Staging (بيئة الاختبار فقط)")}</p>
+                    <Field icon={Mail} type="email" autoComplete="email" name="staging-email" placeholder={t("email")} value={safeEmailInput} onChange={(v) => setEmail(safeStr(v, 254))} testid="staging-login-email" />
+                    <input aria-label={tr("رمز دخول حساب الاختبار")} data-testid="staging-login-secret" name="staging-secret" autoComplete="off" type="password" required value={stagingSecret} onChange={(e) => setStagingSecret(eventValue(e).slice(0, 512))} placeholder={tr("رمز دخول حساب الاختبار")} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-sm text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30" />
+                    <Button type="submit" data-testid="staging-login-submit" disabled={safeBusy} style={{ width: "100%" }}>{safeBusy ? t("loading") : tr("دخول حساب الاختبار")}</Button>
+                </form>}</>}
 
                 <div className="text-center mt-5 text-sm font-arabic-body text-[var(--text-muted)]">
-                    {t("no_account")} <Link to={returnTo !== "/" ? `/register?returnTo=${encodeURIComponent(returnTo)}` : "/register"} data-testid="goto-register" className="text-[var(--primary-text)] font-bold">{t("register")}</Link>
+                    {t("no_account")} <Link to={returnTo !== "/" ? `${authBase(returnTo)}/register?returnTo=${encodeURIComponent(returnTo)}` : `${authBase(returnTo)}/register`} data-testid="goto-register" className="text-[var(--primary-text)] font-bold">{t("register")}</Link>
                 </div>
             </div>
         </div>
@@ -576,7 +608,12 @@ export function RegisterPage() {
         const raw = searchParams.get("ref");
         return typeof raw === "string" && /^[A-Za-z0-9_-]{6,32}$/.test(raw.trim());
     });
-    const [referralInput, setReferralInput] = useState("");
+    // Seed once from the invite link; the field is then fully the
+    // user's — clearing it must opt out, not snap back to ?ref=.
+    const [referralInput, setReferralInput] = useState(() => {
+        const raw = searchParams.get("ref");
+        return typeof raw === "string" && /^[A-Za-z0-9_-]{6,32}$/.test(raw.trim()) ? raw.trim() : "";
+    });
     const [consent, setConsent] = useState(false);
     const [countries, setCountries] = useState([]);
     const [countriesFailed, setCountriesFailed] = useState(false);
@@ -586,7 +623,7 @@ export function RegisterPage() {
     const signupStartedRef = useRef(false);
     const submitRef = useRef(false);
     const refParam = (() => { const raw = searchParams.get("ref"); return typeof raw === "string" && /^[A-Za-z0-9_-]{6,32}$/.test(raw.trim()) ? raw.trim() : ""; })();
-    const referralCode = (() => { const raw = referralInput || refParam; return typeof raw === "string" && /^[A-Za-z0-9_-]{6,32}$/.test(raw.trim()) ? raw.trim() : ""; })();
+    const referralCode = (() => { const raw = referralInput; return typeof raw === "string" && /^[A-Za-z0-9_-]{6,32}$/.test(raw.trim()) ? raw.trim() : ""; })();
     const referralOpenedRef = useRef(false);
     useEffect(() => {
         // Invitee opened an invite link: record the open once
@@ -671,7 +708,7 @@ export function RegisterPage() {
                 const payload = referralOpenPayload(referralCode);
                 if (payload) { try { await rawApi.post("/referral/open", payload); } catch (_) {} }
             }
-            nav(postAuthDestination(returnTo, signedIn));
+            nav(postAuthDestination(returnTo, signedIn), { replace: true });
         } catch (e) {
             setErr(errMsg(e));
         } finally { setBusy(false); submitRef.current = false; }
@@ -697,7 +734,7 @@ export function RegisterPage() {
                 : cap.loaded && !cap.passwordRegister ? (
                     <div data-testid="register-password-unavailable" className="rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] p-4 text-sm text-[var(--text)] font-arabic-body space-y-3">
                         <p>{tr("إنشاء الحساب بكلمة مرور غير مفعّل حالياً. أنشئ حسابك برمز يصلك على بريدك أو بإحدى وسائل الدخول التالية.")}</p>
-                        {cap.emailOtp && <Link to={returnTo !== "/" ? `/login?returnTo=${encodeURIComponent(returnTo)}` : "/login"} data-testid="register-otp-cta" className="block text-center bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm font-arabic">{tr("إنشاء حساب برمز البريد")}</Link>}
+                        {cap.emailOtp && <Link to={returnTo !== "/" ? `${authBase(returnTo)}/login?returnTo=${encodeURIComponent(returnTo)}` : `${authBase(returnTo)}/login`} data-testid="register-otp-cta" className="block text-center bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm font-arabic">{tr("إنشاء حساب برمز البريد")}</Link>}
                     </div>
                 ) : (
                 <form onSubmit={submit} className="space-y-3">
@@ -708,7 +745,7 @@ export function RegisterPage() {
 
                     <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                         <Globe className="w-4 h-4 text-[var(--text-muted)]" />
-                        <select aria-label={tr("الدولة")} data-testid="reg-country" name="country" autoComplete="country" value={safeForm.country_code} onChange={(e) => { const v = eventValue(e); if (safeCountries.some((c) => c.code === v) || SUPPORTED_COUNTRIES.includes(v)) { countryTouchedRef.current = true; updForm({ country_code: v, city: "", phone: "" }); } }} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body">
+                        <select aria-label={tr("الدولة")} data-testid="reg-country" name="country" autoComplete="country" value={safeForm.country_code} onChange={(e) => { const v = eventValue(e); if (safeCountries.some((c) => c.code === v) || SUPPORTED_COUNTRIES.includes(v)) { countryTouchedRef.current = true; updForm({ country_code: v, city: "", phone: "" }); } }} className="flex-1 min-w-0 w-full bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body">
                             {safeCountries.length && !safeCountries.some((c) => c.code === safeForm.country_code) && (
                                 <option value={safeForm.country_code}>{safeForm.country_code}</option>
                             )}
@@ -731,22 +768,25 @@ export function RegisterPage() {
                     <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                         <MapPin className="w-4 h-4 text-[var(--text-muted)]" />
                         {cur.cities.length ? (
-                        <select aria-label={tr("المدينة")} data-testid="reg-city" name="city" autoComplete="address-level2" value={safeForm.city} onChange={(e) => { const v = eventValue(e); updForm({ city: cur.cities.some((ct) => ct.name_ar === v) ? v : "" }); }} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body">
+                        <select aria-label={tr("المدينة")} data-testid="reg-city" name="city" autoComplete="address-level2" value={safeForm.city} onChange={(e) => { const v = eventValue(e); updForm({ city: cur.cities.some((ct) => ct.name_ar === v) ? v : "" }); }} className="flex-1 min-w-0 w-full bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body">
                             <option value="">{tr("اختر المدينة")}</option>
                             {cur.cities.map((ct) => <option key={ct.name_ar} value={ct.name_ar}>{ct.name_ar}</option>)}
                         </select>
                         ) : (
-                        <input aria-label={tr("المدينة")} data-testid="reg-city" name="city" autoComplete="address-level2" value={safeForm.city} onChange={(e) => updForm({ city: safeStr(eventValue(e), 100) })} placeholder={tr("المدينة (اختياري)")} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
+                        <input aria-label={tr("المدينة")} data-testid="reg-city" name="city" autoComplete="address-level2" value={safeForm.city} onChange={(e) => updForm({ city: safeStr(eventValue(e), 100) })} placeholder={tr("المدينة (اختياري)")} className="flex-1 min-w-0 w-full bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
                         )}
                     </div>
 
-                    <Field icon={User} autoComplete="off" name="referral" placeholder={tr("كود الدعوة (اختياري)")} value={referralInput || refParam} onChange={(v) => setReferralInput(safeStr(v, 64).replace(/[^A-Za-z0-9_-]/g, ""))} testid="reg-referral" required={false} />
+                    <Field icon={User} autoComplete="off" name="referral" placeholder={tr("كود الدعوة (اختياري)")} value={referralInput} onChange={(v) => setReferralInput(safeStr(v, 64).replace(/[^A-Za-z0-9_-]/g, ""))} testid="reg-referral" required={false} />
                     </>}
 
 
                     <label className="flex items-start gap-2 text-xs text-[var(--text-muted)] font-arabic-body">
                         <input type="checkbox" data-testid="reg-consent" checked={consent === true} onChange={(e) => setConsent(e.target.checked === true)} className="mt-0.5" />
-                        <span>{tr("أوافق على")} <Link to="/terms" className="text-[var(--primary-text)] font-bold">{tr("الشروط والأحكام")}</Link> {tr("و")} <Link to="/privacy" className="text-[var(--primary-text)] font-bold">{tr("سياسة الخصوصية")}</Link></span>
+                        {/* New tab: reading the policy must not unmount
+                            the half-filled register form (or toggle the
+                            consent checkbox via the wrapping label). */}
+                        <span>{tr("أوافق على")} <Link to="/terms" target="_blank" rel="noreferrer" data-testid="reg-terms-link" className="text-[var(--primary-text)] font-bold">{tr("الشروط والأحكام")}</Link> {tr("و")} <Link to="/privacy" target="_blank" rel="noreferrer" data-testid="reg-privacy-link" className="text-[var(--primary-text)] font-bold">{tr("سياسة الخصوصية")}</Link></span>
                     </label>
                     <Button type="submit" data-testid="reg-submit" disabled={safeBusy} style={{ width: "100%" }}>
                         {safeBusy ? t("loading") : t("register")}
@@ -757,7 +797,7 @@ export function RegisterPage() {
                 <SocialLoginButtons cap={cap} />
 
                 <div className="text-center mt-5 text-sm font-arabic-body text-[var(--text-muted)]">
-                    {t("already_have_account")} <Link to={returnTo !== "/" ? `/login?returnTo=${encodeURIComponent(returnTo)}` : "/login"} data-testid="goto-login" className="text-[var(--primary-text)] font-bold">{t("login")}</Link>
+                    {t("already_have_account")} <Link to={returnTo !== "/" ? `${authBase(returnTo)}/login?returnTo=${encodeURIComponent(returnTo)}` : `${authBase(returnTo)}/login`} data-testid="goto-login" className="text-[var(--primary-text)] font-bold">{t("login")}</Link>
                 </div>
             </div>
         </div>
@@ -768,7 +808,7 @@ export function ForgotPasswordPage() {
     const { t, tr } = useI18n();
     const [searchParams] = useSafeSearchParams();
     const returnTo = sanitizeReturnTo(searchParams.get("returnTo")) || "/";
-    const loginHref = returnTo !== "/" ? `/login?returnTo=${encodeURIComponent(returnTo)}` : "/login";
+    const loginHref = returnTo !== "/" ? `${authBase(returnTo)}/login?returnTo=${encodeURIComponent(returnTo)}` : `${authBase(returnTo)}/login`;
     const { cap, failed: capFailed, retry: retryCap } = useCapabilities();
     const [email, setEmail] = useState("");
     const [sent, setSent] = useState(false);
@@ -848,7 +888,7 @@ function PasswordFieldWithStrength(props) {
             <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                 <Lock className="w-4 h-4 text-[var(--text-muted)]" />
                 <input aria-label={safePlaceholder} data-testid={safeTestid} name="new-password" autoComplete="new-password" type={safeShow ? "text" : "password"} required minLength={8} maxLength={PASSWORD_MAX} value={safeValue} onChange={safeOnChange} placeholder={safePlaceholder}
-                    className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
+                    className="flex-1 min-w-0 w-full bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
                 <button type="button" onClick={() => setShow(!safeShow)} aria-label={tr(safeShow ? "إخفاء كلمة المرور" : "إظهار كلمة المرور")} aria-pressed={safeShow} className="text-[var(--text-muted)] p-2 -m-1">
                     {safeShow ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -872,7 +912,7 @@ export function ResetPasswordPage() {
     const [params] = useSafeSearchParams();
     const token = safeToken(params.get("token"));
     const returnTo = sanitizeReturnTo(params.get("returnTo")) || "/";
-    const loginHref = returnTo !== "/" ? `/login?returnTo=${encodeURIComponent(returnTo)}` : "/login";
+    const loginHref = returnTo !== "/" ? `${authBase(returnTo)}/login?returnTo=${encodeURIComponent(returnTo)}` : `${authBase(returnTo)}/login`;
     const [passwordState, setPassword] = useState("");
     const [confirmState, setConfirmPw] = useState("");
     const [busy, setBusy] = useState(false);
@@ -898,7 +938,7 @@ export function ResetPasswordPage() {
         try {
             await api.post("/auth/reset-password", { token, new_password: password });
             setSuccess(true); setPassword(""); setConfirmPw("");
-            try { setTimeout(() => nav(loginHref), 2000); } catch (_) {}
+            try { setTimeout(() => nav(loginHref, { replace: true }), 2000); } catch (_) {}
         } catch (e) {
             setErr(errMsg(e) || tr("حدث خطأ، حاول لاحقاً"));
         } finally { setBusy(false); submitRef.current = false; }
@@ -918,12 +958,12 @@ export function ResetPasswordPage() {
                 ) : !token ? (
                     <div data-testid="reset-no-token" className="rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] p-4 text-sm text-[var(--text)] font-arabic-body space-y-3 text-center">
                         <p>{tr("رابط إعادة التعيين غير صالح أو منتهٍ. اطلب رابطاً جديداً.")}</p>
-                        <Link to="/forgot-password" data-testid="reset-request-new" className="block bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm font-arabic">{tr("طلب رابط جديد")}</Link>
+                        <Link to={`${authBase(returnTo)}/forgot-password`} data-testid="reset-request-new" className="block bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm font-arabic">{tr("طلب رابط جديد")}</Link>
                     </div>
                 ) : cap.loaded && !cap.passwordReset ? (
                     <div data-testid="reset-unavailable" className="rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] p-4 text-sm text-[var(--text)] font-arabic-body space-y-3 text-center">
                         <p>{tr("استعادة كلمة المرور غير مفعّلة حالياً. ادخل برمز يصلك على بريدك بدلاً من ذلك.")}</p>
-                        <Link to="/login" className="block bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm font-arabic">{tr("الدخول برمز البريد")}</Link>
+                        <Link to={loginHref} className="block bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm font-arabic">{tr("الدخول برمز البريد")}</Link>
                     </div>
                 ) : (
                     <form onSubmit={submit} className="space-y-3">
@@ -951,14 +991,15 @@ function Field(props) {
     const safeTestid = /^[A-Za-z0-9_-]{1,64}$/.test(rawTestid) ? rawTestid : undefined;
     const rawMin = get(props, "minLength");
     const safeMinLength = typeof rawMin === "number" && Number.isFinite(rawMin) ? Math.max(0, Math.min(1024, Math.floor(rawMin))) : undefined;
+    const safeInvalid = get(props, "invalid") === true;
     const rawRequired = get(props, "required");
     const safeRequired = rawRequired === undefined ? true : rawRequired === true;
     const safeAttr = (k) => { const v = safeStr(get(props, k), 64); return /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : undefined; };
     return (
         <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
             {SafeIcon ? <SafeIcon className="w-4 h-4 text-[var(--text-muted)]" /> : null}
-            <input aria-label={safePlaceholder} data-testid={safeTestid} type={safeType} name={safeAttr("name")} autoComplete={safeAttr("autoComplete")} required={safeRequired} minLength={safeMinLength} value={safeValue} onChange={safeOnChange} placeholder={safePlaceholder}
-                className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
+            <input aria-label={safePlaceholder} aria-invalid={safeInvalid || undefined} aria-describedby={safeInvalid ? "login-error" : undefined} dir={safeType === "email" || safeType === "tel" ? "ltr" : undefined} data-testid={safeTestid} type={safeType} name={safeAttr("name")} autoComplete={safeAttr("autoComplete")} required={safeRequired} minLength={safeMinLength} value={safeValue} onChange={safeOnChange} placeholder={safePlaceholder}
+                className="flex-1 min-w-0 w-full bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
         </div>
     );
 }

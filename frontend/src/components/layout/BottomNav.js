@@ -3,7 +3,7 @@ import { Home, Film, MessageCircle, User, Plus, Search, Heart, List, Bell, Coins
 import { CHROME, compactChromeOf, swipeSectionIndexOf } from "@/lib/chromeMotion";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import api from "@/lib/api";
+import { subscribeBadgeSummary } from "@/lib/badgeSummaryClient";
 import { tr, useI18n } from "@/contexts/I18nContext";
 import { barePathOf } from "@/lib/barePath";
 
@@ -119,23 +119,20 @@ export default function BottomNav() {
     }, [sheetOpen]);
 
     useEffect(() => {
-        if (!user) {
+        // Shared badge-summary poller (one request shared with the
+        // bell, same 15s cadence). The old code fetched the full
+        // conversation list and summed `unread` over `items` --
+        // fields the server never sends ({conversations} +
+        // unread_count), so this badge was always 0.
+        const userKey = user && typeof user === "object"
+            ? String(user.id || user.user_id || user.email || "") : "";
+        if (!userKey) {
             setUnread(0);
             return undefined;
         }
-        const fetchUnread = async () => {
-            try {
-                const { data } = await api.get("/chat/conversations");
-                const rows = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
-                setUnread(rows.reduce((sum, conversation) => {
-                    const n = Number(conversation?.unread);
-                    return sum + (Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0);
-                }, 0));
-            } catch (_) {}
-        };
-        fetchUnread();
-        const id = setInterval(() => { if (!document.hidden) fetchUnread(); }, 15000);
-        return () => clearInterval(id);
+        return subscribeBadgeSummary(userKey, (summary) => {
+            setUnread(summary ? summary.chatUnread : 0);
+        });
     }, [user]);
 
     // Country-prefixed routes (/eg, /eg/profile) are the same tabs:
@@ -250,11 +247,11 @@ export default function BottomNav() {
                 aria-current={active ? "page" : undefined}
                 aria-haspopup="dialog"
                 {...longPressProps}
-                className="min-h-11 relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 py-1 transition-transform [transition-duration:120ms] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-3xl"
+                className="min-h-11 relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 py-1 transition-transform [transition-duration:120ms] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-full"
             >
                 <div
                     data-testid={`nav-icon-${key}`}
-                    className="shaary-nav-icon relative flex h-8 min-w-8 items-center justify-center rounded-2xl px-2 transition-colors duration-200"
+                    className="shaary-nav-icon relative flex h-8 min-w-8 items-center justify-center rounded-full px-2 transition-colors duration-200"
                     style={{ backgroundColor: active && !pill ? "var(--nav-active-bg)" : "transparent" }}
                 >
                     <Icon
@@ -264,12 +261,12 @@ export default function BottomNav() {
                         fill="none"
                     />
                     {badge > 0 && (
-                        <span data-testid={`nav-badge-${key}`} className="absolute -end-2 -top-1.5 flex h-[22px] min-w-[22px] items-center justify-center rounded-full px-1 text-[12px] font-bold leading-none ring-2 ring-[var(--surface)]" style={{ backgroundColor: "var(--notify)", color: "var(--on-notify)" }}>
+                        <span data-testid={`nav-badge-${key}`} className="absolute -end-1 -top-1.5 flex h-[22px] min-w-[22px] max-w-[44px] items-center justify-center rounded-full px-1 text-[12px] font-bold leading-none ring-2 ring-[var(--surface)]" style={{ backgroundColor: "var(--notify)", color: "var(--on-notify)" }}>
                             {badge > 99 ? "99+" : badge}
                         </span>
                     )}
                 </div>
-                <span className="shaary-nav-label font-arabic text-[12px] font-bold leading-tight" style={{ color: active ? "var(--primary-text)" : "var(--nav-inactive-fg)" }}>
+                <span className="shaary-nav-label max-w-full truncate whitespace-nowrap px-0.5 font-arabic text-[12px] font-bold leading-tight" style={{ color: active ? "var(--primary-text)" : "var(--nav-inactive-fg)" }}>
                     {label}
                 </span>
             </Link>
@@ -277,8 +274,12 @@ export default function BottomNav() {
     };
 
     return (
-        <nav data-testid="bottom-nav" className="fixed inset-x-3 z-50 mx-auto w-auto max-w-xl lg:hidden" dir={isRTL ? "rtl" : "ltr"}
-            style={{ bottom: "calc(12px + env(safe-area-inset-bottom, 0px))" }}>
+        <nav data-testid="bottom-nav" className="fixed z-50 mx-auto w-auto max-w-xl lg:hidden" dir={isRTL ? "rtl" : "ltr"}
+            style={{
+                bottom: "calc(12px + env(safe-area-inset-bottom, 0px))",
+                left: "calc(12px + env(safe-area-inset-left, 0px))",
+                right: "calc(12px + env(safe-area-inset-right, 0px))",
+            }}>
             <div className="relative">
                 <div
                     ref={barRef}
@@ -333,7 +334,7 @@ export default function BottomNav() {
                     onClick={(e) => { if (e.target === e.currentTarget) setSheetOpen(false); }}>
                     <div data-testid="nav-shortcut-sheet" role="dialog" aria-modal="true"
                         aria-label={tr("المزيد")}
-                        className="shaary-shortcut-sheet w-full max-w-xl rounded-t-[28px] border border-[var(--border)] bg-[var(--surface)] px-4 pt-3"
+                        className="shaary-shortcut-sheet max-h-[calc(100dvh-24px)] w-full max-w-xl overflow-y-auto rounded-t-[28px] border border-[var(--border)] bg-[var(--surface)] px-4 pt-3"
                         style={{ paddingBottom: "calc(16px + env(safe-area-inset-bottom, 0px))" }}>
                         <div aria-hidden="true" className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-[var(--border-strong)]" />
                         <div className="mb-2 flex items-center justify-between">

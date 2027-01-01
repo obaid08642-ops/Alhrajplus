@@ -266,7 +266,7 @@ function AuthHeader(props) {
 // toggle when email OTP is unconfigured. A failed fetch leaves
 // every method closed and the screen offers an honest retry.
 function useProviders() {
-  const [providers, setProviders] = useState({ google: false, apple: false, appleNative: false, x: false, snapchat: false, telegram: false, emailOtp: false, password: false, passwordLogin: false, passwordRegister: false, passwordReset: false });
+  const [providers, setProviders] = useState({ google: false, apple: false, appleNative: false, x: false, snapchat: false, telegram: false, emailOtp: false, password: false, passwordLogin: false, passwordRegister: false, passwordReset: false, stagingTestLogin: false });
   const [providersState, setProvidersState] = useState("loading");
   const aliveRef = useRef(true);
   const load = useCallback(() => {
@@ -407,6 +407,7 @@ export function LoginScreen(props) {
   const login = field(auth, "login");
   const requestEmailOtp = field(auth, "requestEmailOtp");
   const verifyEmailOtp = field(auth, "verifyEmailOtp");
+  const stagingLogin = field(auth, "stagingLogin");
   const refresh = field(auth, "refresh");
   const mfaChallenge = field(auth, "mfaChallenge");
   const verifyMfa = field(auth, "verifyMfa");
@@ -423,9 +424,11 @@ export function LoginScreen(props) {
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [otpCooldown, setOtpCooldown] = useState(0);
+  const [stagingSecret, setStagingSecret] = useState("");
   const { providers, providersState, reloadProviders } = useProviders();
   const passwordAvailable = providers.passwordLogin === true;
   const emailOtpAvailable = providers.emailOtp === true;
+  const stagingAvailable = providers.stagingTestLogin === true;
   // Default to the OTP form when password is not a configured
   // capability; never present the dead password form (U-119).
   useEffect(() => {
@@ -525,7 +528,9 @@ export function LoginScreen(props) {
         }
       } catch (_) {}
     } catch (e) {
-      if (aliveRef.current) setErr(errorTextOf(e, t("حدث خطأ. حاول مرة أخرى.")));
+      if (field(e, "appealUrl") === "/ban-appeal") {
+        try { navigation.navigate("BanAppeal"); } catch (_) {}
+      } else if (aliveRef.current) setErr(errorTextOf(e, t("حدث خطأ. حاول مرة أخرى.")));
     } finally {
       busyRef.current = false;
       if (aliveRef.current) setBusy(false);
@@ -576,6 +581,27 @@ export function LoginScreen(props) {
     try {
       await asyncCallOf(requestEmailOtp, safeEmail);
       if (aliveRef.current) { setOtpCode(""); setOtpCooldown(60); }
+    } catch (e) {
+      if (aliveRef.current) setErr(errorTextOf(e, t("حدث خطأ. حاول مرة أخرى.")));
+    } finally {
+      busyRef.current = false;
+      if (aliveRef.current) setBusy(false);
+    }
+  };
+  const submitStaging = async () => {
+    if (busyRef.current) return; // double-tap staging guard
+    const safeEmail = textOf(email, 254).trim();
+    if (!safeEmail || !textOf(stagingSecret, 512)) {
+      setErr(t("حدث خطأ. حاول مرة أخرى."));
+      return;
+    }
+    busyRef.current = true;
+    setErr("");
+    setBusy(true);
+    try {
+      const result = plainCopyOf(await asyncCallOf(stagingLogin, safeEmail, textOf(stagingSecret, 512)));
+      setStagingSecret("");
+      await resumeOrHome(navigation, result, routeParams);
     } catch (e) {
       if (aliveRef.current) setErr(errorTextOf(e, t("حدث خطأ. حاول مرة أخرى.")));
     } finally {
@@ -652,7 +678,7 @@ export function LoginScreen(props) {
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تأكيد التحقق")} accessibilityState={{ disabled: busy, busy }} onPress={submitMfa} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-mfa-submit"><Text style={styles.btnText}>{busy ? "..." : t("تأكيد التحقق")}</Text></TouchableOpacity>
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة إلى تسجيل الدخول")} onPress={() => { try { callOf(clearMfaChallenge); } catch (_) {} setMfaCode(""); }} style={styles.linkWrap} testID="mobile-mfa-back"><Text style={styles.linkText}>{t("العودة إلى تسجيل الدخول")}</Text></TouchableOpacity>
                     </> : <><ProvidersNotice state={providersState} providers={providers} onRetry={reloadProviders} />
-                    {(passwordAvailable || emailOtpAvailable) && <TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={palette.textMuted} value={email} maxLength={254} onChangeText={(v) => setEmail(textOf(v, 254))} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel={t("البريد الإلكتروني")} keyboardType="email-address" style={styles.input} testID="mobile-login-email"
+                    {(passwordAvailable || emailOtpAvailable || stagingAvailable) && <TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={palette.textMuted} value={email} maxLength={254} onChangeText={(v) => setEmail(textOf(v, 254))} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel={t("البريد الإلكتروني")} keyboardType="email-address" style={styles.input} testID="mobile-login-email"
                         returnKeyType={otpMode ? "send" : "next"}
                         onSubmitEditing={() => (otpMode ? submitOtp() : passwordRef.current?.focus())} />}
                     {passwordAvailable && !otpMode && <><TextInput placeholder={t("كلمة المرور")} placeholderTextColor={palette.textMuted} value={password} maxLength={256} onChangeText={(v) => setPassword(textOf(v, 256))} secureTextEntry autoComplete="current-password" textContentType="password" accessibilityLabel={t("كلمة المرور")} style={styles.input} testID="mobile-login-password"
@@ -683,6 +709,11 @@ export function LoginScreen(props) {
 
                     <View style={styles.divider}><View style={styles.line} /><Text style={styles.dividerText}>{t("أو")}</Text><View style={styles.line} /></View>
                     <SocialButtons navigation={navigation} providers={providers} onSuccess={() => asyncCallOf(refresh)} />
+                    {stagingAvailable && <View testID="mobile-staging-login-form">
+                        <Text style={[styles.enableBioText, { textAlign: "center", marginVertical: 8 }]}>{t("دخول حساب اختبار Staging (بيئة الاختبار فقط)")}</Text>
+                        <TextInput placeholder={t("رمز دخول حساب الاختبار")} placeholderTextColor={palette.textMuted} value={stagingSecret} maxLength={512} onChangeText={(v) => setStagingSecret(textOf(v, 512))} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="off" accessibilityLabel={t("رمز دخول حساب الاختبار")} style={styles.input} testID="mobile-staging-login-secret" returnKeyType="go" onSubmitEditing={submitStaging} />
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("دخول حساب الاختبار")} accessibilityState={{ disabled: busy, busy }} onPress={submitStaging} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-staging-login-submit"><Text style={styles.btnText}>{busy ? "..." : t("دخول حساب الاختبار")}</Text></TouchableOpacity>
+                    </View>}
 
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إنشاء حساب")} onPress={() => go("Register", { returnTo: textOf(field(routeParams, "returnTo"), 80) || undefined, returnParams: paramsOf(field(routeParams, "returnParams")) })} style={styles.linkWrap}>
                         <Text style={styles.linkText}>{t("ليس لديك حساب؟")} <Text style={styles.linkStrong}>{t("إنشاء حساب")}</Text></Text>
@@ -976,6 +1007,18 @@ export function RegisterScreen(props) {
                         style={{ marginBottom: 10 }} />
 
                     <TextInput placeholder={t("كود الإحالة (اختياري)")} placeholderTextColor={palette.textMuted} value={form.referral_code} maxLength={64} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), referral_code: textOf(v, 64).trim() }))} autoCapitalize="characters" accessibilityLabel={t("كود الإحالة (اختياري)")} style={styles.input} testID="register-referral-input" /></>}
+
+                    {/* Legal pages before creating the account (web
+                        register parity): each opens the complete
+                        StaticPage; back returns to this form intact. */}
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 16, marginBottom: 10 }}>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("الشروط والأحكام")} onPress={() => go("StaticPage", { slug: "terms" })} style={styles.linkWrap} testID="register-terms-link">
+                            <Text style={styles.linkText}>{t("الشروط والأحكام")}</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("سياسة الخصوصية")} onPress={() => go("StaticPage", { slug: "privacy" })} style={styles.linkWrap} testID="register-privacy-link">
+                            <Text style={styles.linkText}>{t("سياسة الخصوصية")}</Text>
+                        </TouchableOpacity>
+                    </View>
 
                     {(passwordAvailable || emailOtpAvailable) && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إنشاء حساب")} accessibilityState={{ disabled: busy, busy }} onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="register-submit">
                         <Text style={styles.btnText}>{busy ? "..." : (!passwordAvailable && emailOtpAvailable && !otpSent ? t("إرسال رمز إنشاء الحساب إلى بريدي") : t("إنشاء حساب"))}</Text>

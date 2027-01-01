@@ -142,6 +142,7 @@ export function MyApplicationsScreen(props) { const { palette } = useThemeMode()
     const [nextCursor, setNextCursor] = useState(null);
     const [hasMore, setHasMore] = useState(false);
     const [error, setError] = useState("");
+    const [statusFilter, setStatusFilter] = useState("");
     const path = tab === "inbox"
         ? "/users/me/job-applicants" : "/users/me/job-applications";
 
@@ -152,7 +153,8 @@ export function MyApplicationsScreen(props) { const { palette } = useThemeMode()
         if (current()) { setLoading(true); setError(""); }
         try {
             const response = await api.get(path,
-                { params: applicationPageParams() });
+                { params: { ...applicationPageParams(),
+                    ...(statusFilter ? { status: statusFilter } : {}) } });
             if (!current()) return;
             const state = pageStateOf(field(response, "data"));
             setRows(state.items);
@@ -163,15 +165,17 @@ export function MyApplicationsScreen(props) { const { palette } = useThemeMode()
             setRows([]); setNextCursor(null); setHasMore(false);
             setError(errorTextOf(e, t("تعذر تحميل البيانات")));
         } finally { if (current()) setLoading(false); }
-    }, [path, t, user]);
+    }, [path, t, user, statusFilter]);
 
     const loadMore = async () => {
         if (loadingMore || loadMoreRef.current || !hasMore) return; // double-tap loadMore guard
         loadMoreRef.current = true;
         if (aliveRef.current) setLoadingMore(true);
         try {
-            const response = await api.get(path, { params:
-                applicationPageParams({ cursor: nextCursor, offset: rows.length }) });
+            const response = await api.get(path, { params: {
+                ...applicationPageParams(
+                    { cursor: nextCursor, offset: rows.length }),
+                ...(statusFilter ? { status: statusFilter } : {}) } });
             if (!aliveRef.current) return;
             const state = pageStateOf(field(response, "data"));
             setRows((prev) => {
@@ -244,11 +248,33 @@ export function MyApplicationsScreen(props) { const { palette } = useThemeMode()
                     ? t("راجع الطلبات وحدّث حالتها — يصل المتقدم إشعار بكل تغيير")
                     : t("تابع حالة طلباتك خطوة بخطوة")}
             </Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}
+                testID="applications-status-filter"
+                contentContainerStyle={{ gap: 6, paddingBottom: 8 }}>
+                {[["", t("كل الحالات")],
+                  ...["submitted", "viewed", "shortlisted", "rejected",
+                      "hired", "withdrawn"].map((key) => [
+                      key, t(statusLabelOf(key))])].map(([key, label]) => (
+                    <TouchableOpacity key={key || "all"}
+                        testID={`applications-status-${key || "all"}`}
+                        accessibilityRole="button" accessibilityLabel={label}
+                        accessibilityState={{ selected: statusFilter === key }}
+                        onPress={() => setStatusFilter(key)}
+                        style={[styles.tab,
+                            statusFilter === key && styles.tabActive]}>
+                        <Text style={[styles.tabText,
+                            statusFilter === key && styles.tabTextActive]}>
+                            {label}
+                        </Text>
+                    </TouchableOpacity>
+                ))}
+            </ScrollView>
             {tab === "inbox" && <EmployerProfilePanelMobile />}
             {!!error && <Text accessibilityLiveRegion="polite" style={styles.errorText}>{textOf(error, 500)}</Text>}
             {!loading && !error && rows.length === 0 && (
                 <Text style={styles.empty}>
-                    {tab === "inbox" ? t("لا متقدمون بعد")
+                    {statusFilter ? t("لا نتائج مطابقة")
+                        : tab === "inbox" ? t("لا متقدمون بعد")
                         : t("لم تقدّم على أي وظيفة بعد")}
                 </Text>
             )}
@@ -379,14 +405,18 @@ export function CompanyScreen(props) { const { palette } = useThemeMode(); const
     const [company, setCompany] = useState(null);
     const [categories, setCategories] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [reloadKey, setReloadKey] = useState(0);
+    const [jobsBusy, setJobsBusy] = useState(false);
+    const user = safeUserOf(field(safeHookValue(useAuth), "user"));
 
     useEffect(() => {
         let active = true;
-        setLoading(true);
+        setLoading(true); setLoadFailed(false);
         if (!employerId) { setCompany(null); setCategories([]); setLoading(false); return () => { active = false; }; } // empty-id: no fetch
         Promise.allSettled([
             api.get(`/employers/${encodeURIComponent(employerId)}`,
-                { params: { country_code: country } }),
+                { params: { country_code: country, limit: 50, offset: 0 } }),
             api.get("/meta/categories",
                 { params: { lang, country_code: country } }),
         ]).then((results) => {
@@ -394,20 +424,74 @@ export function CompanyScreen(props) { const { palette } = useThemeMode(); const
             const emp = plainCopyOf(Array.isArray(results) ? results[0] : null);
             const cats = plainCopyOf(Array.isArray(results) ? results[1] : null);
             const empData = field(plainCopyOf(field(emp, "value")), "data");
-            setCompany(field(emp, "status") === "fulfilled" && empData && typeof empData === "object" && !Array.isArray(empData) ? plainCopyOf(empData) : null);
+            const ok = field(emp, "status") === "fulfilled" && empData && typeof empData === "object" && !Array.isArray(empData);
+            setLoadFailed(!ok);
+            setCompany(ok ? plainCopyOf(empData) : null);
             if (field(cats, "status") === "fulfilled") {
                 setCategories(itemsOf(field(plainCopyOf(field(cats, "value")), "data")));
             }
-        }).catch(() => {}).finally(() => { if (active) setLoading(false); });
+        }).catch(() => { if (active) setLoadFailed(true); })
+            .finally(() => { if (active) setLoading(false); });
         return () => { active = false; };
-    }, [employerId, country, lang]);
+    }, [employerId, country, lang, reloadKey]);
 
     if (loading) {
         return <View style={styles.center} testID="company-page"><Text style={styles.meta}>{t("جاري التحميل...")}</Text></View>;
     }
     if (!company) {
-        return <View style={styles.center} testID="company-page"><Text style={styles.meta}>{t("جهة التوظيف غير موجودة")}</Text></View>;
+        return (
+            <View style={styles.center} testID={loadFailed
+                ? "company-error" : "company-not-found"}>
+                <Text style={styles.meta}>
+                    {loadFailed ? t("تعذر تحميل البيانات")
+                        : t("جهة التوظيف غير موجودة")}
+                </Text>
+                {loadFailed ? (
+                    <TouchableOpacity testID="company-retry"
+                        accessibilityRole="button"
+                        accessibilityLabel={t("إعادة المحاولة")}
+                        onPress={() => setReloadKey((k) => k + 1)}
+                        style={styles.contactBtn}>
+                        <Text style={styles.contactBtnText}>
+                            {t("إعادة المحاولة")}
+                        </Text>
+                    </TouchableOpacity>
+                ) : (
+                    <TouchableOpacity testID="company-not-found-cta"
+                        accessibilityRole="button"
+                        accessibilityLabel={t("وظائف")}
+                        onPress={() => navigateOf(navigation,
+                            "CategoryListings", { categoryKey: "jobs" })}
+                        style={styles.contactBtn}>
+                        <Text style={styles.contactBtnText}>{t("وظائف")}</Text>
+                    </TouchableOpacity>
+                )}
+            </View>
+        );
     }
+    const loadMoreJobs = async () => {
+        const current = rowsOf(field(company, "active_jobs"));
+        if (jobsBusy || field(company, "jobs_has_more") !== true) return;
+        setJobsBusy(true);
+        try {
+            const { data } = await api.get(
+                `/employers/${encodeURIComponent(employerId)}`,
+                { params: { country_code: country, limit: 50,
+                    offset: current.length } });
+            const next = rowsOf(field(plainCopyOf(data), "active_jobs"));
+            setCompany((prev) => prev ? {
+                ...prev,
+                active_jobs_count: field(data, "active_jobs_count"),
+                jobs_has_more: field(data, "jobs_has_more") === true,
+                active_jobs: [...rowsOf(field(prev, "active_jobs")),
+                    ...next.filter((j) => !rowsOf(
+                        field(prev, "active_jobs"))
+                        .some((x) => idOf(field(x, "id"))
+                            === idOf(field(j, "id"))))],
+            } : prev);
+        } catch (_) { /* button stays for retry */ }
+        finally { setJobsBusy(false); }
+    };
     const jobsCat = plainCopyOf(rowsOf(categories).find((c) => textOf(field(c, "key"), 50) === "jobs"));
     const sectorLabel = (key) => {
         const wanted = textOf(key, 100);
@@ -462,10 +546,11 @@ export function CompanyScreen(props) { const { palette } = useThemeMode(); const
                 {!!textOf(field(company, "about"), 3000) && (
                     <Text style={styles.coverNote}>{textOf(field(company, "about"), 3000)}</Text>
                 )}
+                {String(field(user, "id") || "") !== String(companyId) && (
                 <TouchableOpacity style={styles.contactBtn} accessibilityRole="button" accessibilityLabel={t("تواصل")} accessibilityState={{ disabled: !companyId }} disabled={!companyId}
                     onPress={() => { if (companyId) navigateOf(navigation, "Chat", { to: companyId }); }}>
                     <Text style={styles.contactBtnText}>{t("تواصل")}</Text>
-                </TouchableOpacity>
+                </TouchableOpacity>)}
             </View>
             <Text style={styles.sectionTitle}>{t("الوظائف المفتوحة")}</Text>
             {activeJobs.map((job, jobIndex) => (
@@ -481,10 +566,33 @@ export function CompanyScreen(props) { const { palette } = useThemeMode(); const
                     <PriceDisplay listing={job} />
                 </TouchableOpacity>
             ))}
+            {field(company, "jobs_has_more") === true && (
+                <TouchableOpacity testID="company-jobs-more"
+                    accessibilityRole="button"
+                    accessibilityLabel={t("عرض المزيد")}
+                    accessibilityState={{ disabled: jobsBusy, busy: jobsBusy }}
+                    disabled={jobsBusy} onPress={loadMoreJobs}
+                    style={styles.loadMoreBtn}>
+                    <Text style={styles.loadMoreText}>
+                        {jobsBusy ? t("جاري التحميل...")
+                            : `${t("عرض المزيد")} (${activeJobs.length} / ${numberTextOf(Math.max(0, Math.floor(finiteOf(field(company, "active_jobs_count"), 0))))})`}
+                    </Text>
+                </TouchableOpacity>
+            )}
             {activeJobs.length === 0 && (
-                <Text style={styles.empty}>
-                    {t("لا وظائف مفتوحة حاليًا في دولتك")}
-                </Text>
+                <View testID="company-jobs-empty">
+                    <Text style={styles.empty}>
+                        {t("لا وظائف مفتوحة حاليًا في دولتك")}
+                    </Text>
+                    <TouchableOpacity testID="company-jobs-empty-cta"
+                        accessibilityRole="button"
+                        accessibilityLabel={t("وظائف")}
+                        onPress={() => navigateOf(navigation,
+                            "CategoryListings", { categoryKey: "jobs" })}
+                        style={styles.loadMoreBtn}>
+                        <Text style={styles.loadMoreText}>{t("وظائف")}</Text>
+                    </TouchableOpacity>
+                </View>
             )}
         </ScrollView>
     );

@@ -68,7 +68,9 @@ const parity = loadPure("src/routeParity.js", [
   assert.deepStrictEqual(calls[0][2], { q: "سيارة", country_code: "EG" });
 
   // Wiring: helpers are actually called from real screens.
-  assert.ok(read("src/screens/SearchScreen.js").includes("reportGuestSearchEvent(api"));
+  // Guest search signal now rides the coalesced searchLog queue
+  // (guest event only for guests, user event only signed-in).
+  assert.ok(read("src/screens/SearchScreen.js").includes("queueSearchLog(api"));
   assert.ok(read("src/screens/ListingDetailScreen.js").includes("reportShareOpen(api"));
   assert.ok(read("src/components/EarnedCoinsUpgradeModal.js").includes("fetchBoostQuote(api"));
   assert.ok(read("src/components/MyTrustDataPanelMobile.js").includes("fetchMyTrustBadges(api"));

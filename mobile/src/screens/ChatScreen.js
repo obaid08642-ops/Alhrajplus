@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useCallback, useMemo, useLayoutEffect } fr
 import { showFeedback } from "../feedbackStore";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useI18n } from "../I18nContext";
-import { View, Text, FlatList, TextInput, TouchableOpacity, Pressable, Image, ActivityIndicator, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, RefreshControl, Modal, Linking, PanResponder, Animated, Share, I18nManager, BackHandler } from "react-native";
+import { AppState, View, Text, FlatList, TextInput, TouchableOpacity, Pressable, Image, ActivityIndicator, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, RefreshControl, Modal, Linking, PanResponder, Animated, Share, I18nManager, BackHandler } from "react-native";
 import StandaloneFloatingTabBar from "../components/StandaloneFloatingTabBar";
 import { tabBarClearanceOf } from "../motionMath";
 
@@ -300,6 +300,7 @@ const s = makeStyles(palette);
   const insets = insetsOf(useSafeAreaInsets());
   const initialTo = idOf(recOf(recOf(route).params).to);
   const initialConvo = idOf(recOf(recOf(route).params).convo);
+  const deepConvoTriedRef = useRef(new Set());
   const initialListingRec = recOf(recOf(recOf(route).params).listing); const initialListing = idOf(initialListingRec.id) ? initialListingRec : null;
   const initialIncomingCallId = idOf(recOf(recOf(route).params).call_id);
   const initialIncomingCallerName = textOf(recOf(recOf(route).params).caller_name, 120);
@@ -369,8 +370,17 @@ const s = makeStyles(palette);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, user]);
+  const convosInFlightRef = useRef(false);
+  const convosQueuedRef = useRef(null);
   const loadConvos = useCallback(async () => {
     if (!user) { setLoadingConvos(false); return; }
+    // Coalesce: the 8s focus poll + focus reload must not stack
+    // duplicate concurrent list fetches on a slow network.
+    if (convosInFlightRef.current) {
+      convosQueuedRef.current = loadConvos;
+      return;
+    }
+    convosInFlightRef.current = true;
     try {
       const {
         data
@@ -382,7 +392,20 @@ const s = makeStyles(palette);
       // Notification deep link carries only the conversation id
       // (no peer id): open that exact thread once the list lands.
       if (initialConvo && !initialTo) {
-        const found = rows.find(c => c && c.id === initialConvo);
+        let found = rows.find(c => c && c.id === initialConvo);
+        if (!found && !deepConvoTriedRef.current.has(initialConvo)) {
+          // Archived or past the first inbox page: fetch that one
+          // thread directly instead of silently opening nothing.
+          deepConvoTriedRef.current.add(initialConvo);
+          try {
+            const one = await api.get("/chat/conversations", { params: { convo: initialConvo } });
+            const oneData = recOf(one).data;
+            const oneList = Array.isArray(oneData) ? oneData : (Array.isArray(recOf(oneData).conversations) ? recOf(oneData).conversations : []);
+            const oneRows = rowsOf(normalizeConversations(oneList));
+            found = oneRows.find(c => c && c.id === initialConvo);
+            if (found) setConvos(prev => prev.some(c => c && c.id === found.id) ? prev : [found, ...prev]);
+          } catch (_) { /* list stays usable */ }
+        }
         if (found && found.other_id) {
           setActiveOther({ id: found.other_id, name: found.other_name || t("مستخدم"), avatar: found.other_avatar || null });
           setActiveConvoId(initialConvo);
@@ -391,8 +414,12 @@ const s = makeStyles(palette);
     } catch (_) {
       setConvosError(true);
     } finally {
+      convosInFlightRef.current = false;
+      const queued = convosQueuedRef.current;
+      convosQueuedRef.current = null;
       setLoadingConvos(false);
       setRefreshing(false);
+      if (queued && queued !== loadConvos) queued();
     }
   }, [user, showArchived, initialConvo, initialTo, t]);
   const toggleConvoState = async (convo, patch) => {
@@ -426,7 +453,11 @@ const s = makeStyles(palette);
     // Inbox socket cannot connect (per-conversation DO), so poll
     // while focused — web parity — instead of a stale/error list
     // that only a manual retry could heal.
-    const timer = setInterval(loadConvos, 8000);
+    // Backgrounded app issues no polls; foreground refreshes via
+    // the badge poller poke + next tick, and focus reloads anyway.
+    const timer = setInterval(() => {
+      if (AppState.currentState === "active") loadConvos();
+    }, 8000);
     return () => clearInterval(timer);
   }, [loadConvos]);
   useFocusEffect(onConvosFocus);
@@ -1046,8 +1077,17 @@ const s = makeStyles(palette);
   }, [flushOutbox]);
 
   // Load history
+  const historyInFlightRef = useRef(false);
+  const historyQueuedRef = useRef(null);
+  const receiptSeqRef = useRef({ convoId: null, seq: 0 });
   const loadHistory = useCallback(async () => {
     if (!convoId) { setLoading(false); return; }
+    if (historyInFlightRef.current) {
+      // Conversation switch mid-flight: load the new thread next.
+      historyQueuedRef.current = loadHistory;
+      return;
+    }
+    historyInFlightRef.current = true;
     try {
       const {
         data
@@ -1063,15 +1103,29 @@ const s = makeStyles(palette);
       setHasMoreOlder(data?.has_more === true);
       const seq = Math.max(maxSeq(normalized),
         Number.isSafeInteger(data?.last_seq) ? data.last_seq : 0);
-      if (seq > 0) {
+      // Receipts are a WRITE: the disconnected 8s poll used to
+      // re-PUT the same read_seq forever. Only send when the tail
+      // actually advanced past what we already receipted.
+      if (receiptSeqRef.current.convoId !== convoId) {
+        receiptSeqRef.current = { convoId, seq: 0 };
+      }
+      if (seq > receiptSeqRef.current.seq) {
+        receiptSeqRef.current = { convoId, seq };
         wsSend({ type: "read", convo_id: convoId, seq });
         const body = receiptsBody(seq);
         const prevUnread = onReadOptimistic?.();
         if (body) api.put(`/chat/conversations/${encId(convoId)}/state`, body)
-          .catch(() => onReadRollback?.(prevUnread));
+          .catch(() => {
+            receiptSeqRef.current = { convoId, seq: 0 };
+            onReadRollback?.(prevUnread);
+          });
       }
     } catch (_) {} finally {
+      historyInFlightRef.current = false;
+      const queued = historyQueuedRef.current;
+      historyQueuedRef.current = null;
       setLoading(false);
+      if (queued && queued !== loadHistory) queued();
     }
   }, [convoId, wsSend]);
   const loadOlder = useCallback(async () => {
@@ -1107,7 +1161,10 @@ const s = makeStyles(palette);
   }, [other.id]);
     useEffect(() => { loadHistory(); loadPresence(); }, [loadHistory, loadPresence]);
   useEffect(() => {
-    const beat = () => { api.post("/chat/presence", {}).catch(() => {}); };
+    const beat = () => {
+      if (AppState.currentState !== "active") return;
+      api.post("/chat/presence", {}).catch(() => {});
+    };
     beat();
     const timer = setInterval(beat, 30000);
     return () => clearInterval(timer);
@@ -1142,7 +1199,9 @@ const s = makeStyles(palette);
   // channel reconnects so an intermittent socket cannot make chat appear dead.
   useEffect(() => {
     if (connected) return undefined;
-    const timer = setInterval(loadHistory, 8000);
+    const timer = setInterval(() => {
+      if (AppState.currentState === "active") loadHistory();
+    }, 8000);
     return () => clearInterval(timer);
   }, [connected, loadHistory]);
 
@@ -1166,11 +1225,17 @@ const s = makeStyles(palette);
     let active = true;
     (async () => {
       try {
-        const [{ data }, { data: callData }] = await Promise.all([
-          api.get(`/voice/calls/${encId(incomingCallId)}/signals`),
-          api.get(`/voice/calls/${encId(incomingCallId)}`),
-        ]);
-        const callRow = recOf(callData).call || {};
+        // Signals response carries the call row too: one request
+        // instead of two on the incoming-call recovery path (the
+        // separate GET remains only for an older server).
+        const { data } = await api.get(
+          `/voice/calls/${encId(incomingCallId)}/signals`);
+        let callRow = recOf(data).call || {};
+        if (!callRow.state) {
+          const { data: callData } = await api.get(
+            `/voice/calls/${encId(incomingCallId)}`);
+          callRow = recOf(callData).call || {};
+        }
         if (!active || callRow.state !== "ringing" || callRow.caller_id !== other.id) return;
         const isVideo = callRow.kind === "video" || incomingVideo === true;
         const recovered = { type: "call_invite", from: callRow.caller_id, convo_id: convoId, call_id: incomingCallId, data: { caller_name: incomingCallerName || other.name || "Shaary", video: isVideo } };
@@ -2351,7 +2416,7 @@ const s = makeStyles(palette);
 
             {/* Forward contact picker */}
             {forwardSrc && <ForwardPicker src={forwardSrc} onClose={() => setForwardSrc(null)} currentUser={user} onForwarded={() => { setForwardSrc(null); }} />}
-            <NativeVoiceCall visible={voiceCallVisible} video={callVideo} role={incomingCall ? "receiver" : "caller"} to={incomingCall?.from || other.id} convoId={convoId} callId={incomingCall?.call_id || outgoingCall?.call_id} signalingEvents={nativeCallSignals} name={other.name} incomingAccepted={incomingCallAccepted} systemMute={systemMute} onAcceptIncoming={acceptIncomingCall} onRejectIncoming={() => { const activeCall = incomingCall; if (activeCall?.call_id) wsSend({ type: "call_reject", to: activeCall.from || other.id, convo_id: convoId, call_id: activeCall.call_id, data: {} }); endNativeCall(activeCall?.call_id, "local"); setVoiceCallVisible(false); setIncomingCallAccepted(false); setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); }} onSignal={wsSend} onClose={({ signalAlreadySent = false } = {}) => { const activeCall = incomingCall || outgoingCall; if (activeCall?.call_id) endNativeCall(activeCall.call_id, signalAlreadySent ? "local" : "remote"); if (!signalAlreadySent && activeCall?.call_id) wsSend({ type: "call_hangup", to: incomingCall?.from || other.id, convo_id: convoId, call_id: activeCall.call_id, data: {} }); setVoiceCallVisible(false); setIncomingCallAccepted(false); setIncomingCall(null); setOutgoingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); }} />
+            <NativeVoiceCall visible={voiceCallVisible} video={callVideo} role={incomingCall ? "receiver" : "caller"} to={incomingCall?.from || other.id} convoId={convoId} callId={incomingCall?.call_id || outgoingCall?.call_id} signalingEvents={nativeCallSignals} socketConnected={connected} name={other.name} incomingAccepted={incomingCallAccepted} systemMute={systemMute} onAcceptIncoming={acceptIncomingCall} onRejectIncoming={() => { const activeCall = incomingCall; if (activeCall?.call_id) wsSend({ type: "call_reject", to: activeCall.from || other.id, convo_id: convoId, call_id: activeCall.call_id, data: {} }); endNativeCall(activeCall?.call_id, "local"); setVoiceCallVisible(false); setIncomingCallAccepted(false); setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); }} onSignal={wsSend} onClose={({ signalAlreadySent = false } = {}) => { const activeCall = incomingCall || outgoingCall; if (activeCall?.call_id) endNativeCall(activeCall.call_id, signalAlreadySent ? "local" : "remote"); if (!signalAlreadySent && activeCall?.call_id) wsSend({ type: "call_hangup", to: incomingCall?.from || other.id, convo_id: convoId, call_id: activeCall.call_id, data: {} }); setVoiceCallVisible(false); setIncomingCallAccepted(false); setIncomingCall(null); setOutgoingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); }} />
         </KeyboardAvoidingView>;
 }
 
@@ -2459,7 +2524,7 @@ function MessageBubble({
           await api.patch(`/chat/location-share/${encId(liveShareId)}`, coords);
           if (!cancelled) setLiveCoords(coords);
         } else {
-          const { data } = await api.get(`/chat/location-share/${encId(liveShareId)}`);
+          const { data } = await api.get(`/chat/location-share/${encId(liveShareId)}`, { retry: false });
           if (cancelled) return;
           const share = parseLiveShare(data);
           if (!share?.active || share.lat == null || share.lng == null) { stop(); return; }

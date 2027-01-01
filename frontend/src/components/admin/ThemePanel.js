@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import api from "@/lib/api";
+import api, { clearSemiStaticCache } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import AdminLoadError from "@/components/admin/AdminLoadError";
 
@@ -32,7 +32,7 @@ export default function ThemePanel() {
     useEffect(() => {
         let cancelled = false;
         setLoadError("");
-        api.get("/meta/theme")
+        api.get("/meta/theme", { semiStatic: "refresh" })
             .then(({ data }) => { if (!cancelled) { setTheme(safeTheme(data)); setLoaded(true); } })
             .catch(() => { if (!cancelled) setLoadError(tr("تعذر تحميل البيانات")); });
         return () => { cancelled = true; };
@@ -45,6 +45,9 @@ export default function ThemePanel() {
         setBusy(true); setMsg("");
         try {
             await api.post("/admin/theme", safeTheme(theme));
+            // The public theme read is semi-static cached: drop it
+            // so the next mount/reload shows the saved theme.
+            clearSemiStaticCache();
             setMsg(tr("تم الحفظ يرجى تحديث الصفحة لرؤية التغييرات"));
         } catch (_) { setMsg(tr("فشل الحفظ")); } finally { busyRef.current = false; setBusy(false); }
     };

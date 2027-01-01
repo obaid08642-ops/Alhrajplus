@@ -7,11 +7,15 @@ import { useI18n, tr } from "@/contexts/I18nContext";
 import { useChatSocket } from "@/lib/useChatSocket";
 import { playNotificationSound } from "@/lib/notificationSound";
 import { notificationUrl } from "@/lib/notificationLinks";
+import { subscribeBadgeSummary, refreshBadgeSummary } from "@/lib/badgeSummaryClient";
 
 /**
  * Bell icon for the TopBar.
  *
- * - Polls /api/notifications every 60s (cheap, just an unread count).
+ * - Badge count rides the shared badge-summary poller (one request
+ *   shared with the bottom bar every 15s; was list + unread-count
+ *   every 60s). The list itself is fetched on open and when the
+ *   count rises, never on a timer.
  * - Refreshes immediately when a WS event fires (so chat messages bump the
  *   badge in real time without polling).
  * - Dropdown lists the latest 20 notifications with deep-links.
@@ -98,11 +102,6 @@ const safeText = (v, cap = 500) => {
     if (typeof v === "number" && Number.isFinite(v)) return String(v).slice(0, cap);
     return "";
 };
-const safeCount = (v, fallback) => {
-    const n = typeof v === "string" && v.trim() ? Number(v) : v;
-    if (typeof n === "number" && Number.isFinite(n) && n >= 0) return Math.min(999999, Math.floor(n));
-    return Math.min(999999, Math.max(0, Math.floor(fallback) || 0));
-};
 const safeRows = (list) => {
     if (!Array.isArray(list)) return [];
     const seen = new Set();
@@ -173,26 +172,12 @@ export default function NotificationBell() {
         const owner = userKeyOf(user);
         setLoading(true);
         try {
-            const [{ data }, countRes] = await Promise.all([
-                api.get("/notifications", { params: { limit: 20 } }),
-                api.get("/notifications/unread-count").catch(() => ({ data: null })),
-            ]);
+            const { data } = await api.get("/notifications", { params: { limit: 20 } });
             // A slower earlier fetch (or the previous account's fetch after
             // a logout/login) must never overwrite newer state.
             if (seq !== fetchSeqRef.current || owner !== ownerRef.current) return;
             const list = safeRows(Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []));
-            const nextUnread = safeCount(
-                isRecord(countRes?.data) ? countRes.data.count : null,
-                list.filter((n) => !n.read).length
-            );
-            // Ping the user when unread count goes UP — never on initial load
-            // or when the user just marked some read.
-            if (lastUnreadRef.current != null && nextUnread > lastUnreadRef.current) {
-                try { playNotificationSound(); } catch (_) {}
-            }
-            lastUnreadRef.current = nextUnread;
             setItems(list);
-            setUnread(nextUnread);
         } catch (_) { /* keep previous state */ }
         finally { if (seq === fetchSeqRef.current) setLoading(false); }
     }, [user]);
@@ -209,21 +194,28 @@ export default function NotificationBell() {
             setUnread(0);
         }
         if (!user) return;
-        // Polling guard: hidden tabs never poll; returning to the tab
-        // refreshes immediately instead of waiting out the interval.
-        const poll = () => { if (typeof document === "undefined" || !document.hidden) fetchList(); };
-        const onVisible = () => { if (!document.hidden) fetchList(); };
-        poll();
-        const id = setInterval(poll, 60000);
-        if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisible);
-        return () => { clearInterval(id); fetchSeqRef.current += 1;
-            if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisible); };
+        // Shared badge-summary poller: hidden tabs never poll,
+        // returning refreshes immediately, and the count arrives
+        // every 15s (was 60s) in the same request as the bottom
+        // bar's chat badge. The list is fetched only when the
+        // count rises (sound + fresh dropdown rows) or on open.
+        const unsubscribe = subscribeBadgeSummary(owner, (summary) => {
+            if (!summary) { setUnread(0); lastUnreadRef.current = null; return; }
+            const nextUnread = summary.notificationsUnread;
+            if (lastUnreadRef.current != null && nextUnread > lastUnreadRef.current) {
+                try { playNotificationSound(); } catch (_) {}
+                fetchList();
+            }
+            lastUnreadRef.current = nextUnread;
+            setUnread(nextUnread);
+        });
+        return () => { unsubscribe(); fetchSeqRef.current += 1; };
     }, [user, fetchList]);
 
     // Real-time refresh on WS message events
     useEffect(() => {
         if (!user) return;
-        const refresh = () => fetchList();
+        const refresh = () => { refreshBadgeSummary(); };
         const offs = [];
         for (const event of ["message", "listing_offer", "listing_offer_update", "auction_bid", "auction_outbid", "auction_won", "auction_ended", "auction_buy_now"]) {
             try {
@@ -259,6 +251,8 @@ export default function NotificationBell() {
         setUnread(0);
         try {
             await api.post("/notifications/read-all");
+            lastUnreadRef.current = 0;
+            refreshBadgeSummary();
         } catch (_) {
             // Roll back only the rows this call changed, and only if no
             // fresher fetch landed meanwhile (its state wins). A failed
@@ -278,7 +272,7 @@ export default function NotificationBell() {
         const seq = fetchSeqRef.current;
         setItems((xs) => xs.map((n) => n.id === safe ? { ...n, read: true } : n));
         setUnread((u) => Math.max(0, u - 1));
-        try { await api.post(`/notifications/${encodeURIComponent(safe)}/read`); } catch (_) {
+        try { await api.post(`/notifications/${encodeURIComponent(safe)}/read`); refreshBadgeSummary(); } catch (_) {
             if (seq !== fetchSeqRef.current) return;
             setItems((xs) => xs.map((n) => n.id === safe ? { ...n, read: false } : n));
             setUnread((u) => Math.min(999999, u + 1));

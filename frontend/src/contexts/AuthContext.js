@@ -336,6 +336,23 @@ export function AuthProvider({ children }) {
         }
         return applyAuthData(data, gen);
     }), []); // eslint-disable-line react-hooks/exhaustive-deps
+    // Staging-only test sign-in: the form renders only when the
+    // server flag staging_test_login is true (hard staging guard
+    // server-side; always false in production). Same session shape
+    // as OTP verify, applied identically. The test secret is sent
+    // once over TLS and never stored client-side.
+    const stagingLogin = useCallback((email, secret) => runAuth(async (gen) => {
+        const cleanEmail = safeEmail(email);
+        const cleanSecret = typeof secret === "string" ? secret.trim() : "";
+        if (!cleanEmail || cleanSecret.length < 32 || cleanSecret.length > 512) {
+            throw new Error("invalid_credentials");
+        }
+        const { data } = await api.post("/auth/staging/login", {
+            email: cleanEmail, secret: cleanSecret, platform: "web",
+        });
+        if (!isRecord(data)) throw new Error("invalid_auth_response");
+        return applyAuthData(data, gen);
+    }), []); // eslint-disable-line react-hooks/exhaustive-deps
     // Telegram one-tap (owner seamless rule): mint a nonce, hand the
     // t.me deep link to the caller to open, then poll until the bot
     // Start press approves it — no code is typed anywhere. The
@@ -468,9 +485,9 @@ export function AuthProvider({ children }) {
     // Memoized value: a fresh object every render re-renders every
     // consumer of the auth context on any provider render.
     const value = useMemo(() => ({
-        user, loading, sessionState, login, register, requestEmailOtp, verifyEmailOtp, loginWithTelegram, logout, updateUser, refresh: fetchMe,
+        user, loading, sessionState, login, register, requestEmailOtp, verifyEmailOtp, stagingLogin, loginWithTelegram, logout, updateUser, refresh: fetchMe,
         formatApiError, mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge,
-    }), [user, loading, sessionState, login, register, requestEmailOtp, verifyEmailOtp, loginWithTelegram, logout, updateUser, fetchMe,
+    }), [user, loading, sessionState, login, register, requestEmailOtp, verifyEmailOtp, stagingLogin, loginWithTelegram, logout, updateUser, fetchMe,
         mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge]);
 
     return (
@@ -484,6 +501,7 @@ const AUTH_FALLBACK = {
     user: false, loading: false, sessionState: "guest",
     login: async () => false, register: async () => false,
     requestEmailOtp: async () => false, verifyEmailOtp: async () => false,
+    stagingLogin: async () => false,
     loginWithTelegram: async () => false,
     logout: async () => {}, updateUser: () => {},
     refresh: async () => false, formatApiError,
@@ -497,7 +515,7 @@ export const useAuth = () => {
     const ctx = useContext(AuthCtx);
     try {
         if (!ctx || typeof ctx !== "object" || Array.isArray(ctx)) return AUTH_FALLBACK;
-        const fns = ["login", "register", "requestEmailOtp", "verifyEmailOtp", "loginWithTelegram", "logout", "updateUser", "refresh",
+        const fns = ["login", "register", "requestEmailOtp", "verifyEmailOtp", "stagingLogin", "loginWithTelegram", "logout", "updateUser", "refresh",
             "verifyMfa", "startMfaChallenge", "clearMfaChallenge"];
         const userOk = ctx.user === false || ctx.user === null || isRecord(ctx.user);
         const stateOk = ["checking", "authenticated", "guest", "unknown"].includes(ctx.sessionState);

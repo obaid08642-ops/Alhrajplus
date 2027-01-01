@@ -26,8 +26,8 @@ describe("live browser fixes", () => {
 
     test("forgot/reset chain threads returnTo back to login", () => {
         const s = read("pages/Auth.js");
-        expect(s).toContain("`/forgot-password?returnTo=${encodeURIComponent(returnTo)}`");
-        expect(s).toContain("nav(loginHref)");
+        expect(s).toContain("`${authBase(returnTo)}/forgot-password?returnTo=${encodeURIComponent(returnTo)}`");
+        expect(s).toContain("nav(loginHref, { replace: true })");
     });
 
     test("interests picker sequences after cookie consent", () => {
@@ -70,7 +70,10 @@ describe("live browser fixes", () => {
 
     test("map filters sheet scrolls, chips normalize ids, radius needs position", () => {
         const s = read("pages/SearchAndMap.js");
-        expect(s).toContain("max-h-[calc(100%-144px)] overflow-y-auto");
+        // Browserfix map/reels/cat: pinned apply footer — outer sheet is
+        // flex-col overflow-hidden, inner region scrolls.
+        expect(s).toContain("max-h-[calc(100%-144px)] flex-col overflow-hidden");
+        expect(s).toContain("min-h-0 flex-1 overflow-y-auto overscroll-contain");
         expect(s).toContain("safeId(categoryId) === safeId(c.id)");
         expect(s).toContain('radiusKm > 0 && safeMyPos ? "r" : ""');
     });

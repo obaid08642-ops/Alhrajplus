@@ -18,7 +18,7 @@ function useEscape(open, onClose) {
 /** Bottom sheet: drag handle, pointer drag with snap points
  *  (fractions of viewport height), spring settle, safe-area bottom
  *  padding. Dragging below the lowest snap dismisses. */
-export function BottomSheet({ open, onClose, title, children,
+export function BottomSheet({ open, onClose, title, children, footer,
                               snapPoints = [0.5, 0.92], initialSnap = 0 }) {
     const [snap, setSnap] = useState(initialSnap);
     const [dragY, setDragY] = useState(null);
@@ -27,7 +27,10 @@ export function BottomSheet({ open, onClose, title, children,
     useEffect(() => { if (open) setSnap(initialSnap); }, [open, initialSnap]);
     if (!open) return null;
     const vh = typeof window !== "undefined" ? window.innerHeight : 800;
-    const height = dragY != null ? dragY : snapPoints[snap] * vh;
+    // dvh (not innerHeight px): mobile browser chrome shrinking the
+    // visible viewport must shrink the sheet with it, or the footer
+    // apply button lands below the fold on short screens.
+    const height = dragY != null ? dragY : `${snapPoints[snap] * 100}dvh`;
     const onPointerDown = (e) => {
         startRef.current = { y: e.clientY, h: snapPoints[snap] * vh };
         e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -58,10 +61,13 @@ export function BottomSheet({ open, onClose, title, children,
                  style={{
                      width: "100%", maxWidth: 640, margin: "0 auto",
                      height, maxHeight: "96dvh", display: "flex",
-                     flexDirection: "column", background: "var(--surface)",
+                     flexDirection: "column", overflow: "hidden",
+                     background: "var(--surface)",
                      color: "var(--text)",
                      borderStartStartRadius: 28, borderStartEndRadius: 28,
-                     paddingBottom: "var(--safe-bottom)",
+                     // With a footer, the footer owns safe-area
+                     // padding; without one the sheet does.
+                     paddingBottom: footer ? 0 : "var(--safe-bottom)",
                      transition: dragY != null || reducedMotion()
                          ? "none"
                          : "height var(--motion-sheet) var(--motion-sheet-ease)",
@@ -80,19 +86,55 @@ export function BottomSheet({ open, onClose, title, children,
                         width: 44, height: 5, borderRadius: 999,
                         background: "var(--border-strong)", margin: "0 auto",
                     }} />
-                    {title ? (
-                        <div style={{
-                            padding: "10px var(--page-margin) 4px",
-                            fontFamily: "var(--font-heading)", fontWeight: 700,
-                            fontSize: "var(--font-size-h2)",
-                        }}>{title}</div>
-                    ) : null}
+                    <div style={{
+                        display: "flex", alignItems: "center", gap: 8,
+                        padding: "6px var(--page-margin) 4px",
+                    }}>
+                        {title ? (
+                            <div style={{
+                                flex: 1, minWidth: 0,
+                                fontFamily: "var(--font-heading)", fontWeight: 700,
+                                fontSize: "var(--font-size-h2)",
+                            }}>{title}</div>
+                        ) : <span style={{ flex: 1 }} />}
+                        <button type="button" data-testid="bottom-sheet-close"
+                                aria-label={tr("إغلاق")}
+                                onPointerDown={(e) => e.stopPropagation()}
+                                onClick={onClose}
+                                style={{
+                                    width: 44, height: 44, flex: "0 0 auto",
+                                    borderRadius: 999, border: "1px solid var(--border)",
+                                    background: "var(--surface-elevated)",
+                                    color: "var(--text)", cursor: "pointer",
+                                    display: "inline-flex", alignItems: "center",
+                                    justifyContent: "center",
+                                }}>
+                            <Icon name="close" size={18} />
+                        </button>
+                    </div>
                 </div>
-                <div style={{
-                    overflowY: "auto", padding: "8px var(--page-margin) 20px",
+                {/* flex + minHeight:0 is the root fix for the cut
+                    apply button: without it this scroll area kept its
+                    full content height, overflowed the fixed-height
+                    sheet and pushed its last row below the viewport
+                    instead of scrolling internally. */}
+                <div data-testid="bottom-sheet-scroll" style={{
+                    flex: "1 1 auto", minHeight: 0, overflowY: "auto",
+                    overscrollBehavior: "contain",
+                    WebkitOverflowScrolling: "touch",
+                    padding: "8px var(--page-margin) 20px",
                     fontFamily: "var(--font-body)",
                     fontSize: "var(--font-size-body)",
                 }}>{children}</div>
+                {footer ? (
+                    <div data-testid="bottom-sheet-footer" style={{
+                        flex: "0 0 auto",
+                        padding: "12px var(--page-margin) calc(12px + var(--safe-bottom))",
+                        borderTop: "1px solid var(--border)",
+                        background: "var(--surface)",
+                        boxShadow: "var(--shadow-sheet)",
+                    }}>{footer}</div>
+                ) : null}
             </div>
         </div>
     );

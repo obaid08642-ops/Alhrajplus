@@ -142,7 +142,7 @@ export default function ReelsScreen() { const { palette } = useThemeMode(); cons
   useEffect(() => {
     let alive = true;
     const cc = country || "";
-    api.get("/meta/categories", { params: cc ? { country_code: cc } : {} })
+    api.get("/meta/categories", { params: cc ? { country_code: cc, view: "summary" } : { view: "summary" } })
       .then(({ data }) => {
         if (!alive) return;
         const rows = itemsOf(data);

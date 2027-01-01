@@ -35,9 +35,9 @@
 // and spent on the earner's own listing upgrades; everything else
 // is free.
 import type { Env } from './env.ts';
-import { json, jsonNoStore, errorJson, notFound, methodNotAllowed, notImplemented } from './http.ts';
+import { json, jsonNoStore, errorJson, notFound, methodNotAllowed, notImplemented, d1LimitOrInternal } from './http.ts';
 import { classifyGuestGate } from './auth.mjs';
-import { handleOtpRequest, handleOtpVerify, handleTelegramWebhook, handleTelegramLoginStart, handleTelegramLoginStatus, authenticateRequest } from './auth-routes.ts';
+import { handleOtpRequest, handleOtpVerify, handleTelegramWebhook, handleTelegramLoginStart, handleTelegramLoginStatus, handleStagingTestLogin, stagingTestLoginEnabled, authenticateRequest } from './auth-routes.ts';
 import {
   providerFlags, telegramOtpReady, normalizeTelegramBotUsername,
   authRequiredBody, healthBody,
@@ -95,10 +95,14 @@ import {
   legacyHostOnlyClearCookies, sessionCookies,
 } from './auth-cookies.mjs';
 import {
-  cacheTagsFor, etagMatches, isPrivateCachePath, localInvalidationKeys,
-  normalizeCacheKey, purgeTagsForMutation,
+  CACHE_TIERS, cacheTagsFor, etagMatches, isPreciseGeoSearch,
+  isPrivateCachePath, localInvalidationKeys, normalizeCacheKey,
+  purgeTagsForMutation, semiStaticCacheKey,
+  semiStaticInvalidationPrefixes, semiStaticPolicy,
+  type SemiStaticPolicy,
 } from './public-cache.mjs';
 import { readReplicaEnabled, replicaEnv } from './read-replica.mjs';
+import { createD1Meter, wrapD1 } from './d1-meter.mjs';
 import { dispatchMonitoringAlert } from './monitoring-alerts.mjs';
 
 // Per-isolate flood guard (scale audit 2026-12-22): blunts one source
@@ -164,7 +168,9 @@ async function dispatch(
   fn: () => Promise<Response | null> | Response | null,
 ): Promise<Response | null> {
   let res: unknown;
-  try { res = await fn(); } catch { return internalErrorResponse(); }
+  // D1 daily-limit throws become a clean 503 + Retry-After, never a
+  // raw internal_error (login included); other throws stay 500.
+  try { res = await fn(); } catch (err) { return d1LimitOrInternal(err); }
   if (res === null) return null;
   return res instanceof Response ? res : internalErrorResponse();
 }
@@ -366,6 +372,15 @@ function withSecurityHeaders(request: Request, env: Env, res: Response): Respons
         headers.set('cache-control', 'private, no-store');
         headers.delete('cache-tag');
         isPublic = false;
+      } else if (isPreciseGeoSearch(url.pathname, url.searchParams)) {
+        // Precise viewer coordinates: distance_km is computed from
+        // that exact point and the URL is personal location. The
+        // front Workers Cache keys by raw URL, so only downgrading
+        // the response keeps it out of every shared layer; the
+        // viewer's own browser may still reuse it briefly.
+        headers.set('cache-control', 'private, max-age=60');
+        headers.delete('cache-tag');
+        isPublic = false;
       } else if (!headers.get('cache-tag')) {
         const tags = cacheTagsFor(url.pathname, explicitCountry(url));
         if (tags.length > 0) headers.set('cache-tag', tags.join(','));
@@ -493,6 +508,163 @@ function shareableResponse(res: Response): boolean {
       && !(res.headers.get('content-encoding')
         && res.headers.get('content-encoding') !== 'identity');
   } catch { return false; }
+}
+
+// --- Semi-static shared cache (D1 daily-limit slice 2027-01-01) ---
+// Edge layers above serve anonymous requests only; credentialed
+// readers (web session cookie, mobile Bearer) re-read taxonomy /
+// locations / catalogs from D1 on every load (categories alone
+// scanned ~20,100 taxonomy_options rows pre-0082), which is how the 5M
+// rows-read/day free cap burned. semiStaticPolicy() lists the
+// audited user-independent GETs; those get one shared copy keyed
+// by country+lang+variant in isolate memory (fresh) backed by the
+// existing CACHE KV namespace (stale-if-error across isolates and
+// deploys). Stored only from an origin 200 with no set-cookie;
+// served through withSecurityHeaders, which still downgrades the
+// HTTP cache headers for credentialed readers so no shared HTTP
+// cache ever stores their copy. KV writes are throttled to at
+// most one per variant per write interval (KV free tier allows
+// only 1,000 writes/day); memory carries the fresh window.
+interface SemiStaticEntry {
+  storedAt: number; body: string; contentType: string;
+  country: string | null;
+}
+interface SharedSemiStatic {
+  status: number; headers: Array<[string, string]>; body: string;
+}
+const semiStaticMemory = new Map<string, SemiStaticEntry>();
+const inflightSemiStatic = new Map<string, Promise<SharedSemiStatic | null>>();
+const SEMI_STATIC_MAX_ENTRIES = 256;
+const SEMI_STATIC_MAX_BODY = 2 * 1024 * 1024;
+const SEMI_STATIC_MAX_BYTES = 32 * 1024 * 1024;
+// Per-isolate KV write budget (UTC day): KV free tier allows 1,000
+// writes/day account-wide and many isolates share it, so one hot
+// isolate must not spend the whole budget minting variants. Memory
+// + edge cache carry serving once the budget is spent; KV is only
+// the cross-isolate stale-if-error layer. This bounds one isolate,
+// it is not a global guarantee.
+const SEMI_STATIC_KV_WRITE_BUDGET = 200;
+let semiKvWriteDay = '';
+let semiKvWritesToday = 0;
+function semiKvWriteAllowed(): boolean {
+  const day = new Date().toISOString().slice(0, 10);
+  if (day !== semiKvWriteDay) {
+    semiKvWriteDay = day;
+    semiKvWritesToday = 0;
+  }
+  if (semiKvWritesToday >= SEMI_STATIC_KV_WRITE_BUDGET) return false;
+  semiKvWritesToday += 1;
+  return true;
+}
+/** Test/ops hook: drop the isolate semi-static cache. */
+export function resetSemiStaticCache(): void {
+  semiStaticMemory.clear();
+  inflightSemiStatic.clear();
+  semiKvWriteDay = '';
+  semiKvWritesToday = 0;
+}
+function semiMemoryGet(key: string): SemiStaticEntry | null {
+  const entry = semiStaticMemory.get(key);
+  if (!entry) return null;
+  semiStaticMemory.delete(key);
+  semiStaticMemory.set(key, entry); // LRU touch
+  return entry;
+}
+function semiMemorySet(key: string, entry: SemiStaticEntry): void {
+  if (entry.body.length > SEMI_STATIC_MAX_BODY) return;
+  semiStaticMemory.delete(key);
+  semiStaticMemory.set(key, entry);
+  let bytes = 0;
+  for (const e of semiStaticMemory.values()) bytes += e.body.length;
+  while (semiStaticMemory.size > SEMI_STATIC_MAX_ENTRIES
+      || bytes > SEMI_STATIC_MAX_BYTES) {
+    const oldest = semiStaticMemory.keys().next().value as string;
+    bytes -= semiStaticMemory.get(oldest)?.body.length ?? 0;
+    semiStaticMemory.delete(oldest);
+  }
+}
+function semiKv(env: Env): KVNamespace | null {
+  try {
+    const kv = safeGet(env, 'CACHE');
+    return kv && typeof safeGet(kv, 'get') === 'function'
+      && typeof safeGet(kv, 'put') === 'function'
+      ? kv as KVNamespace : null;
+  } catch { return null; }
+}
+async function semiKvGet(
+  env: Env, key: string,
+): Promise<SemiStaticEntry | null> {
+  const kv = semiKv(env);
+  if (!kv) return null;
+  try {
+    const raw: unknown = await kv.get(key);
+    if (typeof raw !== 'string' || raw.length > SEMI_STATIC_MAX_BODY + 4096) {
+      return null;
+    }
+    const data: unknown = JSON.parse(raw);
+    if (!isRecord(data)) return null;
+    const storedAt = safeGet(data, 'stored_at');
+    const body = safeGet(data, 'body');
+    const contentType = safeGet(data, 'content_type');
+    const country = safeGet(data, 'country');
+    if (typeof storedAt !== 'number' || !Number.isFinite(storedAt)
+        || storedAt <= 0 || storedAt > Date.now() + 60_000
+        || typeof body !== 'string' || body.length > SEMI_STATIC_MAX_BODY
+        || typeof contentType !== 'string'
+        || !contentType.includes('application/json')) return null;
+    return {
+      storedAt, body, contentType,
+      country: typeof country === 'string' && /^[A-Z]{2}$/.test(country)
+        ? country : null,
+    };
+  } catch { return null; } // KV down/poisoned: origin still serves
+}
+function semiKvPut(
+  env: Env, ctx: ExecutionContext | undefined, key: string,
+  entry: SemiStaticEntry, policy: SemiStaticPolicy,
+): void {
+  const kv = semiKv(env);
+  if (!kv || !semiKvWriteAllowed()) return;
+  const writeInterval = Math.max(policy.freshSeconds, 3600);
+  const put = Promise.resolve(kv.put(key, JSON.stringify({
+    v: 1, stored_at: entry.storedAt, body: entry.body,
+    content_type: entry.contentType, country: entry.country,
+  }), {
+    expirationTtl: Math.max(60, policy.staleSeconds + writeInterval),
+  })).catch(() => undefined);
+  if (ctx && typeof safeGet(ctx, 'waitUntil') === 'function') {
+    ctx.waitUntil(put);
+  }
+}
+function semiTier(policy: SemiStaticPolicy): string {
+  return policy.freshSeconds >= 21600 ? CACHE_TIERS.taxonomy
+    : policy.freshSeconds >= 300 ? CACHE_TIERS.meta
+    : CACHE_TIERS.listings;
+}
+function semiShared(
+  entry: SemiStaticEntry, policy: SemiStaticPolicy, stale: boolean,
+): SharedSemiStatic {
+  const age = Math.max(0, Math.floor((Date.now() - entry.storedAt) / 1000));
+  const headers: Array<[string, string]> = [
+    ['content-type', entry.contentType],
+    // Stale copies are private + short-lived at the HTTP layer so a
+    // shared edge cache can never pin pre-outage data as fresh.
+    ['cache-control', stale ? 'private, max-age=60' : semiTier(policy)],
+    ['x-cache', stale ? 'STALE' : 'HIT'],
+    ['age', String(age)],
+  ];
+  if (stale) headers.push(['warning', '110 - "Response is Stale"']);
+  if (entry.country) headers.push(['x-country-code', entry.country]);
+  return { status: 200, headers, body: entry.body };
+}
+function semiServe(
+  request: Request, env: Env, shared: SharedSemiStatic,
+): Response {
+  const headers = new Headers();
+  for (const [name, value] of shared.headers) headers.set(name, value);
+  return withSecurityHeaders(request, env, new Response(shared.body, {
+    status: shared.status, headers,
+  }));
 }
 
 async function handleRequestChecked(
@@ -631,11 +803,175 @@ async function handleRequestChecked(
       // A poisoned/garbage cache entry is ignored, never served.
     } catch { /* cache unavailable: fall through to origin */ }
   }
+  // Semi-static shared cache: audited user-independent GETs serve
+  // one country+lang copy to anonymous AND credentialed readers
+  // (see semiStaticPolicy). Explicit country is still required
+  // (except country-independent meta) so variants never cross
+  // countries; a contradicting country header disables sharing.
+  const semiPolicy = method === 'GET' ? semiStaticPolicy(url0.pathname) : null;
+  let semiKey: string | null = null;
+  if (semiPolicy && rawUrl.length <= 4096
+      && headerGet(request, 'range') === null
+      && (semiPolicy.countryIndependent || country !== null)
+      && (semiPolicy.countryIndependent || countryHeader === null
+        || countryHeader.trim().toUpperCase() === country)) {
+    const canonical = normalizeCacheKey(
+      rawUrl, headerGet(request, 'x-shaary-language'));
+    semiKey = canonical
+      ? semiStaticCacheKey(url0.pathname, canonical) : null;
+  }
+  if (semiKey && semiPolicy) {
+    const key = semiKey;
+    const policy = semiPolicy;
+    const pending = inflightSemiStatic.get(key);
+    if (pending) {
+      const shared = await pending.catch(() => null);
+      if (shared) return semiServe(request, env, shared);
+      // Leader produced an unshareable body: render our own below.
+    } else if (inflightSemiStatic.size < SEMI_STATIC_MAX_ENTRIES) {
+      let leaderRes: Response | null = null;
+      const render = (async (): Promise<SharedSemiStatic | null> => {
+        const now = Date.now();
+        // KV only for bounded variants: per-parent/per-cursor/
+        // per-query location pages and per-brand/model catalog
+        // pages are memory-only (like locations get/path), so
+        // cycling real ids/brands cannot mint KV writes.
+        const kvAllowed = policy.kv
+          && !(url0.pathname === '/api/locations/children'
+            && ((url0.searchParams.get('q') ?? '').trim() !== ''
+              || (url0.searchParams.get('parent_id') ?? '') !== ''
+              || url0.searchParams.get('cursor') !== null))
+          && !(url0.pathname === '/api/meta/categories'
+            && (url0.searchParams.get('parent_id') ?? '') !== '')
+          && !((url0.pathname.startsWith('/api/meta/catalog/')
+              || /^\/api\/meta\/(car-models|car-trims|phone-models|phone-variants)$/
+                .test(url0.pathname))
+            && ((url0.searchParams.get('brand') ?? '') !== ''
+              || (url0.searchParams.get('model') ?? '') !== ''));
+        let existing = semiMemoryGet(key);
+        if (!existing && kvAllowed) {
+          existing = await semiKvGet(env, key);
+          if (existing) semiMemorySet(key, existing);
+        }
+        if (existing
+            && now - existing.storedAt <= policy.freshSeconds * 1000) {
+          return semiShared(existing, policy, false);
+        }
+        const stale = existing
+          && now - existing.storedAt <= policy.staleSeconds * 1000
+          ? existing : null;
+        const originRes = await handleRequestRouted(request, routedEnv);
+        if (originRes.status === 200
+            && !originRes.headers.get('set-cookie')
+            && (originRes.headers.get('content-type') ?? '')
+              .includes('application/json')) {
+          const body = await originRes.clone().text().catch(() => null);
+          const resCountry = originRes.headers.get('x-country-code');
+          let storable = body !== null
+            && body.length <= SEMI_STATIC_MAX_BODY
+            && (resCountry === null || country === null
+              || resCountry === country);
+          if (storable && body !== null) {
+            try {
+              const parsed: unknown = JSON.parse(body);
+              if (isRecord(parsed)
+                  && (safeGet(parsed, 'access_token') !== undefined
+                    || safeGet(parsed, 'refresh_token') !== undefined)) {
+                storable = false;
+              }
+              // Embedded-fallback payloads (catalog/categories when
+              // the D1 read failed or is unseeded) must never be
+              // pinned as fresh for hours: prefer the stale DB copy,
+              // else serve uncached so recovery is immediate.
+              if (isRecord(parsed)
+                  && (safeGet(parsed, 'source') === 'fallback'
+                    || safeGet(parsed, 'options_source') === 'fallback')) {
+                if (stale) return semiShared(stale, policy, true);
+                storable = false;
+              }
+            } catch { storable = false; }
+          }
+          if (storable && body !== null) {
+            const entry: SemiStaticEntry = {
+              storedAt: Date.now(), body,
+              contentType: 'application/json; charset=utf-8',
+              country: resCountry && /^[A-Z]{2}$/.test(resCountry)
+                ? resCountry : country,
+            };
+            semiMemorySet(key, entry);
+            const writeIntervalMs = Math.max(policy.freshSeconds, 3600) * 1000;
+            if (kvAllowed && (!existing
+                || entry.storedAt - existing.storedAt >= writeIntervalMs)) {
+              semiKvPut(env, ctx, key, entry, policy);
+            }
+            // Anonymous readers also populate the Cache API layer.
+            if (cache && cacheKeyRequest && shareableResponse(originRes)) {
+              try {
+                const storedHeaders = copyHeaders(originRes.headers,
+                  new Set([...DROP_RESPONSE_HEADERS, 'set-cookie', 'x-cache']));
+                const put = cache.put(cacheKeyRequest,
+                  rewrapResponse(originRes.clone(), storedHeaders));
+                if (ctx && typeof safeGet(ctx, 'waitUntil') === 'function') {
+                  ctx.waitUntil(Promise.resolve(put).catch(() => undefined));
+                } else {
+                  await put;
+                }
+              } catch { /* best-effort */ }
+            }
+            const shared = semiShared(entry, policy, false);
+            shared.headers = shared.headers.map(([n, v]) =>
+              n === 'x-cache' ? [n, 'MISS'] as [string, string] : [n, v]);
+            return shared;
+          }
+        }
+        if (originRes.status >= 500 && stale) {
+          // Stale-if-error: D1 cap/outage serves the last good
+          // taxonomy instead of a 500 that blanks browse/posting.
+          return semiShared(stale, policy, true);
+        }
+        const errBody = await originRes.clone().text().catch(() => null);
+        if (errBody !== null && errBody.length <= 65536) {
+          const headers: Array<[string, string]> = [
+            ['content-type',
+              originRes.headers.get('content-type')
+                ?? 'application/json; charset=utf-8'],
+            ['cache-control', 'no-store'],
+            ['x-cache', 'MISS'],
+          ];
+          const retry = originRes.headers.get('retry-after');
+          if (retry) headers.push(['retry-after', retry]);
+          return { status: originRes.status, headers, body: errBody };
+        }
+        leaderRes = originRes;
+        return null;
+      })();
+      render.catch(() => undefined);
+      inflightSemiStatic.set(key, render);
+      try {
+        const shared = await render;
+        if (shared) return semiServe(request, env, shared);
+        if (leaderRes) return leaderRes;
+      } catch (err) {
+        return containedError(request, env, d1LimitOrInternal(err));
+      } finally {
+        if (inflightSemiStatic.get(key) === render) {
+          inflightSemiStatic.delete(key);
+        }
+      }
+    }
+    // Inflight table full: fall through to the ordinary origin path.
+  }
   let res: Response;
   const acceptLanguage = headerGet(request, 'accept-language') ?? '';
   const accept = headerGet(request, 'accept') ?? '';
   const acceptEncoding = headerGet(request, 'accept-encoding') ?? '';
-  const coalesceKey = cache && cacheKey && acceptLanguage.length <= 512
+  // Coalescing does not need the Cache API: on deploys without
+  // caches.default (or a cold datacenter) identical anonymous search
+  // bursts still collapse to one D1 render. Waiters only ever
+  // receive a shareable public 200 or a 5xx (one origin failure
+  // answers the burst instead of stampeding a sick D1); anything
+  // private/personalized makes the waiter render its own.
+  const coalesceKey = cacheKey && acceptLanguage.length <= 512
     && accept.length <= 512 && acceptEncoding.length <= 256
     ? `${cacheKey}\n${acceptLanguage}\n${accept}\n${acceptEncoding}` : null;
   if (coalesceKey) {
@@ -643,9 +979,13 @@ async function handleRequestChecked(
     if (pending) {
       let shared: SharedResponse | null = null;
       try { shared = await pending; } catch { shared = null; }
-      if (shared && !shared.tooLarge
-          && Number.isInteger(shared.status)
-          && shared.status >= 200 && shared.status <= 599) {
+      const shareable = shared !== null && !shared.tooLarge
+        && Number.isInteger(shared.status)
+        && (shared.status >= 500
+          || (shared.status === 200
+            && cacheableResponse(shared.status, shared.headers) === true
+            && !shared.headers.get('set-cookie')));
+      if (shared && shareable) {
         const headers = copyHeaders(shared.headers,
           new Set([...DROP_RESPONSE_HEADERS, 'set-cookie', 'x-cache']));
         headers.set('x-cache', 'COALESCED');
@@ -720,7 +1060,10 @@ async function handleRequestChecked(
       let known: { country: string | null; id: string | null } = {
         country: explicitCountry(url0), id: null,
       };
-      if (purgeTagsForMutation(method, url0.pathname, known).length > 0) {
+      const semiPrefixes = semiStaticInvalidationPrefixes(
+        method, url0.pathname);
+      if (purgeTagsForMutation(method, url0.pathname, known).length > 0
+          || semiPrefixes.length > 0) {
         try {
           const declared = Number(res.headers.get('content-length'));
           const text = Number.isFinite(declared) && declared > 65536
@@ -741,8 +1084,54 @@ async function handleRequestChecked(
         const tags = purgeTagsForMutation(method, url0.pathname, known);
         const listingTag = tags.find((t) => t.startsWith('listing-'));
         const jobs: Array<Promise<unknown>> = [];
+        // Semi-static memory/KV invalidation on admin edits: drop
+        // every country/lang variant of the affected pathname.
+        // Other isolates keep their memory copy until fresh TTL;
+        // KV (the cross-isolate layer) is cleared immediately.
+        if (semiPrefixes.length > 0) {
+          for (const key of [...semiStaticMemory.keys()]) {
+            if (semiPrefixes.some((prefix) => key.startsWith(prefix))) {
+              semiStaticMemory.delete(key);
+            }
+          }
+          const kv = semiKv(env);
+          if (kv && typeof safeGet(kv, 'list') === 'function'
+              && typeof safeGet(kv, 'delete') === 'function') {
+            for (const prefix of semiPrefixes) {
+              jobs.push((async () => {
+                // Follow the list cursor: one page (1,000 keys)
+                // silently left later variants stale after an
+                // admin edit once a prefix grew past a page.
+                // Page cap bounds a pathological prefix; TTL is
+                // the backstop beyond it.
+                let cursor: string | undefined;
+                for (let page = 0; page < 10; page += 1) {
+                  const listed: unknown = await kv.list(
+                    { prefix, limit: 1000, cursor });
+                  const keys = isRecord(listed)
+                    && Array.isArray(safeGet(listed, 'keys'))
+                    ? safeGet(listed, 'keys') as unknown[] : [];
+                  await Promise.all(keys.slice(0, 1000).map((k) => {
+                    const name = isRecord(k) ? safeGet(k, 'name') : null;
+                    return typeof name === 'string'
+                      ? Promise.resolve(kv.delete(name))
+                        .catch(() => undefined)
+                      : Promise.resolve(undefined);
+                  }));
+                  const next = isRecord(listed)
+                    ? safeGet(listed, 'cursor') : null;
+                  const complete = isRecord(listed)
+                    ? safeGet(listed, 'list_complete') : null;
+                  if (complete === true || typeof next !== 'string'
+                      || next === '' || next === cursor) break;
+                  cursor = next;
+                }
+              })().catch(() => undefined));
+            }
+          }
+        }
         const purge = safeGet(safeGet(ctx, 'cache'), 'purge');
-        if (typeof purge === 'function') {
+        if (tags.length > 0 && typeof purge === 'function') {
           jobs.push(Promise.resolve(
             (purge as (o: { tags: string[] }) => unknown)
               .call(safeGet(ctx, 'cache'), { tags }),
@@ -1169,6 +1558,11 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
       mfa_user: safeGet(flags, 'mfa_user') === true,
       sms_otp: false,
       whatsapp_otp: false,
+      // Staging-only test sign-in (D1-c): true ONLY when the hard
+      // environment guard + explicit enable + owner-planted staging
+      // values all pass. Always false in production, so clients
+      // never render the test form there.
+      staging_test_login: stagingTestLoginEnabled(env),
     });
   }
 
@@ -1190,6 +1584,14 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
     return dispatchRequired(() => pathname.endsWith('/request')
       ? handleOtpRequest(request, env)
       : handleOtpVerify(request, env));
+  }
+
+  // Staging-only test sign-in: the handler itself enforces the
+  // hard ENVIRONMENT === 'staging' guard + explicit enable flag;
+  // everywhere else (production included) it answers plain 404.
+  if (pathname === '/api/auth/staging/login') {
+    if (method !== 'POST') return methodNotAllowed(['POST']);
+    return dispatchRequired(() => handleStagingTestLogin(request, env));
   }
 
   // Session verify (Phase 5 gap): cheap, explicit validity probe for
@@ -1415,19 +1817,14 @@ async function cleanupDb(env: Env, db: D1Database, now: number): Promise<void> {
       const ids = rows.map((r) => safeGet(r, 'id'))
         .filter((v): v is string => typeof v === 'string' && v.length > 0);
       if (!ids.length) break;
-      // Chunked under D1's 100-bind cap: a 500-row batch + 2 scalar
-      // binds threw on production D1, so once 99+ listings were due
-      // the whole expiry sweep failed and expired listings stayed
-      // active/indexed.
-      for (let i = 0; i < ids.length; i += 90) {
-        const chunk = ids.slice(i, i + 90);
-        const ph = chunk.map(() => '?').join(', ');
-        await db.prepare(
-          "UPDATE listings SET status = 'expired', version = version + 1, " +
-          `updated_at = ? WHERE id IN (${ph}) AND status = 'active' ` +
-          'AND expires_at IS NOT NULL AND expires_at <= ?',
-        ).bind(now, ...chunk, now).run();
-      }
+      // json_each: a 500-row expiry batch bound 502 parameters >
+      // D1 cap, so the sweep died whenever >98 listings expired.
+      await db.prepare(
+        "UPDATE listings SET status = 'expired', version = version + 1, " +
+        'updated_at = ? WHERE id IN (SELECT value FROM json_each(?)) ' +
+        "AND status = 'active' " +
+        'AND expires_at IS NOT NULL AND expires_at <= ?',
+      ).bind(now, JSON.stringify(ids), now).run();
       const byCountry = new Map<string, Array<{ slug?: unknown; id?: unknown }>>();
       for (const r of rows) {
         const cc = safeGet(r, 'country_code');
@@ -1514,6 +1911,7 @@ async function cleanupDb(env: Env, db: D1Database, now: number): Promise<void> {
     ['DELETE FROM share_opens WHERE id IN (SELECT id FROM share_opens WHERE opened_at < ? LIMIT 1000)', [now - 180 * day]],
     ['DELETE FROM seller_events WHERE id IN (SELECT id FROM seller_events WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
     ['DELETE FROM listing_impressions WHERE id IN (SELECT id FROM listing_impressions WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
+    ['DELETE FROM listing_impression_daily WHERE (country_code, listing_id, day) IN (SELECT country_code, listing_id, day FROM listing_impression_daily WHERE day < ? LIMIT 1000)', [new Date(now - 180 * day).toISOString().slice(0, 10)]],
     ['DELETE FROM ai_usage_events WHERE id IN (SELECT id FROM ai_usage_events WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
     ['DELETE FROM translation_cache WHERE cache_key IN (SELECT cache_key FROM translation_cache WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
     ['DELETE FROM haggle_events WHERE id IN (SELECT id FROM haggle_events WHERE created_at < ? LIMIT 1000)', [now - 90 * day]],
@@ -1578,13 +1976,12 @@ async function runDemandSweep(
   if (!signals.length) return;
   const wanted = new Set(signals.map((x) => `${x.country_code}|${x.category}`));
   const slugs = [...new Set(signals.map((x) => x.category))];
-  const ph = slugs.map(() => '?').join(', ');
   const followsRes: unknown = await db.prepare(
     'SELECT f.follower_id, f.country_code, c.slug AS category ' +
     'FROM follows f JOIN categories c ON c.id = f.target_id ' +
     "AND c.country_code = f.country_code WHERE f.target_type = 'category' " +
-    `AND c.slug IN (${ph}) LIMIT 5000`,
-  ).bind(...slugs).all();
+    'AND c.slug IN (SELECT value FROM json_each(?)) LIMIT 5000',
+  ).bind(JSON.stringify(slugs)).all();
   const follows = isRecord(followsRes) && Array.isArray(followsRes.results)
     ? followsRes.results : [];
   const bySeller = new Map<string, { country: string; categories: Set<string> }>();
@@ -1660,6 +2057,11 @@ export interface ScheduledSummary {
   monitoring_alert: string;
   // Account hard-delete sweep totals for this tick (counts only).
   erasures: { due: number; erased: number; failed: number };
+  // Real D1 meta counters for this tick (rows SCANNED, the billed
+  // unit; first()/raw() carry no meta and count as unmetered).
+  // Added 2027-01-01 after the free-tier 5M rows/day allowance was
+  // exhausted with no instrumentation anywhere in the codebase.
+  d1: { statements: number; rows_read: number; rows_written: number; unmetered: number };
 }
 
 export async function handleScheduled(
@@ -1674,7 +2076,9 @@ export async function handleScheduled(
     phase5_errors: [], phase6_errors: [], phase7: null,
     monitoring_alert: 'not_evaluated',
     erasures: { due: 0, erased: 0, failed: 0 },
+    d1: { statements: 0, rows_read: 0, rows_written: 0, unmetered: 0 },
   };
+  const d1Meter = createD1Meter();
   if (typeof cron !== 'string' || !KNOWN_CRONS.has(cron)) {
     summary.errors.push('unknown_cron');
     // A misconfigured cron trigger is an operational failure too:
@@ -1711,20 +2115,38 @@ export async function handleScheduled(
   }
   const seen = new Set<D1Database>();
   const dbs: D1Database[] = [];
+  // Meter every distinct binding once; the same wrapped object is
+  // what sweeps and (via meteredEnv) phase 7 receive, so the tick
+  // summary carries real rows_read instead of a modelled guess.
+  const wrappedByKey = new Map<string, D1Database>();
+  const wrappedByDb = new Map<D1Database, D1Database>();
   for (const key of ['DB', ...COUNTRY_DB_KEYS]) {
     const db = safeGet(safe, key);
     if (db === undefined || db === null) continue;
     if (!isDb(db)) { summary.errors.push(`db_malformed:${key}`); continue; }
-    dbs.push(db);
+    let wrapped = wrappedByDb.get(db);
+    if (!wrapped) {
+      wrapped = wrapD1(db, d1Meter);
+      wrappedByDb.set(db, wrapped);
+    }
+    wrappedByKey.set(key, wrapped);
+    dbs.push(wrapped);
   }
+  const meteredEnv = ((): Env => {
+    try {
+      const copy: Record<string, unknown> = { ...safe };
+      for (const [key, wrapped] of wrappedByKey) copy[key] = wrapped;
+      return copy as unknown as Env;
+    } catch { return safe; }
+  })();
   for (const db of dbs) {
     if (seen.has(db)) continue;
     seen.add(db);
     summary.dbs += 1;
     if (!minuteTick) {
-      await cleanupDb(envWithDb(safe, db), db, now);
+      await cleanupDb(envWithDb(meteredEnv, db), db, now);
       try {
-        await runDemandSweep(envWithDb(safe, db), db, now);
+        await runDemandSweep(envWithDb(meteredEnv, db), db, now);
       } catch {
         logCron({ event: 'cron.demand_failed' });
       }
@@ -1734,7 +2156,7 @@ export async function handleScheduled(
       // bounded 200 schedules per DB inside the sweep.
       try {
         const dropped = await runPriceDropSweep(
-          db, (i) => notifyUser(envWithDb(safe, db), db, i), now);
+          db, (i) => notifyUser(envWithDb(meteredEnv, db), db, i), now);
         if (dropped.due) {
           logCron({ event: 'cron.price_drop_sweep', ...dropped });
         }
@@ -1766,7 +2188,7 @@ export async function handleScheduled(
       // any unexpected throw from breaking the rest of the tick.
       try {
         await runPriceDropDigest(
-          db, (i) => notifyUser(envWithDb(safe, db), db, i), now);
+          db, (i) => notifyUser(envWithDb(meteredEnv, db), db, i), now);
       } catch {
         logCron({ event: 'cron.price_drop_digest_failed' });
       }
@@ -1774,7 +2196,7 @@ export async function handleScheduled(
       // 48h/200 per DB inside the sweep; pre-0037 D1 reports zeros.
       try {
         const swept = await sweepSavedSearchAlerts(
-          envWithDb(safe, db), db, now);
+          envWithDb(meteredEnv, db), db, now);
         if (swept.listings) {
           logCron({ event: 'cron.saved_search_sweep', ...swept });
         }
@@ -1785,7 +2207,7 @@ export async function handleScheduled(
       // overflow stays pending until sent -- hourly, bounded rounds
       // inside the sweep; pre-0060 D1 reports zeros.
       try {
-        const s15Swept = await sweepS15AlertQueue(envWithDb(safe, db), db);
+        const s15Swept = await sweepS15AlertQueue(envWithDb(meteredEnv, db), db);
         if (s15Swept.sent || s15Swept.skipped || s15Swept.pending) {
           logCron({ event: 'cron.s15_alert_sweep', ...s15Swept });
         }
@@ -1799,7 +2221,7 @@ export async function handleScheduled(
       // R2 binding blocks purge instead of claiming bytes deleted.
       try {
         const retention = await sweepListingRetention(
-          envWithDb(safe, db), db, now);
+          envWithDb(meteredEnv, db), db, now);
         if (retention.archived || retention.purged ||
             retention.blockedNoR2) {
           logCron({ event: 'cron.listing_retention_sweep', ...retention });
@@ -1811,7 +2233,7 @@ export async function handleScheduled(
       // 1000 cars per DB inside the sweep; pre-0039 reports zeros.
       try {
         const carSwept = await sweepCarDocumentReminders(
-          envWithDb(safe, db), db, now);
+          envWithDb(meteredEnv, db), db, now);
         if (carSwept.sent || carSwept.duplicates) {
           logCron({ event: 'cron.car_document_sweep', ...carSwept });
         }
@@ -1822,7 +2244,7 @@ export async function handleScheduled(
       // bounded 500+500 per DB inside the sweep, deduped per cycle.
       try {
         const expirySwept = await sweepListingExpiryNotifications(
-          envWithDb(safe, db), db, now);
+          envWithDb(meteredEnv, db), db, now);
         if (expirySwept.expiring_sent || expirySwept.expired_sent) {
           logCron({ event: 'cron.listing_expiry_sweep', ...expirySwept });
         }
@@ -1834,7 +2256,7 @@ export async function handleScheduled(
       // per-seller cap + marketing caps inside notifyUser.
       try {
         const staleSwept = await sweepStaleListingNotifications(
-          envWithDb(safe, db), db, now);
+          envWithDb(meteredEnv, db), db, now);
         if (staleSwept.sent) {
           logCron({ event: 'cron.stale_listing_sweep', ...staleSwept });
         }
@@ -1847,7 +2269,7 @@ export async function handleScheduled(
         let escalated = 0;
         for (const cc of ['SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'EG']) {
           const swept = await sweepSupportEscalations(
-            envWithDb(safe, db), db, cc, now);
+            envWithDb(meteredEnv, db), db, cc, now);
           escalated += swept.escalated;
         }
         if (escalated) {
@@ -1860,7 +2282,7 @@ export async function handleScheduled(
       // sweep; both parties notified once per expired offer.
       try {
         const offerSwept = await sweepOfferExpiry(
-          envWithDb(safe, db), db, now);
+          envWithDb(meteredEnv, db), db, now);
         if (offerSwept.expired) {
           logCron({ event: 'cron.offer_expiry_sweep', ...offerSwept });
         }
@@ -1868,7 +2290,7 @@ export async function handleScheduled(
         logCron({ event: 'cron.offer_expiry_sweep_failed' });
       }
       try {
-        const phase5: unknown = await runPhase5Cron(envWithDb(safe, db), now);
+        const phase5: unknown = await runPhase5Cron(envWithDb(meteredEnv, db), now);
         const countries = isRecord(phase5) ? safeGet(phase5, 'countries') : undefined;
         if (!isRecord(countries)) {
           summary.phase5_errors.push('phase5_summary_malformed');
@@ -1893,7 +2315,7 @@ export async function handleScheduled(
       }
     }
     try {
-      await runPhase6Cron(envWithDb(safe, db), now, { digest: !minuteTick });
+      await runPhase6Cron(envWithDb(meteredEnv, db), now, { digest: !minuteTick });
     } catch {
       summary.phase6_errors.push('phase6_failed');
       logCron({ event: 'cron.phase6_failed' });
@@ -1901,7 +2323,7 @@ export async function handleScheduled(
   }
   if (!minuteTick) {
     try {
-      const phase7: unknown = await runPhase7Cron(safe);
+      const phase7: unknown = await runPhase7Cron(meteredEnv);
       const serialized = isRecord(phase7) ? JSON.stringify(phase7) : null;
       summary.phase7 = serialized !== null && serialized.length <= 16384
         ? phase7 : { error: 'phase7_summary_malformed' };
@@ -1910,6 +2332,7 @@ export async function handleScheduled(
       logCron({ event: 'cron.phase7_failed' });
     }
   }
+  summary.d1 = d1Meter.snapshot();
   // Operational monitoring (2026-12-29): wire the previously-unread
   // MONITORING_ALERT_EMAIL / SENTRY_DSN settings to this tick's
   // sanitized summary -- alert on failures (KV-deduped, cooldown),

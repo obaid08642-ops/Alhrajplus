@@ -2873,7 +2873,11 @@ async function demoListingsDelete(ctx: Ctx, request: Request, url: URL): Promise
   if (!body) return bad('body_invalid');
   const countryError = bodyCountryError(ctx, url, body);
   if (countryError) return countryError;
-  const confirm = url.searchParams.get('confirm') === 'true' || body.confirm === true;
+  // Panel sends confirm=DELETE_DEMO (explicit token, like
+  // DELETE_LISTINGS); accepting only 'true' made the button dead.
+  const confirm = url.searchParams.get('confirm') === 'true' ||
+    url.searchParams.get('confirm') === 'DELETE_DEMO' ||
+    body.confirm === true || body.confirm === 'DELETE_DEMO';
   if (!confirm) return bad('confirm_required');
   const now = Date.now();
   const demoPublic = safeRows((await ctx.db.prepare(
@@ -4917,7 +4921,10 @@ async function metaRoute(request: Request, env: Env, url: URL, pathname: string)
   if (!routed) return errorJson(503, 'db_not_configured', 'db_not_configured');
   if (!dbSane(routed)) return internalError();
   const db = routed;
-  const rawHeaders: unknown = publicCacheHeaders(country, explicit);
+  // Flags/theme are admin-control meta (300s edge); the banner is
+  // time-windowed and keeps the short listings tier.
+  const rawHeaders: unknown = publicCacheHeaders(country, explicit,
+    pathname === '/api/site/banner' ? 'listings' : 'meta');
   if (!isPlainObj(rawHeaders) ||
       Object.entries(rawHeaders).some(([k, v]) =>
         !/^[a-z0-9-]{1,64}$/.test(k) || !boundedStr(v, 256))) {

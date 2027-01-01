@@ -253,7 +253,7 @@ export function SettingsPage() {
     useEffect(() => {
         const hash = safeStr(location.hash, 64).replace(/^#/, "");
         const security = new URLSearchParams(safeStr(location.search, 256)).get("security");
-        const target = ["appearance", "account", "security", "sessions", "notifications", "legal"].includes(hash)
+        const target = ["appearance", "activity", "account", "security", "sessions", "notifications", "legal"].includes(hash)
             ? hash : (security === "mfa" ? "security" : "");
         if (!target) return undefined;
         const timer = setTimeout(() => {
@@ -298,7 +298,7 @@ export function SettingsPage() {
     return (
         <div className="max-w-3xl mx-auto px-3 sm:px-6 py-4 pb-8">
             {/* No own back link: the global BackBar renders above
-                (duplicate 20px target removed, audit 2027-01-01). */}
+                this page (settings is not back-suppressed). */}
             <div className="flex items-center gap-2 mb-5">
                 <h1 className="font-arabic font-black text-2xl text-[var(--text)]">{tr("الإعدادات")}</h1>
             </div>
@@ -316,19 +316,25 @@ export function SettingsPage() {
                     </p>
                     <Link to={`/login?returnTo=${encodeURIComponent("/settings")}`}
                         data-testid="settings-guest-login"
-                        className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">
+                        className="inline-flex min-h-11 items-center bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">
                         {tr("تسجيل الدخول")}
+                    </Link>
+                    <Link to={`/register?returnTo=${encodeURIComponent("/settings")}`}
+                        data-testid="settings-guest-register"
+                        className="ms-2 inline-flex min-h-11 items-center border border-[var(--border)] text-[var(--text)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">
+                        {tr("حساب جديد")}
                     </Link>
                 </div>
             )}
 
             <nav data-testid="settings-anchors" className="flex gap-2 flex-wrap mb-4" aria-label={tr("أقسام الإعدادات")}>
-                {[["appearance", "المظهر واللغة"], ...(user ? [["account", "الحساب"], ["security", "الأمان"], ["sessions", "الجلسات"], ["notifications", "الإشعارات"]] : []), ["legal", "المساعدة والقانون"]].map(([id, label]) => (
+                {[["appearance", "المظهر واللغة والدولة"], ...(user ? [["activity", "نشاطي"], ["account", "الحساب"], ["security", "الخصوصية والأمان"], ["sessions", "الجلسات"], ["notifications", "الإشعارات"]] : []), ["legal", "المساعدة والسياسات"]].map(([id, label]) => ( // i18n-data: labels rendered via tr(label)
                     <a key={id} href={`#${id}`} data-testid={`settings-anchor-${id}`} className="min-h-11 inline-flex items-center rounded-full px-3.5 py-1.5 text-xs font-arabic font-bold border bg-[var(--surface)] border-[var(--border)] text-[var(--text)]">{tr(label)}</a>
                 ))}
             </nav>
 
             {/* Theme + language + browsing country: available to guests too */}
+            <h2 data-testid="settings-section-appearance" className="px-1 pt-2 pb-2 text-base font-arabic font-black text-[var(--text)]">{tr("المظهر واللغة والدولة")}</h2>
             <div id="settings-appearance" className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)] mb-3 scroll-mt-24">
                 <div className="flex items-center justify-between py-2">
                     <div className="flex items-center gap-3">
@@ -368,12 +374,27 @@ export function SettingsPage() {
                 )}
             </div>
 
-            {user && <div id="settings-account" className="scroll-mt-24"><AccountSettingsPanels onDeleted={async () => { await logout(); nav("/"); }} /></div>}
-            {user && <div id="settings-security" className="scroll-mt-24"><MfaSecurityPanel /></div>}
-            {user && <div id="settings-sessions" className="scroll-mt-24"><SessionsPanel /></div>}
-            {user && <ResendVerificationButton />}
-            {user && <div id="settings-notifications" className="scroll-mt-24"><NotificationsPanel /></div>}
+            {user && (
+                <>
+                    <h2 data-testid="settings-section-activity" className="px-1 pt-2 pb-2 text-base font-arabic font-black text-[var(--text)]">{tr("نشاطي")}</h2>
+                    <div id="settings-activity" className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] divide-y divide-[var(--border)] mb-3 overflow-hidden scroll-mt-24">
+                        <Link to="/my-listings" data-testid="settings-link-my-listings" className="flex min-h-11 items-center gap-3 p-4 hover:bg-[var(--surface-elevated)]"><FileText className="w-5 h-5 text-[var(--primary-text)] shrink-0" aria-hidden="true" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("إعلاناتي")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180" aria-hidden="true" /></Link>
+                        <Link to="/favorites" data-testid="settings-link-favorites" className="flex min-h-11 items-center gap-3 p-4 hover:bg-[var(--surface-elevated)]"><Shield className="w-5 h-5 text-[var(--primary-text)] shrink-0" aria-hidden="true" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("المفضلة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180" aria-hidden="true" /></Link>
+                        <Link to="/notifications" data-testid="settings-link-notifications" className="flex min-h-11 items-center gap-3 p-4 hover:bg-[var(--surface-elevated)]"><Bell className="w-5 h-5 text-[var(--primary-text)] shrink-0" aria-hidden="true" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("الإشعارات")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180" aria-hidden="true" /></Link>
+                        <Link to="/profile" data-testid="settings-link-profile" className="flex min-h-11 items-center gap-3 p-4 hover:bg-[var(--surface-elevated)]"><Info className="w-5 h-5 text-[var(--primary-text)] shrink-0" aria-hidden="true" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("حسابي")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180" aria-hidden="true" /></Link>
+                    </div>
+                    <h2 data-testid="settings-section-account" className="px-1 pt-2 pb-2 text-base font-arabic font-black text-[var(--text)]">{tr("الحساب")}</h2>
+                    <div id="settings-account" className="scroll-mt-24"><AccountSettingsPanels onDeleted={async () => { await logout(); nav("/"); }} /></div>
+                    <h2 data-testid="settings-section-security" className="px-1 pt-2 pb-2 text-base font-arabic font-black text-[var(--text)]">{tr("الخصوصية والأمان")}</h2>
+                    <div id="settings-security" className="scroll-mt-24"><MfaSecurityPanel /></div>
+                    <div id="settings-sessions" className="scroll-mt-24"><SessionsPanel /></div>
+                    <ResendVerificationButton />
+                    <h2 data-testid="settings-section-notifications" className="px-1 pt-2 pb-2 text-base font-arabic font-black text-[var(--text)]">{tr("الإشعارات")}</h2>
+                    <div id="settings-notifications" className="scroll-mt-24"><NotificationsPanel /></div>
+                </>
+            )}
 
+            <h2 data-testid="settings-section-legal" className="px-1 pt-2 pb-2 text-base font-arabic font-black text-[var(--text)]">{tr("المساعدة والسياسات")}</h2>
             <div id="settings-legal" className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] divide-y divide-[var(--border)] mb-3 overflow-hidden scroll-mt-24">
                 {items.map((it) => (
                     <Link key={it.to} to={it.to} data-testid={`settings-link-${it.to.slice(1)}`} className="flex items-center gap-3 p-4 hover:bg-[var(--surface-elevated)] min-h-12">
@@ -400,9 +421,23 @@ export function SettingsPage() {
 
 export function StaticPage({ title, path, description, children }) {
     const safeTitle = safeStr(title, 300);
+    const location = useLocation();
+    const { lang } = useI18n();
+    // Country-prefixed form (/{cc}/privacy) canonicalizes to itself
+    // with ar-{CC} hreflang alternates + x-default for the unprefixed
+    // page — the same pattern as the country homes/deals and the
+    // edge middleware. The unprefixed page keeps its plain canonical.
+    const pathname = safeStr(location.pathname, 128);
+    const countryMatch = /^\/(sa|ae|kw|qa|bh|om|eg)(\/(?:terms|privacy|refunds|safety|about|contact))$/.exec(pathname);
+    const seoPath = countryMatch && countryMatch[2] === path ? pathname : path;
+    const alternates = countryMatch && countryMatch[2] === path
+        ? [...["SA", "AE", "KW", "QA", "BH", "OM", "EG"].map((cc) => ({
+            lang: `ar-${cc}`, path: `/${cc.toLowerCase()}${path}`,
+        })), { lang: "x-default", path }]
+        : undefined;
     return (
-        <div className="max-w-3xl mx-auto px-3 sm:px-6 py-4 pb-8">
-            {path && <PageSEO title={safeTitle} description={safeStr(description, 300)} path={path} />}
+        <div className="max-w-3xl mx-auto px-3 sm:px-6 py-4 pb-8" data-testid={path ? `static-page-${path.slice(1)}` : undefined}>
+            {path && <PageSEO title={safeTitle} description={safeStr(description, 300)} path={seoPath} lang={lang === "auto" ? "ar" : lang} alternates={alternates} />}
             <h1 className="font-arabic font-black text-2xl sm:text-3xl text-[var(--text)] mb-5">{safeTitle}</h1>
             <div className="bg-[var(--surface)] rounded-3xl p-6 border border-[var(--border)] font-arabic-body text-sm text-[var(--text)] leading-relaxed space-y-4">
                 {children}

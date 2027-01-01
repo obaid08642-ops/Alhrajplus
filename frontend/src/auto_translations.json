@@ -32618,5 +32618,209 @@
     "hi": "संपर्क और प्रकाशन",
     "bn": "যোগাযোগ ও প্রকাশ",
     "fr": "Contact et publication"
+  },
+  "تشغيل الصوت": {
+    "en": "Turn sound on",
+    "ur": "آواز آن کریں",
+    "hi": "ध्वनि चालू करें",
+    "bn": "শব্দ চালু করুন",
+    "fr": "Activer le son"
+  },
+  "أدخل كلمة المرور": {
+    "en": "Enter your password",
+    "ur": "اپنا پاس ورڈ درج کریں",
+    "hi": "अपना पासवर्ड दर्ज करें",
+    "bn": "আপনার পাসওয়ার্ড লিখুন",
+    "fr": "Saisissez votre mot de passe"
+  },
+  "أدخل رمز التحقق المكوّن من 6 أرقام": {
+    "en": "Enter the 6-digit verification code",
+    "ur": "6 ہندسوں کا تصدیقی کوڈ درج کریں",
+    "hi": "6 अंकों का सत्यापन कोड दर्ज करें",
+    "bn": "৬ সংখ্যার যাচাইকরণ কোড লিখুন",
+    "fr": "Saisissez le code de vérification à 6 chiffres"
+  },
+  "أدخل رمز التحقق": {
+    "en": "Enter the verification code",
+    "ur": "تصدیقی کوڈ درج کریں",
+    "hi": "सत्यापन कोड दर्ज करें",
+    "bn": "যাচাইকরণ কোড লিখুন",
+    "fr": "Saisissez le code de vérification"
+  },
+  "لا توجد فيديوهات مطابقة": {
+    "en": "No matching videos",
+    "ur": "کوئی مماثل ویڈیو نہیں",
+    "hi": "कोई मिलता-जुलता वीडियो नहीं",
+    "bn": "মিলে যাওয়া কোনো ভিডিও নেই",
+    "fr": "Aucune vidéo correspondante"
+  },
+  "متابعة بـ Snapchat": {
+    "en": "Continue with Snapchat",
+    "ur": "Snapchat کے ساتھ جاری رکھیں",
+    "hi": "Snapchat से जारी रखें",
+    "bn": "Snapchat দিয়ে চালিয়ে যান",
+    "fr": "Continuer avec Snapchat"
+  },
+  "إعدادات الحساب": {
+    "en": "Account settings",
+    "ur": "اکاؤنٹ کی ترتیبات",
+    "hi": "खाता सेटिंग",
+    "bn": "অ্যাকাউন্ট সেটিংস",
+    "fr": "Paramètres du compte"
+  },
+  "إعدادات الإشعارات": {
+    "en": "Notification settings",
+    "ur": "اطلاعات کی ترتیبات",
+    "hi": "सूचना सेटिंग",
+    "bn": "বিজ্ঞপ্তি সেটিংস",
+    "fr": "Paramètres des notifications"
+  },
+  "الخصوصية والأمان": {
+    "en": "Privacy and security",
+    "ur": "رازداری اور سلامتی",
+    "hi": "गोपनीयता और सुरक्षा",
+    "bn": "গোপনীয়তা ও নিরাপত্তা",
+    "fr": "Confidentialité et sécurité"
+  },
+  "أدوات إضافية": {
+    "en": "More tools",
+    "ur": "مزید اوزار",
+    "hi": "अधिक उपकरण",
+    "bn": "আরও টুলস",
+    "fr": "Plus d’outils"
+  },
+  "المظهر واللغة والدولة": {
+    "en": "Appearance, language and country",
+    "ur": "ظاہری شکل، زبان اور ملک",
+    "hi": "रूप, भाषा और देश",
+    "bn": "চেহারা, ভাষা ও দেশ",
+    "fr": "Apparence, langue et pays"
+  },
+  "المساعدة والسياسات": {
+    "en": "Help and policies",
+    "ur": "مدد اور پالیسیاں",
+    "hi": "सहायता और नीतियाँ",
+    "bn": "সাহায্য ও নীতি",
+    "fr": "Aide et politiques"
+  },
+  "يبدأ قريبًا": {
+    "en": "Starts soon",
+    "ur": "جلد شروع ہوگا",
+    "hi": "जल्द शुरू होगा",
+    "bn": "শীঘ্রই শুরু হবে",
+    "fr": "Commence bientôt"
+  },
+  "{n} عملة مكتسبة تنتهي صلاحيتها في {date}": {
+    "en": "{n} earned coins expire on {date}",
+    "ur": "{n} کمائے گئے کوائنز {date} کو ختم ہو جائیں گے",
+    "hi": "{n} अर्जित कॉइन {date} को समाप्त हो जाएंगे",
+    "bn": "{n} অর্জিত কয়েন {date} তারিখে মেয়াদ শেষ হবে",
+    "fr": "{n} pièces gagnées expirent le {date}"
+  },
+  "ابحث باسم الكيان": {
+    "en": "Search by entity name",
+    "ur": "ادارے کے نام سے تلاش کریں",
+    "hi": "इकाई के नाम से खोजें",
+    "bn": "প্রতিষ্ঠানের নাম দিয়ে খুঁজুন",
+    "fr": "Rechercher par nom d'entité"
+  },
+  "الأعلى سعرًا": {
+    "en": "Highest price",
+    "ur": "سب سے زیادہ قیمت",
+    "hi": "सबसे अधिक कीमत",
+    "bn": "সর্বোচ্চ মূল্য",
+    "fr": "Prix le plus élevé"
+  },
+  "الأكثر إعلانات": {
+    "en": "Most listings",
+    "ur": "سب سے زیادہ اشتہارات",
+    "hi": "सबसे अधिक विज्ञापन",
+    "bn": "সবচেয়ে বেশি বিজ্ঞাপন",
+    "fr": "Plus d'annonces"
+  },
+  "بالاسم": {
+    "en": "By name",
+    "ur": "نام کے لحاظ سے",
+    "hi": "नाम के अनुसार",
+    "bn": "নাম অনুযায়ী",
+    "fr": "Par nom"
+  },
+  "تم نسخ رابط المتجر": {
+    "en": "Store link copied",
+    "ur": "اسٹور کا لنک نقل ہو گیا",
+    "hi": "स्टोर लिंक कॉपी हो गया",
+    "bn": "স্টোরের লিংক কপি হয়েছে",
+    "fr": "Lien de la boutique copié"
+  },
+  "عرض التفاصيل والردود": {
+    "en": "View details and replies",
+    "ur": "تفصیلات اور جوابات دیکھیں",
+    "hi": "विवरण और जवाब देखें",
+    "bn": "বিস্তারিত ও উত্তর দেখুন",
+    "fr": "Voir les détails et les réponses"
+  },
+  "كل الأنواع": {
+    "en": "All types",
+    "ur": "تمام اقسام",
+    "hi": "सभी प्रकार",
+    "bn": "সব ধরন",
+    "fr": "Tous les types"
+  },
+  "كيانات انضممت إليها": {
+    "en": "Entities you joined",
+    "ur": "وہ ادارے جن میں آپ شامل ہوئے",
+    "hi": "जिन इकाइयों से आप जुड़े",
+    "bn": "আপনি যেসব প্রতিষ্ঠানে যোগ দিয়েছেন",
+    "fr": "Entités rejointes"
+  },
+  "متابعون": {
+    "en": "Followers",
+    "ur": "فالوورز",
+    "hi": "फ़ॉलोअर्स",
+    "bn": "অনুসারী",
+    "fr": "Abonnés"
+  },
+  "robots.txt يُولَّد تلقائيًا من الخادم ولا يُحرَّر يدويًا": "robots.txt is generated automatically by the server and cannot be edited manually",
+  "الخدمة مشغولة مؤقتًا. حاول مرة أخرى بعد قليل.": {
+    "en": "The service is temporarily busy. Please try again in a few minutes.",
+    "ur": "سروس عارضی طور پر مصروف ہے۔ براہ کرم کچھ دیر بعد دوبارہ کوشش کریں۔",
+    "hi": "सेवा अस्थायी रूप से व्यस्त है। कृपया कुछ मिनट बाद फिर प्रयास करें।",
+    "bn": "পরিষেবাটি সাময়িকভাবে ব্যস্ত আছে। অনুগ্রহ করে কিছুক্ষণ পরে আবার চেষ্টা করুন।",
+    "fr": "Le service est temporairement occupé. Veuillez réessayer dans quelques minutes."
+  },
+  "حساب الاختبار غير متاح بهذه البيانات.": {
+    "en": "The test account is not available with these details.",
+    "ur": "ان تفصیلات کے ساتھ ٹیسٹ اکاؤنٹ دستیاب نہیں ہے۔",
+    "hi": "इन विवरणों के साथ परीक्षण खाता उपलब्ध नहीं है।",
+    "bn": "এই তথ্য দিয়ে টেস্ট অ্যাকাউন্টটি পাওয়া যাচ্ছে না।",
+    "fr": "Le compte de test n'est pas disponible avec ces informations."
+  },
+  "دخول حساب اختبار Staging (بيئة الاختبار فقط)": {
+    "en": "Staging test account sign-in (test environment only)",
+    "ur": "اسٹیجنگ ٹیسٹ اکاؤنٹ سائن ان (صرف ٹیسٹ ماحول)",
+    "hi": "स्टेजिंग परीक्षण खाता साइन-इन (केवल परीक्षण वातावरण)",
+    "bn": "স্টেজিং টেস্ট অ্যাকাউন্ট সাইন-ইন (শুধুমাত্র টেস্ট পরিবেশ)",
+    "fr": "Connexion au compte de test Staging (environnement de test uniquement)"
+  },
+  "رمز دخول حساب الاختبار": {
+    "en": "Test account sign-in code",
+    "ur": "ٹیسٹ اکاؤنٹ سائن ان کوڈ",
+    "hi": "परीक्षण खाता साइन-इन कोड",
+    "bn": "টেস্ট অ্যাকাউন্ট সাইন-ইন কোড",
+    "fr": "Code de connexion du compte de test"
+  },
+  "دخول حساب الاختبار": {
+    "en": "Sign in to the test account",
+    "ur": "ٹیسٹ اکاؤنٹ میں سائن ان کریں",
+    "hi": "परीक्षण खाते में साइन इन करें",
+    "bn": "টেস্ট অ্যাকাউন্টে সাইন ইন করুন",
+    "fr": "Se connecter au compte de test"
+  },
+  "أدخل رمز دخول حساب الاختبار": {
+    "en": "Enter the test account sign-in code",
+    "ur": "ٹیسٹ اکاؤنٹ سائن ان کوڈ درج کریں",
+    "hi": "परीक्षण खाता साइन-इन कोड दर्ज करें",
+    "bn": "টেস্ট অ্যাকাউন্ট সাইন-ইন কোড লিখুন",
+    "fr": "Saisissez le code de connexion du compte de test"
   }
-,"تشغيل الصوت":"Turn sound on","أدخل كلمة المرور":{"en": "Enter your password", "ur": "اپنا پاس ورڈ درج کریں", "hi": "अपना पासवर्ड दर्ज करें", "bn": "আপনার পাসওয়ার্ড লিখুন", "fr": "Saisissez votre mot de passe"},"أدخل رمز التحقق المكوّن من 6 أرقام":{"en": "Enter the 6-digit verification code", "ur": "6 ہندسوں کا تصدیقی کوڈ درج کریں", "hi": "6 अंकों का सत्यापन कोड दर्ज करें", "bn": "৬ সংখ্যার যাচাইকরণ কোড লিখুন", "fr": "Saisissez le code de vérification à 6 chiffres"},"أدخل رمز التحقق":{"en": "Enter the verification code", "ur": "تصدیقی کوڈ درج کریں", "hi": "सत्यापन कोड दर्ज करें", "bn": "যাচাইকরণ কোড লিখুন", "fr": "Saisissez le code de vérification"},"لا توجد فيديوهات مطابقة":{"en": "No matching videos", "ur": "کوئی مماثل ویڈیو نہیں", "hi": "कोई मिलता-जुलता वीडियो नहीं", "bn": "মিলে যাওয়া কোনো ভিডিও নেই", "fr": "Aucune vidéo correspondante"}}
+}

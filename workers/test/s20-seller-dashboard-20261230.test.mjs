@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { handleRequest } from '../src/index.ts';
+import { flushImpressionBuffer } from '../src/listings-routes.ts';
 import { normalizeArabic } from '../src/logic.mjs';
 import { signSessionJwt, sha256Hex } from '../src/auth.mjs';
 import {
@@ -181,7 +182,9 @@ test('impressions: browse serving dedupes viewer/day, excludes own, feeds analyt
   assert.equal(res.status, 200);
   res = await get(env, '/api/listings?country=EG', 'seller-eg', 'EG');
   assert.equal(res.status, 200);
-  const n = db.prepare('SELECT COUNT(*) AS n FROM listing_impressions').get().n;
+  await flushImpressionBuffer(env.DB);
+  const n = db.prepare(
+    'SELECT COALESCE(SUM(impressions),0) AS n FROM listing_impression_daily').get().n;
   assert.equal(n, 1);
   res = await get(env, '/api/seller/analytics?days=30', 'seller-eg', 'EG');
   const analytics = await res.json();

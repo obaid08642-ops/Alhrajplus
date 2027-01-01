@@ -104,6 +104,11 @@ export function isAuthenticated(user) {
 const SENSITIVE_PARAMS = new Set([
     "token", "access_token", "refresh_token", "password", "secret",
     "otp", "code", "challenge_id",
+    // A nested returnTo inside the return target is how the login
+    // URL grew one encoding layer per back/reload cycle
+    // (/post?returnTo=... re-gated into /login?returnTo=%2Fpost%3F
+    // returnTo%3D...): strip it, never carry it across sign-in.
+    "returnto", "return_to",
 ]);
 export function sanitizeReturnTo(value) {
     if (typeof value !== "string") return null;
@@ -112,13 +117,18 @@ export function sanitizeReturnTo(value) {
     if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) return null;
     if (/[\s<>"'\u0000-\u001f\u007f]/.test(path)) return null;
     if (/%(?:2f|5c|00|01|02|03|04|05|06|07|08|09|0a|0b|0c|0d|0e|0f|10|11|12|13|14|15|16|17|18|19|1a|1b|1c|1d|1e|1f|7f)/i.test(path)) return null;
+    // Double-encoded separators/controls (%252f) become protocol-
+    // relative after a downstream second decode: reject, not decode.
+    if (/%25(?:2f|5c|00|01|02|03|04|05|06|07|08|09|0a|0b|0c|0d|0e|0f|10|11|12|13|14|15|16|17|18|19|1a|1b|1c|1d|1e|1f|7f)/i.test(path)) return null;
     const pathname = path.split(/[?#]/, 1)[0];
+    // %-encoded unreserved ASCII in the pathname ("/%6cogin")
+    // decodes downstream into a path this check never saw.
+    if (/%(?:2d|2e|30|31|32|33|34|35|36|37|38|39|41|42|43|44|45|46|47|48|49|4a|4b|4c|4d|4e|4f|50|51|52|53|54|55|56|57|58|59|5a|5f|61|62|63|64|65|66|67|68|69|6a|6b|6c|6d|6e|6f|70|71|72|73|74|75|76|77|78|79|7a|7e)/i.test(pathname)) return null;
     if (/(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i.test(pathname)) return null;
     const lower = pathname.toLowerCase();
-    if (lower === "/login" || lower === "/register"
-        || lower === "/forgot-password" || lower === "/reset-password"
-        || lower === "/verify-email"
-        || /^\/(?:sa|ae|kw|qa|bh|om|eg)\/(?:login|register|forgot-password|reset-password|verify-email)$/.test(lower)
+    // Optional trailing slash: "/login/" is the same auth screen
+    // to the router, so it is the same sign-in loop as "/login".
+    if (/^\/(?:(?:sa|ae|kw|qa|bh|om|eg)\/)?(?:login|register|forgot-password|reset-password|verify-email)\/?$/.test(lower)
         || lower === "/auth" || lower.startsWith("/auth/")) return null;
     const q = path.indexOf("?");
     if (q < 0) return path;
@@ -138,9 +148,12 @@ export function sanitizeReturnTo(value) {
 // this instead of a bare "/login" that loses the user's place.
 export function loginUrlFor(returnTo) {
     const safe = sanitizeReturnTo(returnTo);
-    return safe && safe !== "/"
-        ? `/login?returnTo=${encodeURIComponent(safe)}`
-        : "/login";
+    if (!safe || safe === "/") return "/login";
+    // Keep the country prefix on the sign-in URL itself: a guest
+    // gated from /sa/post signs in at /sa/login, not a bare /login
+    // that drops the market context (and its dialect) mid-journey.
+    const cc = /^\/(sa|ae|kw|qa|bh|om|eg)(?=\/|$)/.exec(safe);
+    return `${cc ? `/${cc[1]}` : ""}/login?returnTo=${encodeURIComponent(safe)}`;
 }
 
 // A typed money amount (bid / price-watch target) carried across

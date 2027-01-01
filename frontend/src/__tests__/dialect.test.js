@@ -56,6 +56,13 @@ describe("Arabic dialect by country", () => {
     expect(dialectize("اللغة العربية ورسوم التأكيد وشاري", "SA")).toBe("اللغة العربية ورسوم التأكيد وشاري");
   });
 
+  test("phrase containing the brand name still fires (EG keywords)", () => {
+    // Protecting the brand before the phrase pass made this rule
+    // unmatchable; phrases run first, protection guards words only.
+    expect(dialectize("شاري, بيع, شراء, السعودية, الخليج, إعلانات", "EG"))
+      .toBe("شاري, بيع, شراء, مصر, إعلانات");
+  });
+
   test("unknown country stays neutral, other input untouched", () => {
     expect(dialectize(sentence, "FR")).toBe(sentence);
     expect(dialectize(sentence, "")).toBe(sentence);

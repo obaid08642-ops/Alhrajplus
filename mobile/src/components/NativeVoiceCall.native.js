@@ -138,6 +138,7 @@ export default function NativeVoiceCall({
   onSignal,
   onClose,
   incomingAccepted = false,
+  socketConnected = false,
   onAcceptIncoming,
   onRejectIncoming,
   systemMute = null,
@@ -168,6 +169,10 @@ export default function NativeVoiceCall({
   const processedSignalsRef = useRef(new Set());
   const [peerReady, setPeerReady] = useState(false);
   const [state, setState] = useState("idle");
+  const callStateRef = useRef("idle");
+  callStateRef.current = state;
+  const socketConnectedRef = useRef(false);
+  socketConnectedRef.current = socketConnected === true;
   const [muted, setMuted] = useState(false);
   const mutedRef = useRef(false);
   const [speakerEnabled, setSpeakerEnabled] = useState(true);
@@ -368,20 +373,29 @@ export default function NativeVoiceCall({
     return () => { cancelled = true; };
   }, [callId, consumeSignal, peerReady, signalingEvents, visible]);
 
-  // REST signal poll (1s): WS is the fast path, but a socket-down or
-  // push-opened call must still receive offer/answer/ICE and learn
-  // about reject/hangup/missed from the persisted call row.
+  // REST signal poll: while the socket is up it delivers
+  // offer/answer/ICE/reject/hangup, so pre-accept polling is pure
+  // amplification; after accept a 5s safety poll catches a missed
+  // hangup/state. Socket down (or unknown): 1s poll, so a
+  // push-opened call still learns everything from the call row.
   useEffect(() => {
     if (!visible || !callId) return undefined;
     let afterSeq = 0;
     let polling = false;
+    let lastPollAt = 0;
     const timer = setInterval(async () => {
       if (polling) return;
+      const wsUp = socketConnectedRef.current === true;
+      const accepted = ["connecting", "connected", "reconnecting"]
+        .includes(callStateRef.current);
+      if (wsUp && !accepted) return;
+      if (wsUp && Date.now() - lastPollAt < 5000) return;
+      lastPollAt = Date.now();
       polling = true;
       try {
         const { data } = await api.get(
           `/voice/calls/${encId(callId)}/signals`,
-          { params: { after_seq: afterSeq } });
+          { params: { after_seq: afterSeq }, retry: false });
         for (const sig of arrOf(recOf(data).signals)) {
           if (Number.isSafeInteger(sig?.seq)) {
             afterSeq = Math.max(afterSeq, sig.seq);
@@ -401,9 +415,14 @@ export default function NativeVoiceCall({
               data: recOf(sig.payload).data || recOf(sig.payload) });
           }
         }
-        const { data: stateData } = await api.get(
-          `/voice/calls/${encId(callId)}`);
-        const state = recOf(stateData).call?.state;
+        // State rides the signals response: one request per 1s
+        // tick instead of two; separate GET only for old servers.
+        let state = recOf(data).call?.state;
+        if (typeof state !== "string") {
+          const { data: stateData } = await api.get(
+            `/voice/calls/${encId(callId)}`, { retry: false });
+          state = recOf(stateData).call?.state;
+        }
         if (state === "accepted" && role === "caller") {
           setState((prev) => (prev === "ringing" ? "connecting" : prev));
         } else if (state === "rejected"

@@ -75,19 +75,30 @@ export default function ReelsPage() {
         setCategoryId(""); setCityId("");
         let alive = true;
         const cc = /^[A-Za-z]{2}$/.test(String(country || "")) ? String(country).toUpperCase() : undefined;
-        api.get("/meta/categories", { params: { country_code: cc } })
+        api.get("/meta/categories", { params: { country_code: cc, view: "summary" } })
             .then(({ data }) => {
                 if (!alive) return;
                 const rows = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
+                // Dedupe by id AND name, and drop any row that is
+                // itself the all-categories label: the select prepends that
+                // option, so such a row duplicated the label.
+                const seenCat = new Set();
                 setCategories(rows.filter((c) => safeId(c?.id) && c?.key !== "all").slice(0, 100)
-                    .map((c) => ({ id: safeId(c.id), name: safeStr(c.name_ar || c.name, 100) })));
+                    .map((c) => ({ id: safeId(c.id), name: safeStr(c.name_ar || c.name, 100) }))
+                    .filter((c) => c.name && c.name !== "كل الفئات" // i18n-data: DB label comparison, not UI copy
+                        && !seenCat.has(c.id) && !seenCat.has(c.name)
+                        && seenCat.add(c.id) && seenCat.add(c.name)));
             }).catch(() => { if (alive) setCategories([]); });
         api.get("/locations/children", { params: { country: cc, level: "adm2", limit: 200 } })
             .then(({ data }) => {
                 if (!alive) return;
                 const rows = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
+                const seenCity = new Set();
                 setCities(rows.filter((c) => safeId(c?.id)).slice(0, 200)
-                    .map((c) => ({ id: safeId(c.id), name: safeStr(c.name_ar || c.name, 100) })));
+                    .map((c) => ({ id: safeId(c.id), name: safeStr(c.name_ar || c.name, 100) }))
+                    .filter((c) => c.name && c.name !== "كل المدن" // i18n-data: DB label comparison, not UI copy
+                        && !seenCity.has(c.id) && !seenCity.has(c.name)
+                        && seenCity.add(c.id) && seenCity.add(c.name)));
             }).catch(() => { if (alive) setCities([]); });
         return () => { alive = false; };
     }, [country]);
@@ -265,16 +276,16 @@ export default function ReelsPage() {
     };
 
     const filterBar = (
-        <div className="flex flex-nowrap gap-2 justify-center max-w-[96vw]" data-testid="reels-filters">
+        <div className="flex w-full flex-nowrap gap-2" data-testid="reels-filters">
             <select aria-label={tr("الفئة")} data-testid="reels-category-filter" value={categoryId}
                 onChange={(e) => setCategoryId(safeId(e.target.value) || "")}
-                className="min-h-11 bg-[var(--surface)] min-w-0 flex-1 max-w-[46vw] truncate text-[var(--text)] border border-[var(--border-strong)] rounded-full px-4 py-2 text-sm font-bold font-arabic shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]">
+                className="min-h-11 bg-[var(--surface)] min-w-0 flex-1 basis-0 truncate text-[var(--text)] border border-[var(--border-strong)] rounded-full px-4 py-2 text-sm font-bold font-arabic shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]">
                 <option value="">{tr("كل الفئات")}</option>
                 {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
             <select aria-label={tr("المدينة")} data-testid="reels-city-filter" value={cityId}
                 onChange={(e) => setCityId(safeId(e.target.value) || "")}
-                className="min-h-11 bg-[var(--surface)] min-w-0 flex-1 max-w-[46vw] truncate text-[var(--text)] border border-[var(--border-strong)] rounded-full px-4 py-2 text-sm font-bold font-arabic shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]">
+                className="min-h-11 bg-[var(--surface)] min-w-0 flex-1 basis-0 truncate text-[var(--text)] border border-[var(--border-strong)] rounded-full px-4 py-2 text-sm font-bold font-arabic shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]">
                 <option value="">{tr("كل المدن")}</option>
                 {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
@@ -285,7 +296,7 @@ export default function ReelsPage() {
     // title + upload) inside the safe viewport: no trapped screen,
     // no huge empty void, nothing sliding under the bottom bar.
     const stateShell = (body) => (
-        <main data-testid="reels-state" className="mx-auto flex min-h-[100dvh] w-full max-w-xl flex-col px-4 pb-6 lg:min-h-[70dvh]" style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}>
+        <main data-testid="reels-state" className="mx-auto flex min-h-[100dvh] w-full max-w-xl flex-col px-4" style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))", paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}>
             <div className="flex min-h-12 items-center gap-2">
                 <button type="button" data-testid="reels-back-btn" onClick={goBack} aria-label={tr("رجوع")} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]">
                     <ArrowLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
@@ -296,7 +307,7 @@ export default function ReelsPage() {
                 </Link>
             </div>
             <div className="flex flex-1 items-center justify-center py-6">
-                <div className="w-full rounded-[24px] border border-[var(--border)] bg-[var(--surface)] px-5 py-8 text-center shadow-sm">{body}</div>
+                <div className="flex min-h-[min(480px,72dvh)] w-full flex-col items-center justify-center rounded-[24px] border border-[var(--border)] bg-[var(--surface)] px-5 py-8 text-center shadow-sm">{body}</div>
             </div>
         </main>
     );
@@ -321,24 +332,27 @@ export default function ReelsPage() {
             <Clapperboard className="mx-auto mb-3 h-14 w-14 text-[var(--primary-text)]" strokeWidth={1.7} aria-hidden="true" />
             <h2 className="mb-2 font-arabic text-2xl font-black text-[var(--text)]">{(categoryId || cityId) ? tr("لا توجد فيديوهات مطابقة") : tr("لا توجد قصص فيديو بعد")}</h2>
             <p className="mb-5 font-arabic-body text-sm text-[var(--text-muted)]">{(categoryId || cityId) ? tr("لا توجد فيديوهات مطابقة لهذه الفلاتر") : tr("كن أول من ينشر إعلانًا بفيديو قصير")}</p>
-            <div className="mb-5">{filterBar}{(categoryId || cityId) && <button type="button" data-testid="reels-clear-filters" onClick={() => { setCategoryId(""); setCityId(""); }} className="mt-3 min-h-11 rounded-full border border-[var(--border)] px-5 font-arabic text-sm font-bold text-[var(--text)]">{tr("مسح كل الفلاتر")}</button>}</div>
-            <Link to="/post?video=1" data-testid="reels-empty-post-btn" className="inline-flex min-h-11 items-center rounded-full bg-[var(--primary)] px-6 font-arabic text-sm font-bold text-[var(--primary-fg)]">{tr("انشر أول ستوري")}</Link>
+            <div className="mb-5 w-full">{filterBar}{(categoryId || cityId) && <button type="button" data-testid="reels-clear-filters" onClick={() => { setCategoryId(""); setCityId(""); }} className="mt-3 min-h-11 rounded-full border border-[var(--border)] px-5 font-arabic text-sm font-bold text-[var(--text)]">{tr("مسح كل الفلاتر")}</button>}</div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+                <Link to="/post?video=1" data-testid="reels-empty-post-btn" className="inline-flex min-h-11 items-center rounded-full bg-[var(--primary)] px-6 font-arabic text-sm font-bold text-[var(--primary-fg)]">{tr("انشر أول ستوري")}</Link>
+                <Link to="/search" data-testid="reels-empty-browse-btn" className="inline-flex min-h-11 items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-6 font-arabic text-sm font-bold text-[var(--text)]">{tr("تصفح كل الإعلانات")}</Link>
+            </div>
         </div>
     );
 
     return (
         <main data-testid="reels-viewer" className="fixed inset-0 z-[70] h-[100dvh] w-full overflow-hidden bg-[var(--brand-black)] text-[var(--on-media)]" role="main" aria-label={tr("فيديوهات الإعلانات")}>
             {/* The viewer intentionally covers the app chrome. Controls use the device safe-area so they are never hidden behind a notch or browser UI. */}
-            <button type="button" data-testid="reels-back-btn" onClick={goBack} aria-label={tr("رجوع")} style={{ top: "max(0.75rem, env(safe-area-inset-top))" }} className="absolute start-3 z-30 w-11 h-11 rounded-full bg-[var(--media-overlay)] hover:bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center text-[var(--on-media)] focus:outline-none focus:ring-2 focus:ring-[var(--border)]">
+            <button type="button" data-testid="reels-back-btn" onClick={goBack} aria-label={tr("رجوع")} style={{ top: "max(0.75rem, env(safe-area-inset-top))" }} className="absolute start-3 z-30 flex h-11 items-center gap-1 rounded-full bg-[var(--brand-black)] px-3.5 text-[var(--on-media)] shadow-lg focus:outline-none focus:ring-2 focus:ring-[var(--border)]"><span className="font-arabic text-[13px] font-bold">{tr("رجوع")}</span>
                 <ArrowLeft className="w-5 h-5 rtl:rotate-180" aria-hidden="true" />
             </button>
-            <Link to="/post?video=1" data-testid="reels-upload-btn" aria-label={tr("ارفع ستوري فيديو")} style={{ top: "max(0.75rem, env(safe-area-inset-top))" }} className="absolute end-3 z-30 flex items-center gap-1.5 bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-2 rounded-full shadow-lg hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-[var(--border)]">
+            <Link to="/post?video=1" data-testid="reels-upload-btn" aria-label={tr("ارفع ستوري فيديو")} style={{ top: "max(0.75rem, env(safe-area-inset-top))" }} className="absolute end-3 z-30 flex min-h-11 items-center gap-1.5 whitespace-nowrap bg-[var(--primary)] text-[var(--primary-fg)] px-4 rounded-full shadow-lg focus:outline-none focus:ring-2 focus:ring-[var(--border)]">
                 <Plus className="w-4 h-4" strokeWidth={2.8} />
-                <span className="text-xs font-arabic font-bold">{tr("ارفع ستوري")}</span>
+                <span className="text-[13px] font-arabic font-bold">{tr("ارفع ستوري")}</span>
             </Link>
 
-            <div className="absolute top-[max(3.5rem,calc(env(safe-area-inset-top)+3rem))] inset-x-0 z-30 flex justify-center pointer-events-none">
-                <div className="pointer-events-auto">{filterBar}</div>
+            <div className="absolute top-[max(3.5rem,calc(env(safe-area-inset-top)+3rem))] inset-x-0 z-30 px-3 pointer-events-none">
+                <div className="pointer-events-auto mx-auto w-full max-w-xl">{filterBar}</div>
             </div>
             <div ref={scrollerRef} onScroll={onScroll} className="h-full overflow-y-scroll snap-y snap-mandatory no-scrollbar">
                 {reels.map((l, i) => (
@@ -354,7 +368,7 @@ export default function ReelsPage() {
                                 : 0;
                             setProgress((p) => ({ ...p, [i]: ratio }));
                         }} onEnded={() => i < reels.length - 1 ? goTo(i + 1) : goTo(0)} onError={() => { setReels((prev) => prev.filter((r) => r.id !== l.id)); toast.error(tr("تعذر تشغيل الفيديو")); }} aria-label={l.title || tr("فيديو")} className="w-full h-full object-cover"><track kind="captions" src={captionTrackSrc(l.captions_url)} srcLang="ar" label={tr("العربية")} default /></video>
-                        <div className="absolute top-[max(7rem,calc(env(safe-area-inset-top)+6.25rem))] inset-x-4 z-20 flex gap-1" aria-label={tr("تقدم الفيديوهات")}>{reels.map((_, bar) => <button type="button" key={bar} onClick={() => goTo(bar)} className="h-1 flex-1 rounded-full bg-[var(--media-overlay)] overflow-hidden" aria-label={`${tr("فيديو")} ${bar + 1}`}><span className="block h-full bg-[var(--surface)]" style={{ width: `${bar < active ? 100 : bar === active ? (progress[active] || 0) * 100 : 0}%` }} /></button>)}</div>
+                        <div className="absolute top-[max(7rem,calc(env(safe-area-inset-top)+6.25rem))] inset-x-4 z-20 flex gap-1" aria-label={tr("تقدم الفيديوهات")}>{reels.map((_, bar) => <button type="button" key={bar} onClick={() => goTo(bar)} className="flex h-11 flex-1 items-center" aria-label={`${tr("فيديو")} ${bar + 1}`}><span className="block h-1 w-full overflow-hidden rounded-full bg-[var(--media-overlay)]"><span className="block h-full bg-[var(--surface)]" style={{ width: `${bar < active ? 100 : bar === active ? (progress[active] || 0) * 100 : 0}%` }} /></span></button>)}</div>
                         {/* Overlay info */}
                         <div className="absolute inset-x-0 bottom-0 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] bg-[var(--media-overlay)]">
                             <Link to={`/listing/${encodeURIComponent(l.id)}`} className="block text-[var(--on-media)] mb-3">
@@ -397,7 +411,7 @@ export default function ReelsPage() {
                                     {REEL_REPORT_REASONS.map((reason) => (
                                         <button type="button" key={reason} data-testid={`reel-report-${l.id}-${reason}`}
                                             onClick={() => { setReportReason(reason); setReportDialogFor(l.id); setReportFor(null); }}
-                                            className="text-start text-xs font-arabic px-3 py-2 rounded-xl hover:bg-[var(--media-overlay)]">
+                                            className="flex min-h-11 items-center text-start text-xs font-arabic px-3 py-2 rounded-xl hover:bg-[var(--media-overlay)]">
                                             {tr(REPORT_REASON_LABELS[reason] || reason)}
                                         </button>
                                     ))}

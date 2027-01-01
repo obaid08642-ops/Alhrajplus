@@ -110,6 +110,7 @@ export interface EmployerJobRow extends JobListingLike {
   slug?: string | null;
   title: string;
   city_id: string;
+  city_name?: string | null;
   country_code: string;
   currency_code: string;
   created_at: number;
@@ -118,6 +119,11 @@ export declare function employerProfileBody(input: {
   user: EmployerUserRow;
   profile: EmployerProfileRow | null;
   jobs: EmployerJobRow[];
+  jobs_total?: number;
+  jobs_limit?: number;
+  jobs_offset?: number;
+  jobs_has_more?: boolean;
+  city_name?: string | null;
 }): Record<string, unknown>;
 
 export declare function entitySlug(name: unknown): string;

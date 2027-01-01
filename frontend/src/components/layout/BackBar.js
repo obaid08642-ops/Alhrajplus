@@ -22,7 +22,11 @@ const OWN_BACK = [
     /^\/reels/,
     /^\/category\/[^/]+/,
     /^\/(map|search)\/?$/,
-    /^\/(terms|privacy|refunds|safety|about|contact|settings)\/?$/,
+    // terms/privacy/refunds/safety/about/contact/settings render NO
+    // back of their own (SettingsPage relies on this bar), so they
+    // keep the global bar: suppressing them left every legal page
+    // and Settings with no clear way back (profile/settings
+    // restructure + privacy-policies slices, 2027-01-01).
 ];
 
 /**

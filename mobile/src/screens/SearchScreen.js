@@ -26,7 +26,8 @@ import { zeroResultActionsMobile } from "../searchRecovery";
 import { toLatinDigits } from "../latinDigits";
 import { majorToMinor } from "../currency";
 import { cleanFacets, conditionLabelAr, facetCategoryTarget, CONDITION_VALUES } from "../searchFacets";
-import { reportGuestSearchEvent } from "../routeParity";
+import { fetchSuggestions } from "../searchSuggest";
+import { queueSearchLog } from "../searchLog";
 import { createPendingAction, PENDING_ACTION_KEY } from "../guestGate";
 import { savePublicSnapshot, loadPublicSnapshot, snapshotAgeLabel } from "../publicSnapshot";
 // --- watch-0442 hardening helpers (correct-data behaviour preserved) ---
@@ -272,12 +273,13 @@ export default function SearchScreen({
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(async () => {
       try {
-        const res = await api.get("/search/suggest", { params: { q: textOf(q, 200), limit: 8 } }); const data = recOf(res).data;
-        if (seq === suggSeqRef.current) setSuggestions(arrOf(Array.isArray(data) ? data : recOf(data).items).slice(0, 20));
+        const data = await fetchSuggestions(api, textOf(q, 200),
+          { country: country?.code, lang });
+        if (data != null && seq === suggSeqRef.current) setSuggestions(arrOf(Array.isArray(data) ? data : recOf(data).items).slice(0, 20));
       } catch (_) { /* keep previous suggestions; no flicker */ }
     }, 220);
     return () => debounceRef.current && clearTimeout(debounceRef.current);
-  }, [q]);
+  }, [q, country?.code, lang]);
 
   // Build params from current state
   const buildParams = useCallback((filtersOverride) => {
@@ -340,31 +342,17 @@ export default function SearchScreen({
       setNextCursor(textOf(first.nextCursor, 500) || null);
       setHasMore(!!first.hasMore);
       if (query) {
-        try {
-          await api.post("/search/log", {
-            query,
-            results: rowsOf(recOf(data).items).length
-          });
-        } catch (_) {}
-        // Also save a re-engageable search event (smart notifications).
-        if ((query || "").trim().length >= 2
-            && rowsOf(recOf(data).items).length === 0) {
-          // Dialect dictionary learning from empty search.
-          api.post("/search/empty", {
-            term: textOf(query, 200).trim(), result_count: 0,
-            category: idOf(filters.category) || undefined,
-            city: textOf(filters.city, 120) || undefined,
-          }).catch(() => {});
-        }
-        // Guest signal parity with web /search/event (session
-        // search-event below only lands for signed-in users).
-        reportGuestSearchEvent(api, query, country?.code);
-        if ((query || "").trim().length >= 2) {
-          api.post("/users/me/search-event", {
-            query: textOf(query, 200).trim(),
-            results_count: rowsOf(recOf(data).items).length
-          }).catch(() => {});
-        }
+        // One coalesced log per settled search (searchLog.js):
+        // guests send the guest event only, signed-in users the
+        // per-user event only — never both, never a guest 401.
+        queueSearchLog(api, {
+          query: textOf(query, 200).trim(),
+          countryCode: country?.code || "",
+          resultsCount: rowsOf(recOf(data).items).length,
+          signedIn: !!(user && user.id),
+          category: idOf(filters.category),
+          city: textOf(filters.city, 120),
+        });
       }
     } catch (_) {
       // Offline: saved first page for this exact country+query with
@@ -383,7 +371,7 @@ export default function SearchScreen({
       setLoading(false);
       setRefreshing(false);
     }
-  }, [q, buildParams, country?.code]);
+  }, [q, buildParams, country?.code, user]);
   const loadMoreResults = useCallback(async () => {
     if (loading || loadingMore || !hasMore || loadMoreInflightRef.current) return;
     const base = lastSearchParamsRef.current;
@@ -921,7 +909,7 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={s.modalCloseX} testID="filters-modal-close"><X size={22} color={palette.text} /></TouchableOpacity>
                     </View>
                     <ScrollView ref={filterScrollRef} style={{
-          maxHeight: "75%"
+          flexShrink: 1
         }} contentContainerStyle={{
           padding: 14
         }} keyboardShouldPersistTaps="handled">
@@ -1334,7 +1322,7 @@ const makeStyles = (palette) => StyleSheet.create({
     backgroundColor: palette.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    maxHeight: "85%"
+    maxHeight: "92%"
   },
   modalHead: {
     flexDirection: "row",

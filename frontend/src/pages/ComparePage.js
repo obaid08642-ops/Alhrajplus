@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import api from "@/lib/api";
 import { toast } from "sonner";
 import { PageSEO } from "@/components/SEO";
 import { useI18n } from "@/contexts/I18nContext";
 import { buildUtmUrl, shareIntents } from "@/lib/shareLinks";
-import { setCompareIds, syncCompareFromAccount } from "@/lib/compareStore";
+import { compareIds, setCompareIds } from "@/lib/compareStore";
 import { countryFromPath } from "@/lib/barePath";
 
 /**
@@ -76,25 +76,46 @@ const sanitizePayload = (raw) => {
 // stands unchanged.
 function ListingCompare({ ids, country }) {
     const { tr } = useI18n();
+    const navigate = useNavigate();
     const [data, setData] = useState(null);
     const [state, setState] = useState("loading");
+    const [reloadTick, setReloadTick] = useState(0);
     const idsKey = ids.join(",");
     useEffect(() => {
         let cancelled = false;
         setState("loading");
-        syncCompareFromAccount().catch(() => {});
+        // Discover audit: viewing a compare link must never WRITE
+        // the viewer's own set. This effect used to sync from the
+        // account and then overwrite local+account with the viewed
+        // (available-only) ids, so opening someone else's shared
+        // comparison -- or one with a sold/missing listing --
+        // destroyed the viewer's own selection. Only the explicit
+        // remove/clear actions below write the store.
         api.get("/compare/listings", {
             params: { ids: idsKey, ...(country ? { country } : {}) },
         }).then(({ data: payload }) => {
             if (cancelled) return;
             setData(isRecord(payload) ? payload : null);
             setState(isRecord(payload) ? "ready" : "error");
-            if (isRecord(payload) && Array.isArray(payload.items)) {
-                setCompareIds(payload.items.map((i) => cleanText(getField(i, "id"), 128)).filter(Boolean));
-            }
         }).catch(() => { if (!cancelled) setState("error"); });
         return () => { cancelled = true; };
-    }, [idsKey, country]);
+    }, [idsKey, country, reloadTick]);
+    const goToIds = (next) => {
+        const suffix = country ? `&country=${country}` : "";
+        // Keep ids= even below 2 so the empty-compare hint (not
+        // the editorial platform page) explains the next step.
+        navigate(`/compare?ids=${next.join(",")}${suffix}`);
+    };
+    const removeId = (id) => {
+        // Explicit removal also drops it from the viewer's own set
+        // when present; a shared set the viewer never owned is
+        // only narrowed in the URL.
+        if (compareIds().includes(id)) {
+            setCompareIds(compareIds().filter((x) => x !== id));
+        }
+        goToIds(ids.filter((x) => x !== id));
+    };
+    const clearAll = () => { setCompareIds([]); navigate("/compare?ids="); };
     const items = recordList(getField(data, "items"), 4);
     const missing = Array.isArray(getField(data, "missing_ids"))
         ? data.missing_ids.slice(0, 4) : [];
@@ -132,9 +153,14 @@ function ListingCompare({ ids, country }) {
                     </p>
                 )}
                 {state === "error" && (
-                    <p role="alert" className="text-sm text-[var(--text-muted)] font-arabic-body">
-                        {tr("تعذر تحميل المقارنة حاليًا.")}
-                    </p>
+                    <div role="alert" className="text-sm text-[var(--text-muted)] font-arabic-body">
+                        <p>{tr("تعذر تحميل المقارنة حاليًا.")}</p>
+                        <button type="button" data-testid="compare-retry"
+                            onClick={() => setReloadTick((n) => n + 1)}
+                            className="mt-3 min-h-11 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 text-sm font-arabic font-bold">
+                            {tr("إعادة المحاولة")}
+                        </button>
+                    </div>
                 )}
                 {state === "ready" && (
                     <>
@@ -162,6 +188,12 @@ function ListingCompare({ ids, country }) {
                                                         className="font-arabic font-bold text-[var(--primary-text)] hover:underline">
                                                         {cleanText(getField(item, "title"), 200)}
                                                     </Link>
+                                                    <button type="button" data-testid={`compare-remove-${id}`}
+                                                        aria-label={tr("في المقارنة — إزالة")}
+                                                        onClick={() => removeId(id)}
+                                                        className="mt-2 min-h-11 rounded-lg border border-[var(--border)] px-3 py-1 text-xs font-arabic font-bold text-[var(--danger)]">
+                                                        {tr("في المقارنة — إزالة")}
+                                                    </button>
                                                     {cleanText(getField(item, "status"), 32) === "sold" && (
                                                         <span className="block text-[var(--success)] font-bold mt-1">
                                                             {tr("تم البيع")}
@@ -204,6 +236,13 @@ function ListingCompare({ ids, country }) {
                                 {tr("مشاركة المقارنة")}
                             </button>
                         )}
+                        {items.length > 0 && (
+                            <button type="button" data-testid="compare-clear"
+                                onClick={clearAll}
+                                className="mt-4 ms-2 min-h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-arabic font-bold text-[var(--danger)]">
+                                {tr("مسح المقارنة")}
+                            </button>
+                        )}
                     </>
                 )}
             </main>
@@ -214,8 +253,11 @@ function ListingCompare({ ids, country }) {
 export default function ComparePage() {
     const { tr, lang } = useI18n();
     const [searchParams] = useSearchParams();
-    const compareIdsParam = (searchParams.get("ids") || "")
-        .split(",").map((v) => v.trim()).filter(Boolean).slice(0, 4);
+    // Dedupe before the >=2 gate: ?ids=a,a used to enter listing
+    // mode and earn a server 422 (parseCompareIds dedupes too).
+    const compareIdsParam = [...new Set((searchParams.get("ids") || "")
+        .split(",").map((v) => v.trim()).filter(Boolean))].slice(0, 4);
+    const hasIdsParam = searchParams.has("ids");
     const location = useLocation();
     // Canonical /{cc}/compare?ids=... pins the country in the path;
     // without this the ids resolved in the visitor's stored market
@@ -250,6 +292,24 @@ export default function ComparePage() {
     if (listingMode) {
         return <ListingCompare ids={compareIdsParam}
             country={/^[A-Z]{2}$/.test(compareCountry) ? compareCountry : ""} />;
+    }
+    if (hasIdsParam) {
+        // A compare link narrowed below 2 (removal, duplicate ids)
+        // is not the editorial platform page: say what to pick.
+        return (
+            <main className="max-w-3xl mx-auto px-3 sm:px-6 py-10 text-center"
+                data-testid="listing-compare-empty">
+                <PageSEO title={tr("مقارنة إعلانات")} description=""
+                    path="/compare" noindex alternates={[]} />
+                <p className="text-sm text-[var(--text-muted)] font-arabic-body mb-4">
+                    {tr("اختر إعلانين إلى أربعة للمقارنة من زر المقارنة على البطاقة أو صفحة الإعلان")}
+                </p>
+                <Link to="/search"
+                    className="inline-flex min-h-11 items-center rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2 text-sm font-arabic font-bold">
+                    {tr("البحث")}
+                </Link>
+            </main>
+        );
     }
 
     const title = cleanText(getField(data, "title"), 300) || cleanText(tr("مقارنة منصات الإعلانات المبوبة"), 300);
