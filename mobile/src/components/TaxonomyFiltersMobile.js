@@ -16,6 +16,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, TextInput } from "react-native";
 import { X } from "lucide-react-native";
 import api from "../api";
+import { fetchCatalog } from "../catalogCache";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
 import { colors } from "../theme";
@@ -92,36 +93,6 @@ const normalizeOptions = (list) => {
   }
   return Object.freeze(out);
 };
-const catalogCache = new Map();
-function fetchCatalog(rawName, rawLang, rawCountry) {
-  const name = keyOf(rawName);
-  if (!name) return Promise.resolve(null);
-  const lang = typeof rawLang === "string" && /^[a-z]{2}(-[A-Za-z]{2})?$/.test(rawLang)
-    ? rawLang : "ar";
-  const countryCode = typeof rawCountry === "string"
-    && /^[A-Za-z]{2}$/.test(rawCountry.trim()) ? rawCountry.trim().toUpperCase() : "";
-  const cacheKey = `${name}:${lang}:${countryCode}`;
-  if (!catalogCache.has(cacheKey)) {
-    let pending;
-    try {
-      pending = Promise.resolve(api.get(`/meta/catalog/${name}`, { params: { lang } }))
-        .then((res) => safeGet(res, "data"))
-        .catch(() => null);
-    } catch { return Promise.resolve(null); }
-    if (catalogCache.size >= 50) {
-      catalogCache.delete(catalogCache.keys().next().value);
-    }
-    catalogCache.set(cacheKey, pending);
-    // Never cache a failed catalog for the session (dead picker).
-    pending.then((data) => {
-      if (!data && catalogCache.get(cacheKey) === pending) {
-        catalogCache.delete(cacheKey);
-      }
-    });
-  }
-  return catalogCache.get(cacheKey);
-}
-
 export default function TaxonomyFiltersMobile(props) {
   let palette = colors;
   try { palette = { ...colors, ...(useThemeMode()?.palette || {}) }; } catch (_) {}

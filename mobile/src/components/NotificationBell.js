@@ -1,11 +1,13 @@
 // NotificationBell — bell icon + red unread-count badge.
-// Polls GET /api/notifications/unread-count when the host screen comes into
-// focus so the badge stays fresh without a websocket.
+// Count rides the shared badge-summary poller (one request shared
+// with the tab bar every 30s, paused in background); focus and
+// push arrivals trigger a coalesced refresh of that same poller
+// instead of a separate unread-count request.
 import { useState, useCallback, useEffect, useRef } from "react";
 import { TouchableOpacity, View, Text, StyleSheet } from "react-native";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { Bell } from "lucide-react-native";
-import api from "../api";
+import { subscribeBadgeSummary, refreshBadgeSummary } from "../badgeSummaryClient";
 import { useAuth } from "../AuthContext";
 import { onNotificationReceived } from "../notifications";
 import { colors } from "../theme";
@@ -36,18 +38,17 @@ export default function NotificationBell({ tintLight = false }) { const { palett
     const light = tintLight === true;
 
     const refresh = useCallback(() => {
-        const seq = ++seqRef.current;
         if (!user) { setCount(0); return; }
-        let pending;
-        try { pending = api.get("/notifications/unread-count"); } catch { return; }
-        Promise.resolve(pending)
-            .then((res) => {
-                // A stale response (logout / newer refresh) never
-                // resurrects or overwrites the current badge.
-                if (seqRef.current !== seq) return;
-                setCount(unreadCountOf(res && typeof res === "object" ? res.data : null));
-            })
-            .catch(() => {});
+        refreshBadgeSummary();
+    }, [user]);
+
+    useEffect(() => {
+        const userKey = user
+            ? String(user.id || user.user_id || user.email || "") : "";
+        if (!userKey) { setCount(0); return undefined; }
+        return subscribeBadgeSummary(userKey, (summary) => {
+            setCount(summary ? summary.notificationsUnread : 0);
+        });
     }, [user]);
 
     // Logout clears the badge immediately, not at next focus.

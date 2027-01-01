@@ -34,21 +34,48 @@ export default function SellerS20PanelsMobile() { const { palette } = useThemeMo
     const [share, setShare] = useState(null);
     const [msg, setMsg] = useState("");
     const [memberId, setMemberId] = useState("");
+    const [allFailed, setAllFailed] = useState(false);
+    const [leadKind, setLeadKind] = useState("");
+    const [leadStatus, setLeadStatus] = useState("");
+    const [leadsBusy, setLeadsBusy] = useState(false);
+    const [qualityShown, setQualityShown] = useState(10);
     const load = useCallback(async () => {
         const [l, c, q, tm, s] = await Promise.all([
-            api.get("/seller/leads", { params: { limit: 20 } }).catch(() => null),
+            api.get("/seller/leads", { params: { limit: 20, offset: 0,
+                ...(leadKind ? { kind: leadKind } : {}),
+                ...(leadStatus ? { status: leadStatus } : {}) } })
+                .catch(() => null),
             api.get("/seller/conversion", { params: { days: 30 } }).catch(() => null),
             api.get("/seller/quality").catch(() => null),
             api.get("/seller/team").catch(() => null),
             api.get("/seller/store-share").catch(() => null),
         ]);
+        setAllFailed(!l && !c && !q && !tm && !s);
         setLeads(l?.data || null);
         setConv(c?.data || null);
         setQuality(q?.data || null);
         setTeam(tm?.data || null);
         setShare(s?.data || null);
-    }, []);
+    }, [leadKind, leadStatus]);
     useEffect(() => { load(); }, [load]);
+    const leadItems = Array.isArray(leads?.items) ? leads.items : [];
+    const leadsTotal = num(leads?.total) || leadItems.length;
+    const loadMoreLeads = async () => {
+        if (leadsBusy || leadItems.length >= leadsTotal) return;
+        setLeadsBusy(true);
+        try {
+            const { data } = await api.get("/seller/leads", {
+                params: { limit: 20, offset: leadItems.length,
+                    ...(leadKind ? { kind: leadKind } : {}),
+                    ...(leadStatus ? { status: leadStatus } : {}) } });
+            const next = Array.isArray(data?.items) ? data.items : [];
+            setLeads((prev) => ({ ...(prev || {}),
+                total: num(data?.total) || leadsTotal,
+                items: [...leadItems, ...next.filter((x) =>
+                    !leadItems.some((y) => y.lead_key === x.lead_key))] }));
+        } catch (_) { setMsg(t("تعذر تنفيذ الإجراء")); }
+        finally { setLeadsBusy(false); }
+    };
     const act = async (fn, okMsg) => {
         try { await fn(); setMsg(okMsg); load(); }
         catch (_) { setMsg(t("تعذر تنفيذ الإجراء")); }
@@ -58,18 +85,57 @@ export default function SellerS20PanelsMobile() { const { palette } = useThemeMo
     return (
         <View style={{ gap: 12 }} testID="seller-s20-panels">
             {!!msg && <Text style={s.muted} accessibilityLiveRegion="polite">{msg}</Text>}
+            {allFailed && (
+                <View style={[s.section, shadow.card]} testID="seller-s20-error">
+                    <Text style={s.body}>{t("تعذر تحميل البيانات")}</Text>
+                    <TouchableOpacity style={s.btn} accessibilityRole="button"
+                        accessibilityLabel={t("إعادة المحاولة")}
+                        testID="seller-s20-retry" onPress={load}>
+                        <Text style={s.btnText}>{t("إعادة المحاولة")}</Text>
+                    </TouchableOpacity>
+                </View>
+            )}
 
             <View style={[s.section, shadow.card]} testID="seller-leads">
                 <Text style={s.title}>{t("العملاء المحتملون لكل إعلان")}</Text>
-                {arr(leads?.items).length === 0
-                    ? <Text style={s.muted}>{t("لا عملاء محتملين بعد")}</Text>
-                    : arr(leads.items).map((lead) => (
+                <View style={s.btnRow} testID="seller-leads-kind-filter">
+                    {[["", t("كل الأنواع")],
+                      ...Object.entries(KIND_AR).map(([k, v]) => [k, t(v)])]
+                        .map(([key, label]) => (
+                        <TouchableOpacity key={key || "all"} style={s.chip}
+                            testID={`seller-leads-kind-${key || "all"}`}
+                            accessibilityRole="button" accessibilityLabel={label}
+                            accessibilityState={{ selected: leadKind === key }}
+                            onPress={() => setLeadKind(key)}>
+                            <Text style={s.chipText}>{label}</Text>
+                        </TouchableOpacity>
+                    ))}
+                </View>
+                <View style={s.btnRow} testID="seller-leads-status-filter">
+                    {[["", t("كل الحالات")], ["new", t("جديد")],
+                      ["contacted", t("تم التواصل")], ["qualified", t("جاد")],
+                      ["closed", t("مغلق")], ["spam", t("مزعج")]]
+                        .map(([key, label]) => (
+                        <TouchableOpacity key={key || "all"} style={s.chip}
+                            testID={`seller-leads-status-${key || "all"}`}
+                            accessibilityRole="button" accessibilityLabel={label}
+                            accessibilityState={{ selected: leadStatus === key }}
+                            onPress={() => setLeadStatus(key)}>
+                            <Text style={s.chipText}>{label}</Text>
+                        </TouchableOpacity>
+                    ))}
+                </View>
+                {leadItems.length === 0
+                    ? <Text style={s.muted}>{(leadKind || leadStatus)
+                        ? t("لا نتائج مطابقة")
+                        : t("لا عملاء محتملين بعد")}</Text>
+                    : leadItems.map((lead) => (
                         <View key={lead.lead_key} style={s.row}>
                             <Text style={s.body}>
                                 {t(KIND_AR[lead.kind] || lead.kind)} — {str(lead.listing_title, 80)}
                             </Text>
                             <Text style={s.muted}>
-                                {str(lead.actor_name, 60)} · {str(lead.status, 40)}
+                                {str(lead.actor_name, 60)} · {t({ new: "جديد", contacted: "تم التواصل", qualified: "جاد", closed: "مغلق", spam: "مزعج" }[lead.status] || str(lead.status, 40))}
                                 {num(lead.unread) > 0 ? ` · ${num(lead.unread)} ${t("غير مقروء")}` : ""}
                             </Text>
                             <View style={s.btnRow}>
@@ -90,6 +156,18 @@ export default function SellerS20PanelsMobile() { const { palette } = useThemeMo
                             </View>
                         </View>
                     ))}
+                {leadItems.length < leadsTotal && (
+                    <TouchableOpacity style={s.btn} accessibilityRole="button"
+                        accessibilityLabel={t("عرض المزيد")}
+                        accessibilityState={{ disabled: leadsBusy, busy: leadsBusy }}
+                        disabled={leadsBusy} testID="seller-leads-more"
+                        onPress={loadMoreLeads}>
+                        <Text style={s.btnText}>
+                            {leadsBusy ? t("جاري التحميل...")
+                                : `${t("عرض المزيد")} (${leadItems.length} / ${leadsTotal})`}
+                        </Text>
+                    </TouchableOpacity>
+                )}
             </View>
 
             <View style={[s.section, shadow.card]} testID="seller-conversion">
@@ -116,7 +194,8 @@ export default function SellerS20PanelsMobile() { const { palette } = useThemeMo
 
             <View style={[s.section, shadow.card]} testID="seller-quality">
                 <Text style={s.title}>{t("جودة الإعلانات ونصائح التحسين")}</Text>
-                {arr(quality?.items).slice(0, 10).map((item) => (
+                {(Array.isArray(quality?.items) ? quality.items : [])
+                    .slice(0, qualityShown).map((item) => (
                     <View key={item.id} style={s.row}>
                         <Text style={s.body}>{str(item.title, 80)} — {num(item.quality_score)}/100</Text>
                         {arr(item.tips_ar).map((tip) => (
@@ -124,6 +203,18 @@ export default function SellerS20PanelsMobile() { const { palette } = useThemeMo
                         ))}
                     </View>
                 ))}
+                {(Array.isArray(quality?.items) ? quality.items : []).length
+                    > qualityShown && (
+                    <TouchableOpacity style={s.chip} accessibilityRole="button"
+                        accessibilityLabel={t("عرض المزيد")}
+                        testID="seller-quality-more"
+                        onPress={() => setQualityShown((n) => n + 10)}>
+                        <Text style={s.chipText}>
+                            {t("عرض المزيد")}
+                            {` (${qualityShown} / ${quality.items.length})`}
+                        </Text>
+                    </TouchableOpacity>
+                )}
                 <View style={s.btnRow}>
                     <TouchableOpacity style={s.btn} accessibilityRole="button"
                         testID="bulk-renew-now"
@@ -148,7 +239,7 @@ export default function SellerS20PanelsMobile() { const { palette } = useThemeMo
                 <Text style={s.title}>{t("فريق المتجر المجاني")}</Text>
                 {arr(team?.my_memberships).filter((m) => m.status === "invited").map((m) => (
                     <View key={m.owner_id} style={s.btnRow}>
-                        <Text style={s.body}>{t("دعوة من")} {str(m.owner_name, 60)} ({str(m.role, 40)})</Text>
+                        <Text style={s.body}>{t("دعوة من")} {str(m.owner_name, 60)} ({t(m.role === "manager" ? "مشرف" : "ردود")})</Text>
                         <TouchableOpacity style={s.btn} accessibilityRole="button"
                             onPress={() => act(
                                 () => api.post("/seller/team/accept", { owner_id: m.owner_id }),
@@ -160,7 +251,7 @@ export default function SellerS20PanelsMobile() { const { palette } = useThemeMo
                 {arr(team?.members).map((m) => (
                     <View key={m.id} style={s.btnRow}>
                         <Text style={s.body}>
-                            {str(m.display_name, 60) || str(m.member_id, 60)} — {str(m.role, 40)} · {str(m.status, 40)}
+                            {str(m.display_name, 60) || str(m.member_id, 60)} — {t(m.role === "manager" ? "مشرف" : "ردود")} · {t({ active: "نشط", invited: "مدعو", revoked: "ملغي" }[m.status] || str(m.status, 40))}
                         </Text>
                         {m.status !== "revoked" && (
                             <TouchableOpacity style={s.chip} accessibilityRole="button"
@@ -176,6 +267,10 @@ export default function SellerS20PanelsMobile() { const { palette } = useThemeMo
                     placeholder={t("معرف العضو")} accessibilityLabel={t("معرف العضو")}
                     style={s.input} />
                 <TouchableOpacity style={s.btn} accessibilityRole="button"
+                    accessibilityLabel={t("دعوة مجانية")}
+                    accessibilityState={{ disabled: !memberId.trim() }}
+                    disabled={!memberId.trim()}
+                    testID="seller-team-invite"
                     onPress={() => memberId.trim() && act(
                         () => api.post("/seller/team/invite", {
                             member_id: memberId.trim(), role: "responder",

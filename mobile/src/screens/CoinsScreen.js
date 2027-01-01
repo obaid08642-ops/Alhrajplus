@@ -11,8 +11,9 @@ import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 import { SITE_URL } from "../siteConfig";
 import {
-  fill, inviteLink, normalizeCoinsMe, normalizeEconomyConfig,
-  normalizeLedger, normalizeReferral, purposeLabelKey,
+  fill, inviteLink, mergeLedgerPage, normalizeCoinsMe,
+  normalizeEconomyConfig, normalizeLedgerPage, normalizeReferral,
+  purposeLabelKey,
 } from "../earnedCoins";
 import { colors } from "../theme";
 import { AnimatedNumber } from "../components/ui/motion";
@@ -33,6 +34,8 @@ export default function CoinsScreen({ navigation }) {
   const [coins, setCoins] = useState(null);
   const [referral, setReferral] = useState(null);
   const [ledger, setLedger] = useState(null);
+  const [ledgerTotal, setLedgerTotal] = useState(0);
+  const [ledgerBusy, setLedgerBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -45,7 +48,7 @@ export default function CoinsScreen({ navigation }) {
     const [coinsRes, referralRes, ledgerRes] = await Promise.allSettled([
       api.get("/coins/me"),
       api.get("/referral/me"),
-      api.get("/coins/ledger", { params: { limit: 100 } }),
+      api.get("/coins/ledger", { params: { limit: 50, offset: 0 } }),
     ]);
     if (seq !== seqRef.current) return;
     let normalized = coinsRes.status === "fulfilled"
@@ -66,8 +69,10 @@ export default function CoinsScreen({ navigation }) {
     }
     setCoins(normalized);
     setReferral(ref);
-    setLedger(ledgerRes.status === "fulfilled"
-      ? normalizeLedger(ledgerRes.value?.data) : null);
+    const ledgerPage = ledgerRes.status === "fulfilled"
+      ? normalizeLedgerPage(ledgerRes.value?.data) : null;
+    setLedger(ledgerPage ? ledgerPage.items : null);
+    setLedgerTotal(ledgerPage ? ledgerPage.total : 0);
     setLoadError(!normalized && !ref);
     setLoading(false);
     setRefreshing(false);
@@ -101,6 +106,26 @@ export default function CoinsScreen({ navigation }) {
       try { showFeedback(t("خطأ"), t("تعذر نسخ رابط الدعوة")); } catch (_) {}
     }
   };
+
+  const loadMoreLedger = async () => {
+    if (ledgerBusy || !ledger || ledger.length >= ledgerTotal) return;
+    setLedgerBusy(true);
+    try {
+      const { data } = await api.get("/coins/ledger",
+        { params: { limit: 50, offset: ledger.length } });
+      const page = normalizeLedgerPage(data);
+      setLedger((prev) => mergeLedgerPage(prev, page.items));
+      setLedgerTotal(page.total);
+    } catch (_) {
+      try {
+        showFeedback(t("خطأ"),
+          t("تعذر تحميل بيانات العملات والدعوات. حاول مرة أخرى."));
+      } catch (_) {}
+    } finally { setLedgerBusy(false); }
+  };
+  const durationLabel = (hours) => (hours % 24 === 0
+    ? fill(t("{n} يوم"), { n: num(hours / 24) })
+    : fill(t("{n} ساعة"), { n: num(hours) }));
 
   return (
     <ScrollView testID="coins-screen" style={{ backgroundColor: palette.bg }}
@@ -139,6 +164,14 @@ export default function CoinsScreen({ navigation }) {
                           style={styles.balance} testID="coins-balance"
                           accessibilityLabel={num(coins.balance)} />
         )}
+        {coins?.expiringSoonAmount > 0 && coins.expiringSoonAt ? (
+          <Text testID="coins-expiring-soon"
+            style={{ color: palette.text, fontSize: 12, marginTop: 4 }}>
+            {fill(t("{n} عملة مكتسبة تنتهي صلاحيتها في {date}"),
+              { n: num(coins.expiringSoonAmount),
+                date: dateTime(coins.expiringSoonAt) })}
+          </Text>
+        ) : null}
         <TouchableOpacity testID="coins-upgrade-link" accessibilityRole="button"
           accessibilityLabel={t("ترقية الإعلان بالعملات المكتسبة")}
           onPress={() => { try { navigation?.navigate?.("MyListings"); } catch (_) {} }}
@@ -147,6 +180,39 @@ export default function CoinsScreen({ navigation }) {
           <Text style={styles.primaryBtnText}>{t("ترقية الإعلان بالعملات المكتسبة")}</Text>
         </TouchableOpacity>
       </View>
+
+      {coins?.packages?.length > 0 ? (
+        <View style={[styles.card,
+          { backgroundColor: palette.surface, borderColor: palette.border }]}
+          testID="coins-packages">
+          <Text style={[styles.h2, { color: palette.text }]}>
+            {t("اختر باقة التمييز")}
+          </Text>
+          <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
+            {coins.packages.map((pkg) => (
+              <View key={pkg.id} testID={`coins-package-${pkg.id}`}
+                style={{ flex: 1, borderWidth: 1, borderRadius: 16,
+                  padding: 10, alignItems: "center",
+                  borderColor: palette.border,
+                  backgroundColor: palette.surfaceElevated }}>
+                <Text style={{ color: palette.text, fontWeight: "900" }}>
+                  {durationLabel(pkg.duration_hours)}
+                </Text>
+                <Text style={{ color: palette.textMuted, fontSize: 12,
+                  marginTop: 4, textAlign: "center" }}>
+                  {fill(t("تكلفة الباقة: {n} عملة"), { n: num(pkg.cost) })}
+                </Text>
+                {coins.balance != null && coins.balance < pkg.cost ? (
+                  <Text style={{ color: palette.danger, fontSize: 12,
+                    marginTop: 4, textAlign: "center" }}>
+                    {t("رصيدك غير كافٍ لهذه الباقة. ادعُ أصدقاءك لكسب المزيد.")}
+                  </Text>
+                ) : null}
+              </View>
+            ))}
+          </View>
+        </View>
+      ) : null}
 
       <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]} testID="referral-card">
         <View style={styles.row}>
@@ -220,6 +286,26 @@ export default function CoinsScreen({ navigation }) {
             </Text>
           </View>
         ))}
+        {ledger && ledger.length < ledgerTotal ? (
+          <View style={{ padding: 12, alignItems: "center" }}>
+            <TouchableOpacity testID="coins-ledger-more"
+              accessibilityRole="button"
+              accessibilityLabel={t("عرض المزيد")}
+              accessibilityState={{ disabled: ledgerBusy, busy: ledgerBusy }}
+              disabled={ledgerBusy} onPress={loadMoreLedger}
+              style={[styles.primaryBtn,
+                { backgroundColor: palette.primary },
+                ledgerBusy && { opacity: 0.5 }]}>
+              <Text style={styles.primaryBtnText}>
+                {ledgerBusy ? t("جاري التحميل...") : t("عرض المزيد")}
+              </Text>
+            </TouchableOpacity>
+            <Text style={{ color: palette.textMuted, fontSize: 12,
+              marginTop: 6 }}>
+              {num(ledger.length)} / {num(ledgerTotal)}
+            </Text>
+          </View>
+        ) : null}
       </View>
     </ScrollView>
   );
