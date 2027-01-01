@@ -116,7 +116,7 @@ const getSupportTicketDetailScreen = () => require("./src/screens/JourneyScreens
 const getBanAppealScreen = () => require("./src/screens/JourneyScreens").BanAppealScreen;
 const getCallHistoryScreen = () => require("./src/screens/JourneyScreens").CallHistoryScreen;
 const getStorefrontSettingsScreen = () => require("./src/screens/JourneyScreens").StorefrontSettingsScreen;
-import { initNotifications, registerForNotifications, setNotificationNavigationRef } from "./src/notifications";
+import { initNotifications, registerForNotifications, setNotificationNavigationRef, setNotificationCountrySwitcher } from "./src/notifications";
 import { registerVoipPush } from "./src/calls/voipPush";
 import { useI18n } from "./src/I18nContext";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -194,6 +194,12 @@ function Navigation() {
     // (guest taps must route; channels must pre-exist any push).
     // Only token registration below is gated on login.
     useEffect(() => { initNotifications(); }, []);
+    // Push taps naming a public surface in another country switch
+    // browsing first (see notifications.js); account taps do not.
+    useEffect(() => {
+        setNotificationCountrySwitcher(setBrowseCountry);
+        return () => setNotificationCountrySwitcher(null);
+    }, [setBrowseCountry]);
 
     useEffect(() => {
         if (user) {
@@ -506,7 +512,7 @@ function Navigation() {
                         testID="session-unverified-retry"
                         accessibilityRole="button"
                         onPress={() => { try { refresh(); } catch (_) {} }}
-                        style={{ fontSize: 13, fontWeight: "700", color: palette.warning, paddingVertical: 12, paddingHorizontal: 8 }}
+                        style={{ fontSize: 13, fontWeight: "700", color: palette.warning, paddingVertical: 14, paddingHorizontal: 8, minHeight: 44 }}
                     >
                         {t("إعادة المحاولة")}
                     </Text>

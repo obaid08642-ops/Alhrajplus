@@ -4,6 +4,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Button, reducedMotion } from "./primitives";
 import { Icon } from "./Icon";
+import { tr } from "@/contexts/I18nContext";
 
 function useEscape(open, onClose) {
     useEffect(() => {
@@ -185,7 +186,7 @@ export function Toast({ message, tone = "info", actionLabel, onAction,
                             fontSize: "var(--font-size-small)", padding: "0 6px",
                         }}>{actionLabel}</button>
             ) : null}
-            <button type="button" aria-label="close" onClick={onDismiss}
+            <button type="button" aria-label={tr("إغلاق")} onClick={onDismiss}
                     style={{
                         background: "none", border: "none", cursor: "pointer",
                         color: "var(--on-media)", minWidth: 44, minHeight: 44,

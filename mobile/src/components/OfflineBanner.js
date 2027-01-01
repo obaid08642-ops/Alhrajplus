@@ -10,6 +10,7 @@ import {
   recoverSyncCorruption,
 } from "../syncWiring";
 import { useThemeMode } from "../ThemeContext";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 // S21 global sync banner (mobile twin of web OfflineBanner):
 // offline / weak / syncing / pending / dead-letter / storage-error
@@ -17,7 +18,7 @@ import { useThemeMode } from "../ThemeContext";
 const safeGet = (o, k) => { try { return o == null ? undefined : o[k]; } catch (_) { return undefined; } };
 const CTRL_TEST = /[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069\uFEFF]/;
 
-export default function OfflineBanner() { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
+export default function OfflineBanner() { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette); const insets = useSafeAreaInsets();
   let rawT;
   try { rawT = safeGet(useI18n(), "t"); } catch (_) { rawT = undefined; }
   const t = (key) => {
@@ -57,7 +58,7 @@ export default function OfflineBanner() { const { palette } = useThemeMode(); co
     ? AlertTriangle : snap.state === "syncing" ? RefreshCw : WifiOff;
   return (
     <View testID="offline-banner" accessibilityRole="alert" accessibilityLabel={label}
-      accessibilityLiveRegion="polite" style={styles.bar}>
+      accessibilityLiveRegion="polite" style={[styles.bar, { paddingTop: 10 + (insets?.top || 0) }]}>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Icon size={18} color={palette.onWarning} />
       </View>

@@ -23,6 +23,7 @@ import { LIQUID_MOTION, hexWithAlpha } from "../motionMath";
 import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUniqueById } from "../cursorPaging";
 import { columnsForWidth, cardWidthFor } from "../responsive";
 import { zeroResultActionsMobile } from "../searchRecovery";
+import { toLatinDigits } from "../latinDigits";
 import { cleanFacets, conditionLabelAr, facetCategoryTarget, CONDITION_VALUES } from "../searchFacets";
 import { reportGuestSearchEvent } from "../routeParity";
 import { createPendingAction, PENDING_ACTION_KEY } from "../guestGate";
@@ -906,12 +907,12 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
           }}>
                             <TextInput value={textOf(local.priceMin, 20)} maxLength={20} accessibilityLabel={t("من")} onChangeText={v => setLocal({
               ...local,
-              priceMin: textOf(v, 20).replace(/[^0-9.]/g, "").slice(0, 20)
+              priceMin: toLatinDigits(textOf(v, 20)).replace(/[^0-9.]/g, "").slice(0, 20)
             })} placeholder={t("من")} placeholderTextColor={palette.textMuted} keyboardType="numeric" style={s.priceInput} testID="filter-price-min" />
                             <Text style={s.priceDash}>—</Text>
                             <TextInput value={textOf(local.priceMax, 20)} maxLength={20} accessibilityLabel={t("إلى")} onChangeText={v => setLocal({
               ...local,
-              priceMax: textOf(v, 20).replace(/[^0-9.]/g, "").slice(0, 20)
+              priceMax: toLatinDigits(textOf(v, 20)).replace(/[^0-9.]/g, "").slice(0, 20)
             })} placeholder={t("إلى")} placeholderTextColor={palette.textMuted} keyboardType="numeric" style={s.priceInput} testID="filter-price-max" />
                         </View>
 

@@ -2675,9 +2675,10 @@ async function handleAuctionLifecycle(
   const terms = parsed.terms;
   // S30: auction relist is publication -- same regulated gate
   // (dynamic import: listings-routes must not cycle into chat).
+  let relistAttrs: Record<string, unknown> = {};
   {
-    const { regulatedGateError } = await import('./listings-routes.ts');
-    let relistAttrs: Record<string, unknown> = {};
+    const { regulatedGateError, validateCategoryAttrs } =
+      await import('./listings-routes.ts');
     try {
       const parsedAttrs: unknown = JSON.parse(
         typeof listing.attrs_json === 'string'
@@ -2692,6 +2693,14 @@ async function handleAuctionLifecycle(
       typeof listing.category_id === 'string'
         ? listing.category_id : '', relistAttrs);
     if (gateError) return gateError;
+    // Same taxonomy prune/canonicalize as copy: a legacy auction
+    // listing must not carry union-form contamination (or stale
+    // non-canonical values filters cannot match) into the relist.
+    const attrsError = await validateCategoryAttrs(
+      actor.db, country,
+      typeof listing.category_id === 'string'
+        ? listing.category_id : '', relistAttrs, { pruneOnly: true });
+    if (attrsError) return attrsError;
   }
   const newListingId = crypto.randomUUID();
   const newAuctionId = crypto.randomUUID();
@@ -2714,7 +2723,7 @@ async function handleAuctionLifecycle(
       listing.title, listing.description ?? '',
       listing.title_norm ?? '', listing.desc_norm ?? '',
       terms.start_price_minor, listing.currency_code, 'auction',
-      listing.condition ?? null, listing.attrs_json ?? '{}',
+      listing.condition ?? null, JSON.stringify(relistAttrs),
       listing.lat ?? null, listing.lng ?? null,
       listing.contact_hidden ?? 0, listing.show_phone ?? 1,
       now, now, now, now,
@@ -2748,16 +2757,9 @@ async function handleAuctionLifecycle(
       : null)
     .filter((u): u is string => typeof u === 'string' && !!u);
   {
-    // Provenance always (not only when photos exist).
-    let attrs: Record<string, unknown> = {};
-    try {
-      const parsedAttrs: unknown = JSON.parse(
-        typeof listing.attrs_json === 'string' ? listing.attrs_json : '{}');
-      if (parsedAttrs && typeof parsedAttrs === 'object'
-          && !Array.isArray(parsedAttrs)) {
-        attrs = parsedAttrs as Record<string, unknown>;
-      }
-    } catch { attrs = {}; }
+    // Provenance always (not only when photos exist), on the
+    // pruned/canonicalized attrs the INSERT carried.
+    const attrs: Record<string, unknown> = { ...relistAttrs };
     if (imageUrls.length) attrs.images = imageUrls;
     attrs.relisted_from_listing_id = listingId;
     statements.push(actor.db.prepare(

@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Icon } from "@/components/ui";
 import { tr, useI18n } from "@/contexts/I18nContext";
 import { edgeSwipeBackOf } from "@/lib/chromeMotion";
+import { barePathOf } from "@/lib/barePath";
 
 const HOME_PATHS = new Set(["/", "/sa", "/ae", "/kw", "/qa", "/bh", "/om", "/eg"]);
 // Surfaces that carry their own back affordance or are top-level
@@ -10,14 +11,14 @@ const HOME_PATHS = new Set(["/", "/sa", "/ae", "/kw", "/qa", "/bh", "/om", "/eg"
 // duplicate/crowded defect from the 2027-01-01 screen audit —
 // listing detail and the posting wizard render their own back,
 // chat threads render theirs, and /chat + /profile are tabs.
+// Matched against the bare (country-stripped) path: listing the
+// country variants by hand missed /{cc}/settings, which showed a
+// duplicate back bar its unprefixed twin suppresses.
 const OWN_BACK = [
     /^\/listing\/[^/]+/,
-    /^\/(sa|ae|kw|qa|bh|om|eg)\/listing\/[^/]+/,
     /^\/post\/?$/,
-    /^\/(sa|ae|kw|qa|bh|om|eg)\/post\/?$/,
     /^\/chat\/?$/,
     /^\/profile\/?$/,
-    /^\/(sa|ae|kw|qa|bh|om|eg)\/profile\/?$/,
     /^\/reels/,
     /^\/(terms|privacy|refunds|safety|about|contact|settings)\/?$/,
 ];
@@ -38,7 +39,7 @@ export default function BackBar() {
     const { isRTL } = useI18n();
     const touchRef = useRef(null);
     const suppressed = HOME_PATHS.has(location.pathname)
-        || OWN_BACK.some((re) => re.test(location.pathname));
+        || OWN_BACK.some((re) => re.test(barePathOf(location.pathname)));
 
     useEffect(() => {
         if (suppressed) return undefined;

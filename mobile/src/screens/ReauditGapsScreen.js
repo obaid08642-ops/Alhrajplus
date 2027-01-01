@@ -16,6 +16,7 @@ import { useI18n } from "../I18nContext";
 import MyListingPickerMobile from "../components/MyListingPickerMobile";
 import * as DocumentPicker from "expo-document-picker";
 import { useThemeMode } from "../ThemeContext";
+import { toLatinDigits } from "../latinDigits";
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
 }
@@ -161,10 +162,10 @@ export function ReauditGapsScreen() { const { palette } = useThemeMode(); const 
 
     const runCalc = async () => {
         const calcSafe = plainCopyOf(calc);
-        const price = finiteOf(textOf(field(calcSafe, "price"), 30).trim(), NaN);
-        const downPayment = finiteOf(textOf(field(calcSafe, "down_payment"), 30).trim() || "0", NaN);
-        const months = finiteOf(textOf(field(calcSafe, "months"), 10).trim(), NaN);
-        const rate = finiteOf(textOf(field(calcSafe, "annual_rate_pct"), 10).trim() || "0", NaN);
+        const price = finiteOf(toLatinDigits(textOf(field(calcSafe, "price"), 30)).trim(), NaN);
+        const downPayment = finiteOf(toLatinDigits(textOf(field(calcSafe, "down_payment"), 30)).trim() || "0", NaN);
+        const months = finiteOf(toLatinDigits(textOf(field(calcSafe, "months"), 10)).trim(), NaN);
+        const rate = finiteOf(toLatinDigits(textOf(field(calcSafe, "annual_rate_pct"), 10)).trim() || "0", NaN);
         if (!Number.isFinite(price) || price < 0 || !Number.isFinite(downPayment) || downPayment < 0
             || !Number.isFinite(months) || months < 1 || months > 600
             || !Number.isFinite(rate) || rate < 0 || rate > 1000) {

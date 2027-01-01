@@ -15,6 +15,7 @@ import { useCountry } from "../CountryContext";
 import { colors } from "../theme";
 import { ChevronUp, ChevronDown } from "lucide-react-native";
 import { useThemeMode } from "../ThemeContext";
+import { toLatinDigits } from "../latinDigits";
 import {
   allowsOther, cascadeParent, catalogNameFor, isMissingPickerValue,
   isOtherKey, isYearField, pickerKind, shouldAdvanceOnChange,
@@ -102,7 +103,7 @@ export function visibleTaxonomyFields(category, subcategory, cf, options) {
       && isFieldVisible(f, category, subcategory, cf, options)));
 }
 const numericTextOf = (v, cap = 24) => {
-  const clean = textOf(v, cap).replace(/[^0-9.]/g, "");
+  const clean = toLatinDigits(textOf(v, cap)).replace(/[^0-9.]/g, "");
   const parts = clean.split(".");
   return parts.length > 2 ? `${parts[0]}.${parts.slice(1).join("")}` : clean;
 };

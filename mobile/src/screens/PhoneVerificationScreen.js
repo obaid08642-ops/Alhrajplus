@@ -8,6 +8,7 @@ import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 import { colors } from "../theme";
 import api from "../api";
+import { toLatinDigits } from "../latinDigits";
 import { phoneChannelRefusal, PHONE_PROOF_KEY, PHONE_TELEGRAM_UNAVAILABLE_KEY, PHONE_NO_CHANNEL_REFUSAL_KEY, PHONE_TELEGRAM_PENDING_KEY, PHONE_MEANING_KEY } from "../trust";
 
 const safeGet=(o,k)=>{try{return o&&typeof o==="object"?o[k]:undefined;}catch(_){return undefined;}};
@@ -53,8 +54,8 @@ export default function PhoneVerificationScreen() {
   const last4Clean = str(last4, 4).replace(/\D/g, "").slice(0, 4);
   const heading = useMemo(() => verified ? t("رقم الهاتف موثّق") : t("توثيق رقم الهاتف"), [verified, t]);
   const guestLogin = () => { tryCall(() => { const navFn = safeGet(nav, "navigate"); if (typeof navFn === "function") navFn.call(nav, "Login", { returnTo: "PhoneVerification" }); }, undefined); };
-  const onPhoneChange = (v) => setPhone(str(v, 32));
-  const onCodeChange = (v) => setCode(str(v, 10).replace(/\D/g, "").slice(0, 10));
+  const onPhoneChange = (v) => setPhone(toLatinDigits(str(v, 32)));
+  const onCodeChange = (v) => setCode(toLatinDigits(str(v, 10)).replace(/\D/g, "").slice(0, 10));
   const changeNumber = () => { setStage("entry"); setCode(""); setError(""); };
 
   const start = async () => {

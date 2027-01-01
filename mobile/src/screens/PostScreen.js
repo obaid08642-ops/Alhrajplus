@@ -3,6 +3,7 @@
 // multi-image upload, AI autofill, location pin, edit mode.
 import { useEffect, useMemo, useState, useRef } from "react";
 import { showFeedback } from "../feedbackStore";
+import { toLatinDigits } from "../latinDigits";
 import { View, Text, TextInput, ScrollView, TouchableOpacity, Pressable, StyleSheet, Image, ActivityIndicator, Modal, FlatList, KeyboardAvoidingView, Platform, I18nManager } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Sparkles, Camera, ImageIcon, MapPin, X, Check, ChevronLeft, ChevronRight, ChevronDown, Search, Video as VideoIcon, Play, Clapperboard, Gavel, Eye, Trash2, RotateCcw, Film, TrendingUp, TriangleAlert, Circle, ChevronUp, Phone } from "lucide-react-native";
@@ -2497,7 +2498,7 @@ function Step2({
                         <View style={s.taxonomyCell}>
                             <Text style={s.taxonomyLabel}>{t("سعر البداية") + ` (${country?.currency_code || form.currency || ""}) *`}</Text>
                             <TextInput value={form.price || ""} onChangeText={v => setForm(f => ({
-                                ...f, price: v.replace(/[^0-9.]/g, ""),
+                                ...f, price: toLatinDigits(v).replace(/[^0-9.]/g, ""),
                                 custom_fields: { ...f.custom_fields,
                                   starting_price: undefined, starting_bid: undefined },
                               }))} keyboardType="numeric" placeholderTextColor={palette.textMuted}
@@ -2530,7 +2531,7 @@ function Step2({
                         <View style={s.taxonomyCell}>
                             <Text style={s.taxonomyLabel}>{t("أقل زيادة")}</Text>
                             <TextInput value={String(cf.min_increment || "")}
-                                onChangeText={v => applyTaxonomyPatch({ min_increment: v.replace(/[^0-9.]/g, "") })}
+                                onChangeText={v => applyTaxonomyPatch({ min_increment: toLatinDigits(v).replace(/[^0-9.]/g, "") })}
                                 keyboardType="numeric" placeholderTextColor={palette.textMuted}
                                 placeholder={auctionStart > 0 ? String(Math.max(1, Math.round(auctionStart * 0.01))) : ""}
                                 style={s.input} testID="post-auction-min-increment" maxLength={2000} />
@@ -2542,11 +2543,11 @@ function Step2({
                     <View style={s.taxonomyRow}>
                         <View style={s.taxonomyCell}>
                             <Text style={s.taxonomyLabel}>{t("السعر الاحتياطي (سري)")}</Text>
-                            <TextInput value={String(cf.reserve_price || "")} onChangeText={v => updateCF("reserve_price", v.replace(/[^0-9.]/g, ""))} keyboardType="numeric" placeholderTextColor={palette.textMuted} style={s.input} maxLength={2000} />
+                            <TextInput value={String(cf.reserve_price || "")} onChangeText={v => updateCF("reserve_price", toLatinDigits(v).replace(/[^0-9.]/g, ""))} keyboardType="numeric" placeholderTextColor={palette.textMuted} style={s.input} maxLength={2000} />
                         </View>
                         <View style={s.taxonomyCell}>
                             <Text style={s.taxonomyLabel}>{t("اشتر الآن (Buy Now)")}</Text>
-                            <TextInput value={String(cf.buy_now_price || "")} onChangeText={v => updateCF("buy_now_price", v.replace(/[^0-9.]/g, ""))} keyboardType="numeric" placeholderTextColor={palette.textMuted} style={s.input} maxLength={2000} />
+                            <TextInput value={String(cf.buy_now_price || "")} onChangeText={v => updateCF("buy_now_price", toLatinDigits(v).replace(/[^0-9.]/g, ""))} keyboardType="numeric" placeholderTextColor={palette.textMuted} style={s.input} maxLength={2000} />
                         </View>
                     </View>
                     {auctionIncrement > 0 && auctionStart > 0 && auctionIncrement < auctionStart * 0.01 && <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><TriangleAlert size={16} color={palette.warning} /><Text style={s.taxonomyWarn}>{t("أقل زيادة منخفضة جداً (يفضّل 1% من سعر البداية أو أعلى)")}</Text></View>}
@@ -2748,7 +2749,7 @@ function Step2({
                     </Text>
                     <TextInput
                         value={form.custom_phone}
-                        onChangeText={v => update("custom_phone", v.replace(/[^\d+]/g, "").slice(0, 16))}
+                        onChangeText={v => update("custom_phone", toLatinDigits(v).replace(/[^\d+]/g, "").slice(0, 16))}
                         placeholder={t("مثال: 5xxxxxxxx (بدون كود الدولة)")}
                         placeholderTextColor={palette.textMuted}
                         keyboardType="phone-pad"
@@ -2906,7 +2907,7 @@ function PriceSection({ form, setForm, country, error, onFieldErrors, onAdvance 
     </View>
     {(mode === "fixed" || mode === "negotiable") && <>
       <View style={[s.priceWrap, { marginTop: 10 }]}>
-        <TextInput value={form.price} onChangeText={v => { const clean = v.replace(/[^0-9.]/g, ""); setForm(f => ({ ...f, price: clean })); onFieldErrors?.(er => (er.price ? { ...er, price: clean && !(Number(clean) > 0) ? t("أدخل سعرًا صحيحًا أكبر من صفر") : undefined } : er)); }}
+        <TextInput value={form.price} onChangeText={v => { const clean = toLatinDigits(v).replace(/[^0-9.]/g, ""); setForm(f => ({ ...f, price: clean })); onFieldErrors?.(er => (er.price ? { ...er, price: clean && !(Number(clean) > 0) ? t("أدخل سعرًا صحيحًا أكبر من صفر") : undefined } : er)); }}
             onBlur={() => onFieldBlur("price")}
             placeholder={t("أدخل السعر")} placeholderTextColor={palette.textMuted}
             style={[s.input, { flex: 1 }, error && s.inputError]}

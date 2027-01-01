@@ -5241,6 +5241,12 @@ async function copyListing(
   if (!isActor(actor)) return actor.error;
   const existing = await loadOwnedListing(actor, id);
   if ('error' in existing) return existing.error;
+  // A sample must never launder itself into a real listing: the
+  // copy INSERT does not carry is_demo, so copying a demo would
+  // mint an unlabeled real ad (same guard as auction relist).
+  if (await isDemoListing(actor.db, existing.country_code, id)) {
+    return errorJson(403, DEMO_LISTING_CODE, DEMO_LISTING_CODE);
+  }
   const copyAttrs = parseAttrsJson(existing.attrs_json);
   const copyGateError = await regulatedGateError(
     env, actor.db, existing.country_code, existing.category_id,

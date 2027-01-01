@@ -51,6 +51,7 @@ import {
   requireActor,
   regulatedGateError,
   resolveRequestCountry,
+  validateCategoryAttrs,
   type Actor,
 } from './listings-routes.ts';
 import {
@@ -1282,6 +1283,14 @@ async function createStory(request: Request, env: Env): Promise<Response> {
       return jsonNoStore({ ...publicListing(row), deduped: true });
     }
   }
+  // Taxonomy single-source law: canonicalize/prune story attrs to
+  // the same DB value_keys posting/search/filters use (pruneOnly:
+  // a 24h story is not held to the full required spec set).
+  const storyAttrValues = storyAttrs(value.attrs ?? {});
+  const storyAttrsError = await validateCategoryAttrs(
+    actor.db, country, value.category_id!, storyAttrValues,
+    { pruneOnly: true });
+  if (storyAttrsError) return storyAttrsError;
   const now = Date.now();
   const id = crypto.randomUUID();
   const slugTokens = tokenize(value.title!).slice(0, 8).join('-').slice(0, 60);
@@ -1320,7 +1329,7 @@ async function createStory(request: Request, env: Env): Promise<Response> {
       normalizeArabic(value.title!), normalizeArabic(value.description ?? ''),
       value.price_minor ?? null, countryRow.currency_code,
       value.price_type ?? 'fixed', value.condition ?? null, status,
-      JSON.stringify(storyAttrs(value.attrs ?? {})), value.lat ?? null,
+      JSON.stringify(storyAttrValues), value.lat ?? null,
       value.lng ?? null, value.contact_hidden ?? 0, value.show_phone ?? 1,
       now, now, now, value.client_id ?? null, now + 24 * 60 * 60 * 1000,
     )

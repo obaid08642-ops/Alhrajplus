@@ -121,9 +121,16 @@ export function normalizeSearchText(value) {
 
 export function fullCustomPhone(form, countryCode) {
   const f = snapRecord(form);
+  // Fold Arabic-Indic/Persian/fullwidth digits first: a phone
+  // typed on an Arabic keyboard must not strip to empty here.
   const raw = (typeof f.custom_phone === "string" ? f.custom_phone
     : typeof f.custom_phone === "number" && Number.isFinite(f.custom_phone)
-      ? String(f.custom_phone) : "").trim();
+      ? String(f.custom_phone) : "").trim()
+    .replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (c) => {
+      const cp = c.codePointAt(0);
+      const zero = cp >= 0xff10 ? 0xff10 : cp >= 0x06f0 ? 0x06f0 : 0x0660;
+      return String(cp - zero);
+    });
   if (!raw) return "";
   if (raw.startsWith("+")) {
     const digits = raw.replace(/\D/g, "");

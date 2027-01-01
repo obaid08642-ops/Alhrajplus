@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "@/lib/api";
-import { useI18n } from "@/contexts/I18nContext";
+import { tr, useI18n } from "@/contexts/I18nContext";
 import { Icon } from "../components/ui";
 
 /**
@@ -65,7 +65,7 @@ export default function SiteBanner() {
         <div
             role={warning ? "alert" : "status"}
             data-testid="site-banner"
-            className={`w-full px-3 py-2 flex items-center justify-center gap-2 text-center text-xs sm:text-sm font-arabic-body ${warning ? "bg-[var(--warning)] text-[var(--warning)]" : "bg-[var(--primary)] text-[var(--primary-fg)]"}`}
+            className={`w-full px-3 py-2 flex items-center justify-center gap-2 text-center text-xs sm:text-sm font-arabic-body ${warning ? "bg-[var(--warning)] text-[var(--on-warning)]" : "bg-[var(--primary)] text-[var(--primary-fg)]"}`}
         >
             <Icon name="megaphone" aria-hidden="true" className="w-4 h-4 shrink-0" />
             {url ? (
@@ -73,7 +73,7 @@ export default function SiteBanner() {
             ) : (
                 <span className="font-bold">{text}</span>
             )}
-            <button type="button" onClick={() => setDismissed(true)} className="shrink-0 opacity-80 hover:opacity-100 inline-flex items-center justify-center min-w-12 min-h-12" aria-label="close">
+            <button type="button" onClick={() => setDismissed(true)} className="shrink-0 opacity-80 hover:opacity-100 inline-flex items-center justify-center min-w-12 min-h-12" aria-label={tr("إغلاق")}>
                 <Icon name="close" aria-hidden="true" className="w-4 h-4" />
             </button>
         </div>

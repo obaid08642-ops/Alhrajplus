@@ -182,7 +182,12 @@ export default function KycPanelMobile() {
       const launch = safeGet(ImagePicker, "launchImageLibraryAsync");
       if (typeof requestPerm !== "function" || typeof launch !== "function") return;
       const perm = await requestPerm.call(ImagePicker);
-      if (!perm || safeGet(perm, "granted") !== true) return;
+      if (!perm || safeGet(perm, "granted") !== true) {
+        // Denied photo access must explain itself (was a silent
+        // dead tap); the settings path is the only way back.
+        safeAlert(tr("إذن"), tr("نحتاج صلاحية الصور"));
+        return;
+      }
       const options = kycRecordOf(safeGet(ImagePicker, "MediaTypeOptions"));
       const res = await launch.call(ImagePicker, {
         mediaTypes: safeGet(options, "Images"),

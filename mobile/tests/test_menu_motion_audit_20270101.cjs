@@ -49,13 +49,19 @@ assert.ok(read("yarn.lock").includes('expo-blur@~15.0.8:\n  version "15.0.8"'));
 
 const bar = read("src/components/FloatingTabBar.js");
 for (const needle of [
-  'require("expo-blur")', "BlurView", "tab-bar-blur", "tab-bar-gloss",
+  'require("expo-blur")', "BlurView", "tab-bar-blur", "tab-bar-specular",
   "experimentalBlurMethod", "dimezisBlurView", "glassBlurIntensity",
   "isReduceTransparencyEnabled", "useCompactChrome", "barHeight",
   "labelOpacity", "swipeSectionIndexOf", "PanResponder",
   "onLongPress={openSheet}", "tab-shortcut-sheet", "tab-shortcut-",
   'route: "Search"', "scaleX: 0.88", "selectionAsync",
 ]) assert.ok(bar.includes(needle), `FloatingTabBar wiring: ${needle}`);
+// Identity law: glass is blur + translucent token surface + flat
+// specular rim — never a gradient fill or a hand-written rgba tint.
+const barCode = bar.replace(/\/\/[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+assert.ok(!/gradient/i.test(barCode), "no gradient fill in tab bar");
+assert.ok(!/rgba\(/.test(barCode), "no hand-written rgba in tab bar");
+assert.ok(bar.includes("colors.mediaOverlay"), "sheet backdrop on token");
 
 const scroll = read("src/scrollChrome.js");
 assert.ok(scroll.includes("compactChromeOf") && scroll.includes("useCompactChrome"));

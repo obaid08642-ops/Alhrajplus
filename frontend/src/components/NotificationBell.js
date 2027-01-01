@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useCallback } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Bell, Check, X, MessageCircle, Tag, Hammer, CheckCircle2, XCircle, Megaphone } from "lucide-react";
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -153,7 +153,6 @@ const userKeyOf = (user) => {
 
 export default function NotificationBell() {
     const { user } = useAuth();
-    const nav = useNavigate();
     const { lang } = useI18n();
     const locale = lang === "ar" ? "ar-SA-u-nu-latn" : lang === "fr" ? "fr-FR" : lang === "tr" ? "tr-TR" : "en-US";
     const direction = lang === "ar" ? "rtl" : "ltr";
@@ -292,7 +291,9 @@ export default function NotificationBell() {
         <div className="relative" ref={ref}>
             <button type="button"
                 data-testid="notif-bell-btn"
-                onClick={() => nav("/notifications")}
+                aria-haspopup="dialog"
+                aria-expanded={open}
+                onClick={() => { setOpen((v) => !v); if (!open) fetchList(); }}
                 className="relative w-12 h-12 min-w-[48px] min-h-[48px] rounded-full bg-[var(--media-overlay)] hover:bg-[var(--media-overlay)] border border-[var(--border-strong)] flex items-center justify-center transition-all backdrop-blur"
                 aria-label={tr("الإشعارات")}
             >
@@ -305,7 +306,7 @@ export default function NotificationBell() {
             </button>
 
             {open && (
-                <div data-testid="notif-dropdown" className="shaary-origin-menu absolute top-12 start-1/2 -translate-x-1/2 w-[min(22rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] max-h-[70vh] overflow-hidden bg-[var(--surface)] rounded-2xl shadow-2xl border border-[var(--border)] z-50 flex flex-col" dir={direction}>
+                <div data-testid="notif-dropdown" className="shaary-origin-menu absolute top-12 end-0 w-[min(22rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] max-h-[70vh] overflow-hidden bg-[var(--surface)] rounded-2xl shadow-2xl border border-[var(--border)] z-50 flex flex-col" dir={direction}>
                     <div className="flex items-center justify-between gap-2 p-3 border-b border-[var(--border)] min-w-0">
                         <h3 className="font-arabic font-bold text-sm text-[var(--text)] flex-1">{tr("الإشعارات")}</h3>
                         {unread > 0 && (
@@ -347,6 +348,11 @@ export default function NotificationBell() {
                             );
                         })}
                     </div>
+                    <Link to="/notifications" data-testid="notif-view-all"
+                        onClick={() => setOpen(false)}
+                        className="flex min-h-12 items-center justify-center border-t border-[var(--border)] px-3 font-arabic text-sm font-bold text-[var(--primary-text)] hover:bg-[var(--surface-elevated)]">
+                        {tr("كل الإشعارات")}
+                    </Link>
                 </div>
             )}
         </div>

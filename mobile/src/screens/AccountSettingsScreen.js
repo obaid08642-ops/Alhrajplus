@@ -28,6 +28,7 @@ import {
 import { useThemeMode } from "../ThemeContext";
 import { HoldToConfirmButton } from "../components/ui/primitives";
 import { validateNewPassword, PASSWORD_MAX } from "../passwordPolicy";
+import { toLatinDigits } from "../latinDigits";
 
 const PROVIDER_LABELS = {
     google: "Google", apple: "Apple", x: "X", snapchat: "Snapchat",
@@ -44,7 +45,7 @@ function Section({ title, children }) { const { palette } = useThemeMode(); cons
     );
 }
 
-export default function AccountSettingsScreen({ navigation }) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
+export default function AccountSettingsScreen({ navigation, route }) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
     const { t } = useI18n();
     const auth = useAuth();
     const user = auth.user && typeof auth.user === "object" ? auth.user : null;
@@ -92,6 +93,81 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
     // P3 web parity: blocked-users list (GET /blocks, DELETE
     // /blocks/{id}) — same contract as the web privacy panel.
     const [blocked, setBlocked] = useState(null);
+    // Emailed deletion links (web CancelDeletionPage twin): the
+    // token arrives as a route param and is consumed ONLY by an
+    // explicit press below, so mail scanners cannot burn it. It
+    // works signed-out (the token is the proof), exactly like web.
+    const deletionLinkMode = route?.params?.deletionMode === "confirm-delete"
+        ? "confirm-delete"
+        : route?.params?.deletionMode === "cancel" ? "cancel" : "";
+    const deletionLinkToken = typeof route?.params?.deletionToken === "string"
+        && route.params.deletionToken.length >= 16
+        && route.params.deletionToken.length <= 256
+        && !/[\s\u0000-\u001f\u007f]/.test(route.params.deletionToken)
+        ? route.params.deletionToken : "";
+    const [deletionLinkState, setDeletionLinkState] = useState(
+        deletionLinkMode ? (deletionLinkToken ? "confirm" : "err") : "");
+    const deletionLinkBusyRef = useRef(false);
+    // A second emailed link tapped while this screen is already
+    // mounted arrives as new route params, not a remount.
+    useEffect(() => {
+        if (deletionLinkMode) {
+            setDeletionLinkState(deletionLinkToken ? "confirm" : "err");
+        }
+    }, [deletionLinkMode, deletionLinkToken]);
+    const submitDeletionLink = async () => {
+        if (!deletionLinkToken || deletionLinkBusyRef.current) return;
+        deletionLinkBusyRef.current = true;
+        setDeletionLinkState("loading");
+        try {
+            if (deletionLinkMode === "cancel") {
+                await api.post("/auth/me/cancel-deletion",
+                    { confirm: true, token: deletionLinkToken });
+                try { await AsyncStorage.removeItem("shaary_deletion_cancel_token"); } catch (_) {}
+            } else {
+                await api.post("/auth/me/delete/confirm",
+                    { token: deletionLinkToken });
+            }
+            if (aliveRef.current) setDeletionLinkState("ok");
+        } catch (e) {
+            if (aliveRef.current) {
+                setDeletionLinkState("err");
+                setError(formatApiError(e));
+            }
+        } finally { deletionLinkBusyRef.current = false; }
+    };
+    const deletionLinkCard = deletionLinkMode ? (
+        <View style={styles.section} testID="deletion-link-card">
+            <Text style={styles.sectionTitle}>
+                {deletionLinkMode === "cancel"
+                    ? t("إلغاء طلب حذف الحساب") : t("تأكيد حذف الحساب")}
+            </Text>
+            <Text style={styles.body} accessibilityLiveRegion="polite">
+                {deletionLinkState === "ok"
+                    ? (deletionLinkMode === "cancel"
+                        ? t("تم إلغاء طلب حذف الحساب.")
+                        : t("تم استلام طلب حذف الحساب. يمكنك إلغاؤه خلال 48 ساعة."))
+                    : deletionLinkState === "err"
+                        ? (error || t("الرابط غير صالح أو منتهٍ. اطلب رابطًا جديدًا."))
+                        : deletionLinkMode === "cancel"
+                            ? t("اضغط الزر لإلغاء طلب الحذف واستعادة حسابك.")
+                            : t("اضغط الزر لتأكيد حذف حسابك. يمكنك الإلغاء خلال 48 ساعة.")}
+            </Text>
+            {deletionLinkState === "confirm" && (
+                <TouchableOpacity style={styles.btn} onPress={submitDeletionLink}
+                    accessibilityRole="button"
+                    accessibilityLabel={deletionLinkMode === "cancel"
+                        ? t("إلغاء طلب الحذف") : t("تأكيد الحذف")}
+                    testID={deletionLinkMode === "cancel"
+                        ? "cancel-deletion-confirm" : "delete-confirm-btn"}>
+                    <Text style={styles.btnText}>
+                        {deletionLinkMode === "cancel"
+                            ? t("إلغاء طلب الحذف") : t("تأكيد الحذف")}
+                    </Text>
+                </TouchableOpacity>
+            )}
+        </View>
+    ) : null;
     const [blockedError, setBlockedError] = useState("");
 
     useEffect(() => {
@@ -200,6 +276,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
     if (!user) {
         return (
             <View style={styles.guestWrap} testID="account-settings-guest">
+                {deletionLinkCard}
                 <Text style={styles.sectionTitle}>{t("يجب تسجيل الدخول أولاً")}</Text>
                 <TouchableOpacity
                     accessibilityRole="button"
@@ -562,6 +639,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
     return (
         <ScrollView style={styles.wrap} contentContainerStyle={styles.content} testID="account-settings-screen">
             <Text style={styles.pageTitle}>{t("إعدادات الحساب")}</Text>
+            {deletionLinkCard}
             {notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
             {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
 
@@ -606,7 +684,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                     <>
                         <TextInput placeholderTextColor={palette.textMuted}
                             value={emailCode}
-                            onChangeText={(v) => setEmailCode(v.replace(/\D/g, "").slice(0, 12))}
+                            onChangeText={(v) => setEmailCode(toLatinDigits(v).replace(/\D/g, "").slice(0, 12))}
                             maxLength={12} style={styles.input} keyboardType="number-pad"
                             autoComplete="one-time-code"
                             accessibilityLabel={t("رمز التحقق المرسل إلى بريدك")}
@@ -733,7 +811,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                         {reauth.methods.includes("otp_code") ? (
                             <>
                                 <TextInput placeholderTextColor={palette.textMuted} value={reauthCode}
-                                    onChangeText={(v) => setReauthCode(v.replace(/\D/g, "").slice(0, 12))}
+                                    onChangeText={(v) => setReauthCode(toLatinDigits(v).replace(/\D/g, "").slice(0, 12))}
                                     maxLength={12} keyboardType="number-pad" style={styles.input}
                                     autoComplete="one-time-code" textContentType="oneTimeCode"
                                     accessibilityLabel={t("رمز التأكيد")}
@@ -924,7 +1002,7 @@ export default function AccountSettingsScreen({ navigation }) { const { palette 
                             <TextInput placeholderTextColor={palette.textMuted}
                                 value={deleteCode}
                                 onChangeText={(v) => setDeleteCode(
-                                    v.replace(/\D/g, "").slice(0, 12))}
+                                    toLatinDigits(v).replace(/\D/g, "").slice(0, 12))}
                                 maxLength={12} style={styles.input}
                                 keyboardType="number-pad"
                                 autoComplete="one-time-code"

@@ -32597,5 +32597,26 @@
     "hi": "विज्ञापनों की तुलना",
     "bn": "বিজ্ঞাপন তুলনা",
     "fr": "Comparer les annonces"
+  },
+  "السعر والموقع": {
+    "en": "Price and location",
+    "ur": "قیمت اور مقام",
+    "hi": "कीमत और स्थान",
+    "bn": "দাম ও অবস্থান",
+    "fr": "Prix et lieu"
+  },
+  "العنوان والوصف": {
+    "en": "Title and description",
+    "ur": "عنوان اور تفصیل",
+    "hi": "शीर्षक और विवरण",
+    "bn": "শিরোনাম ও বিবরণ",
+    "fr": "Titre et description"
+  },
+  "التواصل والنشر": {
+    "en": "Contact and publish",
+    "ur": "رابطہ اور اشاعت",
+    "hi": "संपर्क और प्रकाशन",
+    "bn": "যোগাযোগ ও প্রকাশ",
+    "fr": "Contact et publication"
   }
 }

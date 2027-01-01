@@ -6,7 +6,8 @@
 // with 12 side margin, 72 tall, radius 30. Liquid glass (owner
 // 2027-01-01): REAL backdrop blur via expo-blur (~15.0.8, added
 // this slice; needs a native rebuild before it appears on device)
-// under a 74% (light) / 78% (dark) surface + specular gloss. An
+// under a 74% (light) / 78% (dark) surface + a flat specular rim
+// (identity law: no gradient fills, same as the web bar). An
 // older binary without the module degrades to alpha-only glass
 // (optional require below), and reduce-transparency gets solid.
 // Also: shrink-on-scroll, swipe-between-sections, long-press
@@ -27,7 +28,6 @@ import { useEffect, useRef, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import { Home, Film, MessageCircle, User, Plus, Search, Heart, List, Bell, Coins, Settings, X } from "lucide-react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
@@ -92,6 +92,7 @@ export function tabBarColorsOf(palette, isDark) {
     lime: tabBarColorOf(p.lime),
     onLime: tabBarColorOf(p.onLime),
     notify: tabBarColorOf(p.notify),
+    mediaOverlay: tabBarColorOf(p.mediaOverlay),
     text: tabBarColorOf(p.text),
     onNotify: tabBarColorOf(p.onNotify),
   };
@@ -404,8 +405,10 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
         }]}
         testID={mode === "tabs" ? "tab-bar-surface" : "standalone-tab-bar-surface"}
       >
-        {/* True liquid glass: native backdrop blur + specular gloss
-            under the translucent surface tint. */}
+        {/* True liquid glass: native backdrop blur under the
+            translucent surface tint, finished with a flat specular
+            rim along the top inner edge (web parity: inset rim
+            highlight). No gradient fill — identity law. */}
         {BlurView && !reduceTransparency ? (
           <BlurView
             pointerEvents="none"
@@ -417,16 +420,13 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
           />
         ) : null}
         {!reduceTransparency ? (
-          <LinearGradient
-            testID="tab-bar-gloss"
+          <View
+            testID="tab-bar-specular"
             pointerEvents="none"
-            colors={[
-              hexWithAlpha(colors.surface, colors.isDark ? 0.22 : 0.38),
-              hexWithAlpha(colors.surface, 0.06),
-              "transparent",
-            ]}
-            locations={[0, 0.45, 0.75]}
-            style={styles.glassLayer}
+            style={[styles.specularRim, {
+              backgroundColor: hexWithAlpha(
+                colors.surface, colors.isDark ? 0.35 : 0.65),
+            }]}
           />
         ) : null}
         <View style={styles.tabsRow}>
@@ -533,7 +533,10 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
       <Modal visible={sheetOpen} transparent animationType={reducedMotion ? "none" : "slide"}
         onRequestClose={() => setSheetOpen(false)}>
         <View style={styles.sheetBackdrop}>
-          <TouchableOpacity style={styles.sheetBackdropTap} activeOpacity={1}
+          <TouchableOpacity
+            style={[styles.sheetBackdropTap,
+              { backgroundColor: colors.mediaOverlay }]}
+            activeOpacity={1}
             accessibilityLabel={t("إغلاق")} onPress={() => setSheetOpen(false)} />
           <View testID="tab-shortcut-sheet" style={[styles.sheet, {
             backgroundColor: colors.surface, paddingBottom: 16 + (insets?.bottom || 0),
@@ -591,9 +594,14 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   sheetBackdrop: { flex: 1, justifyContent: "flex-end" },
+  // Backdrop tint comes from the mediaOverlay token inline above.
   sheetBackdropTap: {
     position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
-    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  specularRim: {
+    position: "absolute",
+    top: 1, left: 24, right: 24, height: 1.5,
+    borderRadius: 999,
   },
   sheet: {
     borderTopLeftRadius: 28, borderTopRightRadius: 28,

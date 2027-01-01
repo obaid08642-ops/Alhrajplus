@@ -790,7 +790,7 @@ export function ForgotPasswordPage() {
         <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-[14px] py-10" style={{ paddingBottom: "calc(40px + var(--safe-bottom))" }}>
             <div className="w-full max-w-md bg-[var(--surface)] rounded-[20px] border border-[var(--border)] p-6 sm:p-8 shadow-2xl">
                 <div className="flex items-center justify-between mb-3">
-                    <Link to="/login" className="text-sm text-[var(--text-muted)] hover:text-[var(--primary-text)] font-arabic-body inline-flex items-center gap-1"><ArrowLeft className="w-4 h-4" />{tr(" العودة")}</Link>
+                    <Link to="/login" className="text-sm text-[var(--text-muted)] hover:text-[var(--primary-text)] font-arabic-body inline-flex items-center gap-1"><ArrowLeft className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />{tr(" العودة")}</Link>
                     <LangButton />
                 </div>
                 <h1 className="font-arabic font-black text-2xl text-center text-[var(--text)] mb-1">{t("forgot_password")}</h1>

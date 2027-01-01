@@ -5,6 +5,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import api from "@/lib/api";
 import { tr, useI18n } from "@/contexts/I18nContext";
+import { barePathOf } from "@/lib/barePath";
 
 /**
  * BottomNav — Shaary identity batch 2 (brief + owner-approved values
@@ -137,10 +138,13 @@ export default function BottomNav() {
         return () => clearInterval(id);
     }, [user]);
 
-    const activeKey = pathname === "/" ? "home"
-        : pathname.startsWith("/reels") ? "reels"
-        : pathname.startsWith("/chat") ? "messages"
-        : pathname.startsWith("/profile") ? "more" : null;
+    // Country-prefixed routes (/eg, /eg/profile) are the same tabs:
+    // matching the raw pathname left the pill unmeasured there.
+    const bareForTabs = barePathOf(pathname);
+    const activeKey = bareForTabs === "/" ? "home"
+        : bareForTabs.startsWith("/reels") ? "reels"
+        : bareForTabs.startsWith("/chat") ? "messages"
+        : bareForTabs.startsWith("/profile") ? "more" : null;
     useLayoutEffect(() => {
         const measure = () => {
             const bar = barRef.current;
@@ -163,7 +167,7 @@ export default function BottomNav() {
     const onAuction = /^\/auctions?\/[^/]+/.test(pathname);
     if (onReels || onChat || onListing || onAuction || aiOpen || keyboardOpen) return null;
 
-    const barePath = pathname.replace(/^\/(sa|ae|kw|qa|bh|om|eg)(?=\/|$)/, "") || "/";
+    const barePath = barePathOf(pathname);
     const isActive = (to) => (to === "/" ? barePath === "/" : barePath.startsWith(to));
 
     // Long-press / right-click opens the shortcut sheet instead of
@@ -319,12 +323,11 @@ export default function BottomNav() {
             {sheetOpen && (
                 <div data-testid="nav-shortcut-sheet-backdrop" role="presentation"
                     className="fixed inset-0 z-[60] flex items-end justify-center bg-[var(--media-overlay)]"
-                    onClick={() => setSheetOpen(false)}>
+                    onClick={(e) => { if (e.target === e.currentTarget) setSheetOpen(false); }}>
                     <div data-testid="nav-shortcut-sheet" role="dialog" aria-modal="true"
                         aria-label={tr("المزيد")}
                         className="shaary-shortcut-sheet w-full max-w-xl rounded-t-[28px] border border-[var(--border)] bg-[var(--surface)] px-4 pt-3"
-                        style={{ paddingBottom: "calc(16px + env(safe-area-inset-bottom, 0px))" }}
-                        onClick={(e) => e.stopPropagation()}>
+                        style={{ paddingBottom: "calc(16px + env(safe-area-inset-bottom, 0px))" }}>
                         <div aria-hidden="true" className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-[var(--border-strong)]" />
                         <div className="mb-2 flex items-center justify-between">
                             <span className="font-arabic text-[16px] font-bold text-[var(--text)]">{tr("المزيد")}</span>

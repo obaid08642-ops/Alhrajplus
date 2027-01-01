@@ -610,13 +610,14 @@ h1, h2, h3 { text-wrap: balance; }
         var(--shadow-raised);
     transition: height 280ms cubic-bezier(0.32, 0.72, 0, 1);
 }
+/* Specular sheen without a gradient fill (identity law: no
+   gradients): a soft inset highlight along the top edge only.
+   The earlier gradient sheen broke the design-system
+   gates (batch 1/2) while adding nothing the rim + blur lacked. */
 .shaary-bottom-bar::before {
     content: ""; position: absolute; inset: 0; border-radius: inherit;
     pointer-events: none; z-index: 0;
-    background: linear-gradient(180deg,
-        color-mix(in srgb, var(--surface) 34%, transparent) 0%,
-        color-mix(in srgb, var(--surface) 10%, transparent) 42%,
-        transparent 68%);
+    box-shadow: inset 0 14px 18px -12px color-mix(in srgb, var(--surface) 55%, transparent);
 }
 @supports ((backdrop-filter: blur(24px)) or (-webkit-backdrop-filter: blur(24px))) {
     .shaary-bottom-bar {
