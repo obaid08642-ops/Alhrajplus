@@ -12,7 +12,8 @@
     "test:e2e-owner-gate": "node tests/test_e2e_workflow_owner_gate.cjs",
     "test:maestro-static": "python3 scripts/check-maestro-static.py",
     "test:hooks": "node scripts/check-hooks-order.js",
-    "seed:e2e-staging": "node scripts/seed-e2e-staging.mjs"
+    "seed:e2e-staging": "node scripts/seed-e2e-staging.mjs",
+    "eas-build-pre-install": "node ../tools/generate-logo-assets.mjs"
   },
   "dependencies": {
     "@config-plugins/react-native-callkeep": "12.0.0",

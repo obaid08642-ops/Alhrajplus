@@ -13,6 +13,7 @@ const EarnedCoinsUpgradeDialog = lazy(() => import("@/components/EarnedCoinsUpgr
 import ListingCard from "@/components/listings/ListingCard";
 import { DemoListingBadge, DemoListingNotice, isDemoListing } from "@/components/listings/DemoListingBadge";
 import { compareIds, onCompareChange, toggleCompareId } from "@/lib/compareStore";
+import { setFavoriteCached } from "@/lib/favoriteBatcher";
 import { firstReasonLabel } from "@/lib/recommendationReasons";
 import TrustBadge, { TrustEarnedChips, TrustMeaning } from "@/components/listings/TrustBadge";
 import SellerTypeBadge from "@/components/listings/SellerTypeBadge";
@@ -459,6 +460,9 @@ export default function ListingDetail() {
         try {
             const { data } = await api.post(`/favorites/${listing.id}/toggle`);
             setFav(isObj(data) && data.favorited === true);
+            // Keep the card-grid heart cache in step (mobile parity):
+            // without this, grids kept the pre-toggle heart.
+            setFavoriteCached(listing.id, isObj(data) && data.favorited === true, user.id);
         } catch (_) {
             setFav(previous); // rollback
             toast.error(tr("تعذر تنفيذ الإجراء"));
@@ -571,10 +575,10 @@ export default function ListingDetail() {
         const asking = safeNum(listing.price);
         const confirmFlags = {};
         if (asking > 0 && amount > asking) {
-            if (!await confirmDialog(tr("عرضك أعلى من سعر الطلب. هل تريد إرساله رغم ذلك؟"))) return;
+            if (!await confirmDialog(tr("عرضك أعلى من سعر الطلب. هل تريد إرساله رغم ذلك؟"))) { releaseAction("offer"); return; } // declining must release the claim or later offer taps are dead until reload
             confirmFlags.confirm_above_asking = true;
         } else if (asking > 0 && amount * 4 < asking) {
-            if (!await confirmDialog(tr("عرضك أقل بكثير من سعر الطلب وقد يرفضه البائع. هل تريد إرساله؟"))) return;
+            if (!await confirmDialog(tr("عرضك أقل بكثير من سعر الطلب وقد يرفضه البائع. هل تريد إرساله؟"))) { releaseAction("offer"); return; }
             confirmFlags.confirm_far_below_asking = true;
         }
         setOfferSaving(true);
@@ -1052,7 +1056,7 @@ export default function ListingDetail() {
                             <div className="flex items-center gap-2 shrink-0">
                             <button type="button" data-testid="favorite-btn" onClick={toggleFav} aria-pressed={fav} className={`min-w-11 min-h-11 rounded-full flex items-center justify-center transition-colors ${fav ? "bg-[var(--danger)]/10 text-[var(--notify)]" : "bg-[var(--surface-sunken)] text-[var(--text-muted)]"}`} aria-label={tr("حفظ في المفضلة")} title={tr("حفظ في المفضلة")}><Heart className={`w-5 h-5 ${fav ? "fill-current" : ""}`} /></button>
                             <button type="button" data-testid="compare-btn" aria-pressed={compareList.includes(listing.id)}
-                                onClick={() => setCompareList(toggleCompareId(listing.id).ids)}
+                                onClick={() => { const r = toggleCompareId(listing.id); setCompareList(r.ids); if (r.full) toast.error(tr("يمكنك مقارنة 4 إعلانات كحد أقصى")); }}
                                 className={`min-h-11 px-3 rounded-full flex items-center gap-1 text-[14px] font-arabic font-bold transition-colors ${compareList.includes(listing.id) ? "bg-[var(--primary)] text-[var(--on-primary)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}
                                 aria-label={tr("أضف للمقارنة")} title={tr("أضف للمقارنة")}>
                                 <Scale className="w-4 h-4" />{compareList.length}/4
@@ -1105,6 +1109,11 @@ export default function ListingDetail() {
                                     } else if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
                                         await navigator.clipboard.writeText(url);
                                         toast.success(tr("تم نسخ رابط الإعلان"));
+                                    } else {
+                                        // No share sheet and no clipboard
+                                        // (old/insecure browser): never a
+                                        // silent dead button.
+                                        toast.error(tr("تعذر تنفيذ الإجراء"));
                                     }
                                 } catch (e) { if (e?.name !== "AbortError") toast.error(tr("تعذر تنفيذ الإجراء")); }
                                 finally { releaseAction("share"); }

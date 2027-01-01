@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { AppState } from "react-native";
 import api from "./api";
 
 const CONSENT_KEY = "hp_analytics_consent";
@@ -109,10 +110,68 @@ export async function getAnalyticsConsent() {
     } catch (_) { return null; }
 }
 
+// Batched delivery (request budget 2027-01-01): events queue and
+// flush every 10s, at 20 events, or when the app backgrounds — one
+// POST { events: [...] } instead of one POST per event.
+// session_end flushes immediately (see endAnalyticsSession).
+const ANALYTICS_FLUSH_MS = 10000;
+const ANALYTICS_BATCH_MAX = 20;
+const analyticsQueue = [];
+let analyticsTimer = null;
+let analyticsAppStateHooked = false;
+
+export function flushAnalyticsQueue() {
+    if (analyticsTimer) { clearTimeout(analyticsTimer); analyticsTimer = null; }
+    if (!analyticsQueue.length) return Promise.resolve();
+    const batches = [];
+    while (analyticsQueue.length) {
+        batches.push(analyticsQueue.splice(0, ANALYTICS_BATCH_MAX));
+    }
+    return (async () => {
+        if (await getAnalyticsConsent() !== "granted") return;
+        for (const events of batches) {
+            try {
+                await api.post("/analytics/events", { events });
+            } catch (_) { /* analytics must never surface errors */ }
+        }
+    })();
+}
+
+function enqueueAnalyticsEvent(payload) {
+    analyticsQueue.push(payload);
+    if (!analyticsAppStateHooked) {
+        analyticsAppStateHooked = true;
+        try {
+            AppState.addEventListener("change", (next) => {
+                if (next === "background" || next === "inactive") {
+                    flushAnalyticsQueue();
+                }
+            });
+        } catch (_) {}
+    }
+    if (payload.event === "session_end"
+        || analyticsQueue.length >= ANALYTICS_BATCH_MAX) {
+        flushAnalyticsQueue();
+        return;
+    }
+    if (!analyticsTimer) {
+        analyticsTimer = setTimeout(flushAnalyticsQueue, ANALYTICS_FLUSH_MS);
+        if (analyticsTimer && typeof analyticsTimer.unref === "function") {
+            analyticsTimer.unref();
+        }
+    }
+}
+
 export async function setAnalyticsConsent(granted) {
     try {
         await AsyncStorage.setItem(CONSENT_KEY, granted ? "granted" : "denied");
         if (!granted) {
+            // Queued-but-unsent events die with the withdrawal.
+            analyticsQueue.length = 0;
+            if (analyticsTimer) {
+                clearTimeout(analyticsTimer);
+                analyticsTimer = null;
+            }
             await AsyncStorage.multiRemove(
                 [VISITOR_KEY, SESSION_KEY, SESSION_STARTED_KEY]);
             sessionActive = false;
@@ -141,7 +200,7 @@ export async function trackEvent(event, details = {}) {
             getOrCreate(VISITOR_KEY, "v"),
             getOrCreate(SESSION_KEY, "s"),
         ]);
-        await api.post("/analytics/events", {
+        enqueueAnalyticsEvent({
             event: cleanEvent,
             visitor_id,
             session_id,
@@ -215,9 +274,11 @@ export async function endAnalyticsSession(details = {}) {
     const now = Date.now();
     const saneStart = Number.isFinite(startedAt) && startedAt > 0 && startedAt <= now
         && now - startedAt <= MAX_DURATION_MS;
-    trackEvent("session_end", {
+    await trackEvent("session_end", {
         path: safeGet(d, "path"),
         source: safeGet(d, "source"),
         duration_ms: saneStart ? now - startedAt : undefined,
     });
+    // Backgrounding may freeze timers: send the queue now.
+    await flushAnalyticsQueue();
 }

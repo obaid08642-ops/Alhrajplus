@@ -158,7 +158,7 @@ export default function AdjacentPage() {
     const busyRef = useRef(new Set());
 
     useEffect(() => {
-        if (!loading && !user) nav(`/login?returnTo=${encodeURIComponent("/adjacent")}`);
+        if (!loading && !user) nav(`/login?returnTo=${encodeURIComponent("/adjacent")}`, { replace: true });
     }, [loading, user, nav]);
 
     const endpoint = {
@@ -194,7 +194,7 @@ export default function AdjacentPage() {
             }).catch(() => { if (seqRef.current === seq) setVacation(null); });
         }
         if (tab === "barter" || tab === "deals") {
-            api.get("/meta/categories").then((res) => {
+            api.get("/meta/categories", { params: { view: "summary" } }).then((res) => {
                 if (seqRef.current !== seq) return;
                 let rows = [];
                 try { rows = cleanCategories(Array.isArray(res?.data) ? res.data : res?.data?.items); } catch (_) { rows = []; }

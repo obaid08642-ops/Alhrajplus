@@ -177,7 +177,7 @@ export default function IntentLandingPage(props) {
     // differ); the H1 templates below are the local-intent phrasing.
     useEffect(() => {
         let cancelled = false;
-        safeApiGet("/meta/categories", { params: langParams(lang) })
+        safeApiGet("/meta/categories", { params: langParams(lang, { view: "summary" }) })
             .then((res) => { if (!cancelled) setCategories(cleanCategories(Array.isArray(dataOf(res)) ? dataOf(res) : dataOf(res)?.items)); })
             .catch(() => {});
         return () => { cancelled = true; };

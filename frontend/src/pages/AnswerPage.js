@@ -159,7 +159,7 @@ export default function AnswerPage() {
 
     useEffect(() => {
         let cancelled = false;
-        api.get("/meta/categories", { params: { lang: safeLang } })
+        api.get("/meta/categories", { params: { lang: safeLang, view: "summary" } })
             .then((res) => {
                 if (!cancelled) {
                     setCategories(cleanRows(Array.isArray(field(res, "data")) ? field(res, "data") : field(field(res, "data"), "items"), cleanCategory, 200));

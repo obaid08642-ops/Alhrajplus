@@ -9,7 +9,8 @@
  *   never one-way; tapping it restores the FAB.
  */
 import { useEffect, useRef, useState } from "react";
-import { Animated, PanResponder, StyleSheet, TouchableOpacity, View, Text, useWindowDimensions } from "react-native";
+import { Animated, I18nManager, PanResponder, StyleSheet, TouchableOpacity, View, Text, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { clampFabPosition } from "../responsive";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Sparkles, X } from "lucide-react-native";
@@ -31,7 +32,7 @@ const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 // ChatTab too: the thread (composer/send) lives inside the tab, so
 // hiding only the stack "Chat" left the FAB over the composer.
 // Auth-recovery screens likewise must not be covered mid-flow.
-const HIDE_ROUTES = Object.freeze(["AIAssistant", "ReelsTab", "Login", "Register", "Chat", "ChatTab", "ForgotPassword", "ResetPassword", "VerifyEmail"]);
+const HIDE_ROUTES = Object.freeze(["AIAssistant", "ReelsTab", "Login", "Register", "Chat", "ChatTab", "ForgotPassword", "ResetPassword", "VerifyEmail", "ListingDetail", "Post", "Map"]);
 function field(obj, key) {
     try {
         return obj?.[key];
@@ -124,6 +125,8 @@ export function fabReleaseOf(g, W, H) {
 }
 
 export default function AIAssistantFab(props = {}) { const { palette } = useThemeMode(); const styles = makeStyles_styles(palette);
+    const insets = useSafeAreaInsets();
+    const isRTL = !!I18nManager.isRTL;
     // Null props / throwing prop, i18n or dims getters degrade to
     // defaults instead of crashing the host screen.
     const navRef = field(props, "navRef");
@@ -156,7 +159,7 @@ export default function AIAssistantFab(props = {}) { const { palette } = useThem
     const hideOnRoute = hideOnRouteOf(routeName);
 
     const [hidden, setHidden] = useState(false);
-    const pan = useRef(new Animated.ValueXY({ x: W - FAB_SIZE - 16, y: H - 200 })).current;
+    const pan = useRef(new Animated.ValueXY({ x: isRTL ? 16 : W - FAB_SIZE - 16, y: H - 200 })).current;
     // Latest dims/nav for the once-created PanResponder and the
     // mount-only restore effect (first-render closures went stale on
     // rotation / a swapped navRef).
@@ -251,9 +254,15 @@ export default function AIAssistantFab(props = {}) { const { palette } = useThem
     if (hideOnRoute) return null;
     if (hidden) {
         return (
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إظهار المساعد الذكي")} onPress={() => { setHidden(false); persist(() => AsyncStorage.removeItem(HIDDEN_KEY)); }} style={styles.restorePill} testID="ai-fab-restore">
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إظهار المساعد الذكي")} onPress={() => { setHidden(false); persist(() => AsyncStorage.removeItem(HIDDEN_KEY)); }} style={[styles.restorePill, {
+                        bottom: 124 + (insets?.bottom || 0),
+                        maxWidth: Math.max(0, W - 32),
+                        ...(isRTL
+                            ? { left: 16 + (insets?.left || 0) }
+                            : { right: 16 + (insets?.right || 0) }),
+                    }]} testID="ai-fab-restore">
                     <Sparkles size={16} color={palette.onPrimary} />
-                    <Text style={styles.restorePillText}>{t("إظهار المساعد الذكي")}</Text>
+                    <Text numberOfLines={1} style={styles.restorePillText}>{t("إظهار المساعد الذكي")}</Text>
             </TouchableOpacity>
         );
     }
@@ -266,11 +275,11 @@ export default function AIAssistantFab(props = {}) { const { palette } = useThem
         >
             <View style={styles.fab} accessible accessibilityRole="button" accessibilityLabel={t("فتح المساعد الذكي")} onAccessibilityTap={openAssistant}>
                 <Sparkles size={24} color={palette.onPrimary} strokeWidth={2.4} />
-                <View style={styles.aiBadge}><Text style={styles.aiBadgeText}>AI</Text></View>
+                <View style={[styles.aiBadge, isRTL ? { left: -6 } : { right: -6 }]}><Text style={styles.aiBadgeText}>AI</Text></View>
             </View>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إخفاء المساعد")}
                 onPress={() => { setHidden(true); persist(() => AsyncStorage.setItem(HIDDEN_KEY, "1")); }}
-                style={styles.closeBtn}
+                style={[styles.closeBtn, isRTL ? { right: -6 } : { left: -6 }]}
                 testID="ai-fab-mobile-close"
                 hitSlop={12}
             >
@@ -308,7 +317,6 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     aiBadge: {
         position: "absolute",
         bottom: -4,
-        right: -6,
         backgroundColor: palette.notify,
         paddingHorizontal: 6,
         paddingVertical: 1.5,
@@ -324,7 +332,6 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     closeBtn: {
         position: "absolute",
         top: -6,
-        left: -6,
         width: 22,
         height: 22,
         borderRadius: 999,
@@ -339,10 +346,8 @@ const makeStyles_styles = (palette) => StyleSheet.create({
         shadowRadius: 4,
         elevation: 5
     },
-    restorePill: { minHeight: 44, justifyContent: "center",
+    restorePill: { minHeight: 48, justifyContent: "center",
         position: "absolute",
-        bottom: 110,
-        right: 16,
         flexDirection: "row",
         alignItems: "center",
         gap: 6,

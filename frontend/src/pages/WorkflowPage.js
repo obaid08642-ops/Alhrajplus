@@ -125,6 +125,9 @@ export default function WorkflowPage({ kind = "buy" }) {
   const [openTicket, setOpenTicket] = useState(null);
   useEffect(() => { if (deepTicketId) setOpenTicket(deepTicketId); }, [deepTicketId]);
   const [respondRow, setRespondRow] = useState(null);
+  const [boardCategory, setBoardCategory] = useState("");
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   // Journey-remaining: optional buy/support fields fold behind one
   // toggle — title+category+description (buy) and subject+message
   // (support) are the whole required journey.
@@ -135,7 +138,7 @@ export default function WorkflowPage({ kind = "buy" }) {
   useEffect(() => {
     if (!isBuy) return undefined;
     let cancelled = false;
-    api.get("/meta/categories", { params: country ? { country } : {} })
+    api.get("/meta/categories", { params: country ? { country, view: "summary" } : { view: "summary" } })
       .then(({ data }) => {
         if (cancelled) return;
         const rows = Array.isArray(data?.items) ? data.items : [];
@@ -160,15 +163,57 @@ export default function WorkflowPage({ kind = "buy" }) {
     if (focusRequestId) setTab("mine");
   }, [focusRequestId]);
 
+  const PAGE = 50;
   const load = useCallback(async () => {
+    // The buy board and "mine" both need a session server-side;
+    // guests get the sign-in card, never a load-error banner.
+    if (isBuy && !user) {
+      setRows([]); setHasMore(false); setLoadError("");
+      setLoading(false); return;
+    }
     setLoading(true); setMessage(""); setLoadError("");
-    // Guests only ever load the public board; "mine" needs a session
-    // (deep link ?request= sets tab=mine before auth resolves).
-    const path = isBuy ? (tab === "mine" && user ? "/buy-requests/mine" : "/buy-requests") : "/support/tickets";
-    try { const cc = safeCountry(country); const r = await api.get(path, { params: cc ? { country_code: cc } : {} }); const data = field(r, "data"); setRows(cleanRows(Array.isArray(data) ? data : field(data, "items"), cleanWorkflowRow, MAX_ROWS)); }
-    catch (e) { setRows([]); const msg = errorText(e, t("تعذر تحميل البيانات")); setMessage(msg); setLoadError(msg); }
+    const path = isBuy ? (tab === "mine" ? "/buy-requests/mine" : "/buy-requests") : "/support/tickets";
+    try {
+      const cc = safeCountry(country);
+      const params = { ...(cc ? { country_code: cc } : {}) };
+      if (isBuy) {
+        params.limit = PAGE; params.offset = 0;
+        if (tab === "board" && boardCategory) {
+          params.category = boardCategory;
+        }
+      }
+      const r = await api.get(path, { params });
+      const data = field(r, "data");
+      const raw = Array.isArray(data) ? data : field(data, "items");
+      setRows(cleanRows(raw, cleanWorkflowRow, MAX_ROWS));
+      setHasMore(isBuy && Array.isArray(raw) && raw.length >= PAGE);
+    }
+    catch (e) { setRows([]); setHasMore(false); const msg = errorText(e, t("تعذر تحميل البيانات")); setMessage(msg); setLoadError(msg); }
     finally { setLoading(false); }
-  }, [country, isBuy, t, tab, user]);
+  }, [country, isBuy, t, tab, user, boardCategory]);
+  const loadMore = async () => {
+    if (loadingMore || !hasMore || !isBuy || !user) return;
+    setLoadingMore(true);
+    try {
+      const cc = safeCountry(country);
+      const params = { ...(cc ? { country_code: cc } : {}),
+        limit: PAGE, offset: rows.length };
+      if (tab === "board" && boardCategory) {
+        params.category = boardCategory;
+      }
+      const path = tab === "mine" ? "/buy-requests/mine" : "/buy-requests";
+      const r = await api.get(path, { params });
+      const data = field(r, "data");
+      const raw = Array.isArray(data) ? data : field(data, "items");
+      const next = cleanRows(raw, cleanWorkflowRow, MAX_ROWS);
+      setRows((prev) => [...prev,
+        ...next.filter((row) => !prev.some((x) => x.id === row.id))]
+        .slice(0, MAX_ROWS * 4));
+      setHasMore(Array.isArray(raw) && raw.length >= PAGE);
+    } catch (e) {
+      setLoadError(errorText(e, t("تعذر تحميل البيانات")));
+    } finally { setLoadingMore(false); }
+  };
   useEffect(() => { load(); }, [load]);
 
   const submit = async (e) => {
@@ -241,7 +286,29 @@ export default function WorkflowPage({ kind = "buy" }) {
     </form>
     )}
     {isBuy && user && <div className="flex gap-2 mb-4"><button type="button" onClick={() => setTab("board")} className={`rounded-xl px-4 py-2 text-sm font-arabic font-bold border ${tab === "board" ? "bg-[var(--primary)] text-[var(--primary-fg)] border-transparent" : "bg-[var(--surface)] border-[var(--border)] text-[var(--text)]"}`}>{t("طلبات السوق")}</button><button type="button" onClick={() => setTab("mine")} className={`rounded-xl px-4 py-2 text-sm font-arabic font-bold border ${tab === "mine" ? "bg-[var(--primary)] text-[var(--primary-fg)] border-transparent" : "bg-[var(--surface)] border-[var(--border)] text-[var(--text)]"}`}>{t("طلباتي")}</button></div>}
+    {isBuy && user && tab === "board" && (
+      <div className="flex flex-wrap gap-2 mb-4" data-testid="buy-board-filter">
+        <select value={boardCategory} aria-label={t("الفئة")}
+          data-testid="buy-board-category"
+          onChange={(e) => setBoardCategory(e.target.value)}
+          className="field max-w-xs">
+          <option value="">{t("كل الفئات")}</option>
+          {categories.map((c) => (
+            <option key={c.slug} value={c.slug}>{c.name || c.slug}</option>
+          ))}
+        </select>
+      </div>
+    )}
     <div className="space-y-3">{!loading && !loadError && rows.length === 0 && <div className="text-center py-10 text-[var(--text-muted)] font-arabic-body space-y-3" data-testid="workflow-empty"><p>{t("لا توجد بيانات بعد")}</p><a href="#workflow-create" data-testid="workflow-empty-cta" className="inline-block rounded-xl px-4 py-2 text-sm font-arabic font-bold bg-[var(--primary)] text-[var(--primary-fg)]">{t(isBuy ? "انشر طلب شراء" : "إرسال التذكرة")}</a></div>}{rows.map((row) => <article key={row.id} data-testid={`buy-request-${row.id}`} className={`bg-[var(--surface)] border rounded-2xl p-4 ${focusRequestId && String(row.id) === focusRequestId ? "border-[var(--primary)] ring-2 ring-[var(--primary)]/30" : "border-[var(--border)]"}`}><div className="flex items-start justify-between gap-3"><div><h2 className="font-arabic font-bold text-[var(--text)]">{row.title || row.subject}</h2><p className="text-sm text-[var(--text-muted)] mt-1">{row.description || row.message}</p></div><span className="text-xs rounded-full px-2.5 py-1 bg-[var(--primary)]/10 text-[var(--primary-text)]">{{ open: t("مفتوحة"), waiting_user: t("بانتظار ردك"), waiting_support: t("بانتظار الدعم"), closed: t("مغلقة") }[row.status] || row.status}</span></div><div className="mt-3 text-xs text-[var(--text-muted)]">{row.country_code || row.category || ""} · {safeDateTime(row.created_at)}</div>{!isBuy && <div className="mt-3"><button type="button" onClick={() => setOpenTicket(openTicket === row.id ? null : row.id)} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary-text)]" data-testid={`support-open-${row.id}`}>{openTicket === row.id ? t("إخفاء الردود") : t("عرض الردود والرد")}</button>{openTicket === row.id && <SupportTicketThread ticketId={row.id} onReplied={load} />}</div>}{isBuy && tab === "mine" && row.user_id != null && String(row.user_id) === String(user?.id) && <WantedMatches request={row} onChanged={load} />}{isBuy && tab === "board" && user && String(row.user_id) !== String(user?.id) && <div className="mt-3"><button type="button" onClick={() => respond(row)} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary-text)]"><Send className="w-4 h-4" />{t("رد على الطلب")}</button></div>}</article>)}</div>
+    {isBuy && hasMore && (
+      <div className="mt-4 text-center">
+        <button type="button" data-testid="buy-requests-more"
+          onClick={loadMore} disabled={loadingMore}
+          className="min-h-[44px] px-6 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm disabled:opacity-50">
+          {loadingMore ? t("جاري التحميل...") : t("عرض المزيد")}
+        </button>
+      </div>
+    )}
     {respondRow && <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-[var(--media-overlay)] p-3">
       <RespondForm onSubmit={submitRespond} onClose={() => setRespondRow(null)} label={t("اكتب ردك للبائع أو المشتري")}>
         <label htmlFor="workflow-respond-text" className="font-arabic font-bold text-[var(--text)]">{t("اكتب ردك للبائع أو المشتري")}</label>

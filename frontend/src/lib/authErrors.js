@@ -73,6 +73,9 @@ export const AUTH_ERROR_KEYS = Object.freeze({
     already_enabled: "التحقق بخطوتين مفعّل بالفعل.", // i18n-data: Arabic source key, translated via t()/tr() at render
     admin_mfa_required: "يلزم تفعيل التحقق بخطوتين أولاً.", // i18n-data: Arabic source key, translated via t()/tr() at render
     internal_error: "حدث خطأ في الخادم. حاول مرة أخرى بعد قليل.", // i18n-data: Arabic source key, translated via t()/tr() at render
+    service_busy: "الخدمة مشغولة مؤقتًا. حاول مرة أخرى بعد قليل.", // i18n-data: Arabic source key, translated via t()/tr() at render
+    state_store_unavailable: "الخدمة مشغولة مؤقتًا. حاول مرة أخرى بعد قليل.", // i18n-data: Arabic source key, translated via t()/tr() at render
+    staging_test_login_forbidden: "حساب الاختبار غير متاح بهذه البيانات.", // i18n-data: Arabic source key, translated via t()/tr() at render
     db_not_configured: "الخدمة غير مهيأة حالياً. حاول لاحقاً أو تواصل مع الدعم.", // i18n-data: Arabic source key, translated via t()/tr() at render
     invalid_body: "بيانات غير صالحة. حدّث الصفحة وحاول مجدداً.", // i18n-data: Arabic source key, translated via t()/tr() at render
     network: "تعذر الاتصال بالخادم. تحقق من اتصالك وحاول مرة أخرى.", // i18n-data: Arabic source key, translated via t()/tr() at render
@@ -134,6 +137,9 @@ export function parseAuthError(err) {
         return { code: "network", retryAfterSeconds, arabicDetail: "" };
     }
     if (status === 429) return { code: "rate_limited", retryAfterSeconds, arabicDetail: "" };
+    // Unknown 503 on a sign-in surface is a temporary busy state,
+    // never a wrong-credentials verdict (known 503 codes above win).
+    if (status === 503) return { code: "service_busy", retryAfterSeconds, arabicDetail: "" };
     if (status === 401) return { code: "unauthorized", retryAfterSeconds, arabicDetail: "" };
     return { code: "", retryAfterSeconds, arabicDetail };
 }
@@ -148,7 +154,8 @@ export function formatAuthError(err, trFn, fallbackKey) {
     else if (arabicDetail) text = arabicDetail;
     else text = tr(fallbackKey && typeof fallbackKey === "string"
         ? fallbackKey : GENERIC_AUTH_ERROR_KEY);
-    if (code === "rate_limited" && retryAfterSeconds) {
+    if ((code === "rate_limited" || code === "service_busy"
+        || code === "state_store_unavailable") && retryAfterSeconds) {
         const minutes = Math.max(1, Math.ceil(retryAfterSeconds / 60));
         text = `${text} ${tr("حاول بعد")} ${minutes} ${tr("دقيقة تقريباً.")}`;
     }

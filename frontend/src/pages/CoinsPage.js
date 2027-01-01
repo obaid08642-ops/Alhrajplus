@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Coins as CoinsIcon, Copy, Gift, Loader2, Sparkles,
+  Coins as CoinsIcon, Copy, Gift, Loader2, Share2, Sparkles,
   TrendingDown, TrendingUp, Users,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -9,8 +9,9 @@ import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { tr, useI18n } from "@/contexts/I18nContext";
 import {
-  fill, inviteLink, normalizeCoinsMe, normalizeEconomyConfig,
-  normalizeLedger, normalizeReferral, purposeLabelKey,
+  fill, inviteLink, mergeLedgerPage, normalizeCoinsMe,
+  normalizeEconomyConfig, normalizeLedgerPage, normalizeReferral,
+  purposeLabelKey,
 } from "@/lib/earnedCoins";
 import AnimatedNumber, { animatedNumberLocales } from "@/components/ui/AnimatedNumber";
 import SessionUnknownCard from "@/components/account/SessionUnknownCard";
@@ -30,6 +31,8 @@ export default function CoinsPage() {
   const [coins, setCoins] = useState(null);
   const [referral, setReferral] = useState(null);
   const [ledger, setLedger] = useState(null);
+  const [ledgerTotal, setLedgerTotal] = useState(0);
+  const [ledgerBusy, setLedgerBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const seqRef = useRef(0);
@@ -42,7 +45,7 @@ export default function CoinsPage() {
     const [coinsRes, referralRes, ledgerRes] = await Promise.allSettled([
       api.get("/coins/me"),
       api.get("/referral/me"),
-      api.get("/coins/ledger", { params: { limit: 100 } }),
+      api.get("/coins/ledger", { params: { limit: 50, offset: 0 } }),
     ]);
     if (seq !== seqRef.current) return;
     let normalized = coinsRes.status === "fulfilled"
@@ -67,8 +70,10 @@ export default function CoinsPage() {
     }
     setCoins(normalized);
     setReferral(ref);
-    setLedger(ledgerRes.status === "fulfilled"
-      ? normalizeLedger(ledgerRes.value?.data) : null);
+    const ledgerPage = ledgerRes.status === "fulfilled"
+      ? normalizeLedgerPage(ledgerRes.value?.data) : null;
+    setLedger(ledgerPage ? ledgerPage.items : null);
+    setLedgerTotal(ledgerPage ? ledgerPage.total : 0);
     setLoadError(!normalized && !ref);
     setLoading(false);
   }, [user]);
@@ -109,6 +114,41 @@ export default function CoinsPage() {
     }
   };
 
+  const loadMoreLedger = async () => {
+    if (ledgerBusy || !ledger || ledger.length >= ledgerTotal) return;
+    setLedgerBusy(true);
+    try {
+      const { data } = await api.get("/coins/ledger",
+        { params: { limit: 50, offset: ledger.length } });
+      const page = normalizeLedgerPage(data);
+      setLedger((prev) => mergeLedgerPage(prev, page.items));
+      setLedgerTotal(page.total);
+    } catch (_) {
+      toast.error(tr("تعذر تحميل بيانات العملات والدعوات. حاول مرة أخرى."));
+    } finally { setLedgerBusy(false); }
+  };
+  const shareLink = async () => {
+    if (!link) return;
+    try {
+      if (navigator.share) await navigator.share({ url: link });
+      else await copyLink();
+    } catch (e) {
+      if (e?.name !== "AbortError") toast.error(tr("تعذر نسخ رابط الدعوة"));
+    }
+  };
+  const copyCode = async () => {
+    try {
+      if (!referral?.code || !navigator.clipboard?.writeText) {
+        throw new Error("unavailable");
+      }
+      await navigator.clipboard.writeText(referral.code);
+      toast.success(tr("تم نسخ رابط الدعوة"));
+    } catch (_) { toast.error(tr("تعذر نسخ رابط الدعوة")); }
+  };
+  const durationLabel = (hours) => (hours % 24 === 0
+    ? fill(tr("{n} يوم"), { n: num(hours / 24) })
+    : fill(tr("{n} ساعة"), { n: num(hours) }));
+
   return (
     <div className="max-w-3xl mx-auto px-3 sm:px-6 py-4 pb-6" data-testid="coins-page">
       <h1 className="font-arabic font-black text-xl text-[var(--text)] mb-1">{tr("العملات المكتسبة والدعوات")}</h1>
@@ -124,7 +164,7 @@ export default function CoinsPage() {
       <section className="bg-[var(--primary)]     rounded-3xl p-6 border border-[var(--warning)]/50 mb-5" data-testid="coins-balance-card">
         <div className="flex items-center gap-2 mb-2">
           <CoinsIcon className="w-5 h-5 text-[var(--primary-fg)]" aria-hidden="true" />
-          <span className="font-arabic-body text-sm text-[var(--text)]">{tr("رصيد العملات المكتسبة")}</span>
+          <span className="font-arabic-body text-sm text-[var(--primary-fg)]">{tr("رصيد العملات المكتسبة")}</span>
         </div>
         <div className="font-latin font-black text-4xl sm:text-5xl mb-1 tabular-nums text-[var(--primary-fg)]" data-testid="coins-balance">
           {loading ? "—" : coins?.balance != null ? (
@@ -134,13 +174,35 @@ export default function CoinsPage() {
         </div>
         {coins?.expiringSoonAmount > 0 && coins.expiringSoonAt && (
           <p className="text-xs leading-5 font-arabic-body text-[var(--primary-fg)]" data-testid="coins-expiring-soon">
-            {fill(tr("ينتهي التمييز في {date}"), { date: dateTime(coins.expiringSoonAt) })}
+            {fill(tr("{n} عملة مكتسبة تنتهي صلاحيتها في {date}"), { n: num(coins.expiringSoonAmount), date: dateTime(coins.expiringSoonAt) })}
           </p>
         )}
         <Link to="/my-listings" data-testid="coins-upgrade-link" className="inline-flex min-h-[44px] items-center gap-1.5 mt-3 bg-[var(--warning)] text-[var(--on-warning)] px-5 rounded-full font-arabic font-bold text-sm">
           <Sparkles className="w-4 h-4" />{tr("ترقية الإعلان بالعملات المكتسبة")}
         </Link>
       </section>
+
+      {coins?.packages?.length > 0 && (
+        <section className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-5 mb-5" data-testid="coins-packages">
+          <h2 className="font-arabic font-black text-base text-[var(--text)] mb-3">{tr("اختر باقة التمييز")}</h2>
+          <div className="grid grid-cols-3 gap-2">
+            {coins.packages.map((pkg) => (
+              <div key={pkg.id} data-testid={`coins-package-${pkg.id}`}
+                className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3 text-center">
+                <div className="font-arabic font-black text-sm text-[var(--text)]">{durationLabel(pkg.duration_hours)}</div>
+                <div className="text-xs text-[var(--text-muted)] font-arabic-body mt-1">
+                  {fill(tr("تكلفة الباقة: {n} عملة"), { n: num(pkg.cost) })}
+                </div>
+                {coins.balance != null && coins.balance < pkg.cost && (
+                  <div className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">
+                    {tr("رصيدك غير كافٍ لهذه الباقة. ادعُ أصدقاءك لكسب المزيد.")}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-5 mb-5" data-testid="referral-card">
         <div className="flex items-center gap-2 mb-3">
@@ -169,6 +231,10 @@ export default function CoinsPage() {
           <div className="flex items-center gap-2 mb-2">
             <span className="text-xs font-arabic-body text-[var(--text-muted)]">{tr("كود الدعوة")}</span>
             <span className="font-mono font-bold text-sm text-[var(--primary-text)]" data-testid="referral-code">{referral.code}</span>
+            <button type="button" data-testid="copy-referral-code-btn" onClick={copyCode}
+              className="min-h-[44px] px-3 rounded-xl border border-[var(--border)] font-arabic font-bold text-xs text-[var(--text)]">
+              {tr("نسخ")}
+            </button>
           </div>
         )}
         <div className="flex items-center gap-2">
@@ -178,6 +244,10 @@ export default function CoinsPage() {
           <button type="button" data-testid="copy-referral-link-btn" onClick={copyLink} disabled={!link}
             className="min-h-[44px] bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 font-arabic font-bold text-xs flex items-center gap-1.5 shrink-0 disabled:opacity-50">
             <Copy className="w-4 h-4" />{tr("نسخ رابط الدعوة")}
+          </button>
+          <button type="button" data-testid="share-referral-link-btn" onClick={shareLink} disabled={!link}
+            className="min-h-[44px] border border-[var(--border)] text-[var(--text)] rounded-xl px-4 font-arabic font-bold text-xs flex items-center gap-1.5 shrink-0 disabled:opacity-50">
+            <Share2 className="w-4 h-4" />{tr("مشاركة رابط الدعوة")}
           </button>
         </div>
       </section>
@@ -211,6 +281,18 @@ export default function CoinsPage() {
                 </div>
               );
             })}
+          </div>
+        )}
+        {ledger && ledger.length < ledgerTotal && (
+          <div className="p-3 border-t border-[var(--border)] text-center">
+            <button type="button" data-testid="coins-ledger-more"
+              onClick={loadMoreLedger} disabled={ledgerBusy}
+              className="min-h-[44px] px-6 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm disabled:opacity-50">
+              {ledgerBusy ? tr("جاري التحميل...") : tr("عرض المزيد")}
+            </button>
+            <p className="text-[11px] text-[var(--text-muted)] font-arabic-body mt-1 tabular-nums">
+              {num(ledger.length)} / {num(ledgerTotal)}
+            </p>
           </div>
         )}
       </section>

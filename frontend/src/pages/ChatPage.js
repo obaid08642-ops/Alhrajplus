@@ -504,6 +504,8 @@ export default function ChatPage() {
     const [rawConvos, setConvos] = useState([]);
     const [convosState, setConvosState] = useState("loading"); // loading|ready|error (batch 4 explicit states)
     const [convosRetry, setConvosRetry] = useState(0);
+    const convosInFlightRef = useRef(false);
+    const convosQueuedRef = useRef(null);
     const [rawActiveConvoId, setActiveConvoId] = useState(null);
     const [rawActiveOther, setActiveOther] = useState(null);
     const [rawMessages, setMessages] = useState([]);
@@ -573,6 +575,7 @@ export default function ChatPage() {
     const [rawThreadSearch, setThreadSearch] = useState(null); // {q, results}
     const [rawGlobalSearch, setGlobalSearch] = useState(null); // {q, results, nextCursor}
     const globalSearchSeqRef = useRef(0);
+    const deepConvoTriedRef = useRef(new Set());
     const [rawForwardSrc, setForwardSrc] = useState(null); // message being forwarded (mobile parity)
     const forwardTo = async (other) => {
         const src = cleanMessage(rawForwardSrc);
@@ -829,16 +832,36 @@ export default function ChatPage() {
     // Presence heartbeat: online window is 60s server-side.
     useEffect(() => {
         if (!user) return undefined;
-        const beat = () => { api.post("/chat/presence", {}).catch(() => {}); };
+        // Hidden tabs issue no heartbeat (presence window is 60s,
+        // so a hidden tab reads offline instead of burning a write
+        // every 30s); returning beats immediately.
+        const beat = () => {
+            if (typeof document !== "undefined" && document.hidden) return;
+            api.post("/chat/presence", {}).catch(() => {});
+        };
+        const onVisible = () => { if (!document.hidden) beat(); };
         beat();
         const timer = setInterval(beat, 30000);
-        return () => clearInterval(timer);
+        if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisible);
+        return () => {
+            clearInterval(timer);
+            if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisible);
+        };
     }, [user]);
 
     // ----------- Load conversations -----------
     useEffect(() => {
         if (!user) return;
         const loadConversations = async () => {
+            // Coalesce: a slow list fetch must not stack duplicate
+            // concurrent polls (8s timer + visibility + retry).
+            if (convosInFlightRef.current) {
+                // Remember the newest loader (e.g. archived toggle
+                // mid-flight) so its view still loads afterwards.
+                convosQueuedRef.current = loadConversations;
+                return;
+            }
+            convosInFlightRef.current = true;
             try {
                 const { data } = await api.get("/chat/conversations", { params: showArchived === true ? { archived: 1 } : {} });
                 setConvosState("ready");
@@ -851,6 +874,24 @@ export default function ChatPage() {
                     if (found) {
                         setActiveConvoId(initialConvo);
                         if (found.other) setActiveOther(found.other);
+                    } else if (!deepConvoTriedRef.current.has(initialConvo)) {
+                        // Archived or past the first inbox page: fetch
+                        // that one thread directly instead of silently
+                        // landing on the list (missed-call taps).
+                        deepConvoTriedRef.current.add(initialConvo);
+                        try {
+                            const { data: one } = await api.get("/chat/conversations", { params: { convo: initialConvo } });
+                            const rows = cleanConvos(Array.isArray(one) ? one : (isObj(one) && Array.isArray(one.conversations) ? one.conversations : itemsOf(one)));
+                            const row = rows.find((c) => c.id === initialConvo);
+                            if (row) {
+                                setConvos((prev) => {
+                                    const base = cleanConvos(prev);
+                                    return base.some((c) => c.id === row.id) ? base : [row, ...base];
+                                });
+                                setActiveConvoId(initialConvo);
+                                if (row.other) setActiveOther(row.other);
+                            }
+                        } catch (_) { /* list stays usable */ }
                     }
                 }
                 if (initialTo && user.id && initialTo !== user.id) {
@@ -874,13 +915,27 @@ export default function ChatPage() {
                 // Explicit error, never rendered as an empty inbox;
                 // a populated list stays usable on a failed refresh.
                 setConvosState((prev) => (prev === "ready" ? prev : "error"));
+            } finally {
+                convosInFlightRef.current = false;
+                const queued = convosQueuedRef.current;
+                convosQueuedRef.current = null;
+                if (queued && queued !== loadConversations) queued();
             }
         };
         loadConversations();
         // REST fallback keeps the inbox live on hosts that do not provide
         // Redis fan-out or when a browser/network blocks WebSocket upgrades.
-        const timer = setInterval(() => { if (!connected) loadConversations(); }, 8000);
-        return () => clearInterval(timer);
+        // Hidden tabs never poll; returning refreshes immediately, so
+        // visible-tab freshness is unchanged (8s) at zero hidden cost.
+        const poll = () => {
+            if (!connected && !(typeof document !== "undefined" && document.hidden)) loadConversations();
+        };
+        const timer = setInterval(poll, 8000);
+        if (typeof document !== "undefined") document.addEventListener("visibilitychange", poll);
+        return () => {
+            clearInterval(timer);
+            if (typeof document !== "undefined") document.removeEventListener("visibilitychange", poll);
+        };
     }, [user, initialTo, initialConvo, initialListing, tr, connected, showArchived, convosRetry]);
 
     // ----------- Load messages once when convo opens -----------
@@ -936,10 +991,23 @@ export default function ChatPage() {
         }).catch(() => {});
         // If WebSocket upgrades are blocked, reconcile recent messages without
         // reloading the page. The merge above preserves optimistic outbox rows.
-        const fallback = setInterval(() => {
-            if (!connected) api.get(`/chat/messages/${activeConvoId}`).then(({ data }) => applyServerMessages(data)).catch(() => {});
-        }, 7000);
-        return () => { cancelled = true; clearInterval(fallback); };
+        let syncing = false;
+        const syncNow = () => {
+            if (connected || syncing
+                || (typeof document !== "undefined" && document.hidden)) return;
+            syncing = true;
+            api.get(`/chat/messages/${activeConvoId}`, { retry: false })
+                .then(({ data }) => applyServerMessages(data))
+                .catch(() => {})
+                .finally(() => { syncing = false; });
+        };
+        const fallback = setInterval(syncNow, 7000);
+        if (typeof document !== "undefined") document.addEventListener("visibilitychange", syncNow);
+        return () => {
+            cancelled = true;
+            clearInterval(fallback);
+            if (typeof document !== "undefined") document.removeEventListener("visibilitychange", syncNow);
+        };
     }, [activeConvoId, wsSend, connected]);
 
     // Load older messages (cursor pagination) when user scrolls to the top
@@ -1440,7 +1508,7 @@ export default function ChatPage() {
                 watchers.push(watchId);
             } else {
                 const poll = () => {
-                    api.get(`/chat/location-share/${shareId}`).then(({ data }) => {
+                    api.get(`/chat/location-share/${shareId}`, { retry: false }).then(({ data }) => {
                         if (cancelled) return;
                         const share = parseLiveShare(data);
                         const lat = share ? safeLat(share.lat) : null, lng = share ? safeLng(share.lng) : null;
@@ -2086,7 +2154,7 @@ export default function ChatPage() {
             )}
             {safeImgPreview && <ImageViewer images={[safeImgPreview]} initialIndex={0} onClose={() => setImgPreview(null)} />}
             {activeConvoId && activeOther && <VoiceCallModal
-                socket={{ send: wsSend, subscribe }}
+                socket={{ send: wsSend, subscribe, connected }}
                 convoId={activeConvoId}
                 other={activeOther}
                 user={user}

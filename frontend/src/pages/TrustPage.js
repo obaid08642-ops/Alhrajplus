@@ -156,7 +156,7 @@ export default function TrustPage({ initialTab } = {}) {
 
     useEffect(() => {
         if (!loading && !user && tab !== "transparency") {
-            nav(`/login?returnTo=${encodeURIComponent(`/trust?tab=${tab}`)}`);
+            nav(`/login?returnTo=${encodeURIComponent(`/trust?tab=${tab}`)}`, { replace: true });
         }
     }, [loading, user, tab, nav]);
 
