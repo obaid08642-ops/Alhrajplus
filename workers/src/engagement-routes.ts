@@ -667,13 +667,15 @@ async function checkMarksBatch(
   if (ids === null || !ids.every((id) => cleanId(id))) {
     return errorJson(400, 'ids_invalid', 'ids_invalid');
   }
-  const placeholders = ids.map(() => '?').join(', ');
+  // json_each: parseIdBatch allows 100 ids; per-id binds plus
+  // user+country = 102 > D1's 100-parameter cap, so a full batch
+  // always failed. One JSON bind carries the whole list.
   const all = await actor.db
     .prepare(
       `SELECT listing_id FROM ${table} WHERE user_id = ? AND country_code = ? ` +
-        `AND listing_id IN (${placeholders})`,
+        'AND listing_id IN (SELECT value FROM json_each(?))',
     )
-    .bind(actor.user.id, actor.user.country_code, ...ids)
+    .bind(actor.user.id, actor.user.country_code, JSON.stringify(ids))
     .all<{ listing_id: string }>();
   const results = rowsOf<{ listing_id: string }>(all);
   if (results === null) return internalError();
@@ -1826,10 +1828,12 @@ async function overlayAlertsEnabled(
         ? row.filters.subcategory_id : null,
     ]).filter((v): v is string => typeof v === 'string' && !!v))];
     if (catIds.length) {
+      // json_each: 50 saved searches x (category+subcategory) + country
+      // = 101 binds > D1 cap; names silently vanished at the max.
       const cats = await db.prepare(
         'SELECT id, slug, name_ar FROM categories ' +
-        `WHERE country_code = ? AND id IN (${catIds.map(() => '?').join(',')})`,
-      ).bind(rows[0]!.country_code, ...catIds)
+        'WHERE country_code = ? AND id IN (SELECT value FROM json_each(?))',
+      ).bind(rows[0]!.country_code, JSON.stringify(catIds))
         .all<Record<string, unknown>>();
       const byCat = new Map<string, Record<string, unknown>>();
       for (const c of cats?.results ?? []) {
@@ -1858,8 +1862,8 @@ async function overlayAlertsEnabled(
     if (cityIds.length) {
       const cities = await db.prepare(
         'SELECT id, name_ar FROM locations ' +
-        `WHERE country_code = ? AND id IN (${cityIds.map(() => '?').join(',')})`,
-      ).bind(rows[0]!.country_code, ...cityIds)
+        'WHERE country_code = ? AND id IN (SELECT value FROM json_each(?))',
+      ).bind(rows[0]!.country_code, JSON.stringify(cityIds))
         .all<Record<string, unknown>>();
       const byCity = new Map<string, string>();
       for (const c of cities?.results ?? []) {
@@ -2615,8 +2619,9 @@ async function runSavedSearch(
           'us.store_cover, us.business_hours_json ' +
           'FROM users u LEFT JOIN user_storefronts us ' +
           'ON us.user_id = u.id AND us.country_code = ? ' +
-          `WHERE u.id IN (${sellerIds.map(() => '?').join(',')})`,
-        ).bind(country, country, Date.now(), country, country, ...sellerIds)
+          'WHERE u.id IN (SELECT value FROM json_each(?))',
+        ).bind(country, country, Date.now(), country, country,
+          JSON.stringify(sellerIds))
           .all<Record<string, unknown>>();
         for (const r of found?.results ?? []) {
           if (isRow(r) && typeof r.id === 'string') {

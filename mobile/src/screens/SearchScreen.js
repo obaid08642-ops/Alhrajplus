@@ -921,7 +921,7 @@ function FiltersModal(props) { const safeProps = recOf(props); const visible = !
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={s.modalCloseX} testID="filters-modal-close"><X size={22} color={palette.text} /></TouchableOpacity>
                     </View>
                     <ScrollView ref={filterScrollRef} style={{
-          maxHeight: "75%"
+          flexShrink: 1
         }} contentContainerStyle={{
           padding: 14
         }} keyboardShouldPersistTaps="handled">
@@ -1334,7 +1334,7 @@ const makeStyles = (palette) => StyleSheet.create({
     backgroundColor: palette.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    maxHeight: "85%"
+    maxHeight: "92%"
   },
   modalHead: {
     flexDirection: "row",

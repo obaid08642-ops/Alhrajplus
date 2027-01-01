@@ -56,11 +56,14 @@ const postW = read("frontend/src/pages/PostListing.js");
 // (keeps the country prefix, e.g. /eg/post) with "/post" fallback —
 // strictly stronger than the hardcoded `/post${search}`.
 assert(postW.includes("safeStr(window.location.pathname, 200) : \"/post\""));
-assert(postW.includes("/login?returnTo=${encodeURIComponent(`${here}${search}`)}"));
+// Browserfix-login 2027-01-01: one loginUrlFor builder (sanitized,
+// country-prefixed) + replace, so Back never loops into the gate.
+assert(postW.includes("nav(loginUrlFor(`${here}${search}`), { replace: true })"));
 const authW = read("frontend/src/pages/Auth.js");
 assert(authW.includes("sanitizeReturnTo(searchParams.get(\"returnTo\"))"));
-assert(authW.includes("nav(postAuthDestination(returnTo, result))"));
-assert(authW.includes("nav(postAuthDestination(returnTo, signedIn))"));
+assert(authW.includes("nav(postAuthDestination(returnTo, result), { replace: true })"));
+assert(authW.includes("nav(postAuthDestination(returnTo, signedIn), { replace: true })"));
+assert(!authW.includes("nav(postAuthDestination(returnTo, result));"), "no back-loop nav");
 assert(!authW.includes("safeNext"), "no duplicate next mechanism");
 
 // --- 3. Story subcategory exemption + duplicate quick chips removed ---

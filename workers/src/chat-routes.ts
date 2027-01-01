@@ -846,6 +846,13 @@ async function handleListConversations(
     fail(400, 'archived_invalid');
   }
   const includeArchived = archivedRaw === '1';
+  // Deep-link single-conversation lookup (?convo=<id>): a missed-call
+  // or offer notification can name a thread that is archived or past
+  // the first page of the inbox; without this the clients searched
+  // only the loaded list and silently opened nothing. Participant +
+  // country fences below still apply, so a foreign id is just empty.
+  const convoRaw = singleParam(url, 'convo', 'convo_invalid');
+  if (convoRaw !== null && !cleanId(convoRaw)) fail(400, 'convo_invalid');
   const results = rowsOf(await actor.db.prepare(
     'SELECT c.id, c.country_code, c.listing_id, c.last_seq, c.last_message_at, ' +
     'c.safety_warnings_json, p.last_read_seq, p.last_delivered_seq, ' +
@@ -865,10 +872,12 @@ async function handleListConversations(
     'LEFT JOIN users u ON u.id = o.user_id ' +
     'LEFT JOIN listings l ON l.id = c.listing_id AND l.country_code = c.country_code ' +
     'WHERE c.country_code = ? AND p.left_at IS NULL ' +
-    (includeArchived ? '' : 'AND p.archived_at IS NULL ') +
+    (convoRaw !== null ? 'AND c.id = ? '
+      : includeArchived ? '' : 'AND p.archived_at IS NULL ') +
     'ORDER BY (p.pinned_at IS NOT NULL) DESC, c.last_message_at DESC, c.created_at DESC ' +
     'LIMIT ?',
-  ).bind(actor.user.id, actor.user.id, actor.user.country_code, limit).all(), limit);
+  ).bind(actor.user.id, actor.user.id, actor.user.country_code,
+    ...(convoRaw !== null ? [convoRaw] : []), limit).all(), limit);
   const now = Date.now();
   const conversations: Record<string, unknown>[] = [];
   for (const r of results) {
@@ -2211,6 +2220,14 @@ async function handleAuctionsActive(
   // Post-737 web audit: offset paging (auctions past the first
   // page were unreachable from the web list).
   const offset = intQuery(url, 'offset', 0, 0, 100000, 'offset_invalid', true);
+  // Deep-link single-auction lookup (?listing_id=<id>): the
+  // openBidFor tap names one auction that may sit past the first
+  // page; clients fetch its card directly instead of silently
+  // opening nothing. Country fence below still applies.
+  const listingRaw = singleParam(url, 'listing_id', 'listing_id_invalid');
+  if (listingRaw !== null && !cleanId(listingRaw)) {
+    fail(400, 'listing_id_invalid');
+  }
   const results = rowsOf(await db.prepare(
     'SELECT a.*, l.title AS listing_title, l.slug AS listing_slug, ' +
     'l.price_minor AS listing_price_minor, city.name_ar AS city_name, ' +
@@ -2224,8 +2241,10 @@ async function handleAuctionsActive(
     'AND city.country_code = l.country_code ' +
     "WHERE a.country_code = ? AND a.status IN ('live', 'scheduled') " +
     "AND a.ends_at > ? AND l.deleted_at IS NULL AND l.status = 'active' " +
+    (listingRaw !== null ? 'AND a.listing_id = ? ' : '') +
     'ORDER BY a.ends_at ASC, a.id ASC LIMIT ? OFFSET ?',
-  ).bind(resolved.country, now, limit, offset).all(), limit);
+  ).bind(resolved.country, now,
+    ...(listingRaw !== null ? [listingRaw] : []), limit, offset).all(), limit);
   const items = results
     .filter((r) => auctionRowOk(r, resolved.country) &&
       cleanTextOrNull(r.listing_title, 500))
@@ -2555,11 +2574,17 @@ async function handleAuctionLifecycle(
         "WHERE id = ? AND country_code = ? AND bid_count = 0 " +
         "AND status IN ('live', 'scheduled')",
       ).bind(now, auction.id, country),
+      // Guarded on the cancel claim above: batch statements all
+      // execute even when the first matches 0 rows (a bid landed
+      // first), and expectChanges only throws AFTER commit — the
+      // listing used to expire under a still-live auction.
       actor.db.prepare(
         "UPDATE listings SET status = 'expired', price_type = 'fixed', " +
         'updated_at = ? WHERE id = ? AND country_code = ? ' +
-        "AND status IN ('active', 'paused', 'pending_review')",
-      ).bind(now, listingId, country),
+        "AND status IN ('active', 'paused', 'pending_review') " +
+        'AND EXISTS (SELECT 1 FROM auctions WHERE id = ? ' +
+        "AND country_code = ? AND status = 'cancelled' AND updated_at = ?)",
+      ).bind(now, listingId, country, auction.id, country, now),
     ]);
     if (!Array.isArray(batch)) fail(500, 'internal_error');
     expectChanges(batch[0], [1]);
@@ -2652,20 +2677,21 @@ async function handleAuctionLifecycle(
       return errorJson(403, 'outcome_not_yours', 'outcome_not_yours');
     }
     for (const subject of subjects) {
-      const existing = firstRow(await actor.db.prepare(
-        'SELECT id FROM audit_log WHERE actor_id = ? AND country_code = ? ' +
-        'AND action = ? AND target_type = ? AND target_id = ?',
-      ).bind(subject.userId, country, subject.action, 'auction',
-        auction.id).first());
-      if (existing) continue;
+      // Atomic NOT EXISTS: check-then-insert let two concurrent
+      // outcome reports double-count one no-show toward the
+      // 3-in-90-days bidding hold.
       await actor.db.prepare(
         'INSERT INTO audit_log (id, country_code, actor_id, actor_kind, ' +
         'action, target_type, target_id, details_json, created_at) ' +
-        "VALUES (?, ?, ?, 'system', ?, 'auction', ?, ?, ?)",
+        "SELECT ?, ?, ?, 'system', ?, 'auction', ?, ?, ? WHERE NOT EXISTS (" +
+        'SELECT 1 FROM audit_log WHERE actor_id = ? AND country_code = ? ' +
+        'AND action = ? AND target_type = ? AND target_id = ?)',
       ).bind(crypto.randomUUID(), country, subject.userId, subject.action,
         auction.id,
         JSON.stringify({ listing_id: listingId,
-          reported_by: actor.user.id }), now).run();
+          reported_by: actor.user.id }), now,
+        subject.userId, country, subject.action, 'auction',
+        auction.id).run();
     }
     return jsonNoStore({ ok: true, outcome });
   }

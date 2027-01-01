@@ -202,4 +202,16 @@ export interface Env {
   // Agent search + MCP per-IP per-minute cap; published in OpenAPI
   // x-rate-limit and enforced by rate-limit.ts agentRateLimit().
   RATE_LIMIT_AGENT?: string;
+  // Staging-only test sign-in (2026-01-01, slice D1-c): staging
+  // providers are all unconfigured by design, so no authenticated
+  // journey could be proven there. This is the ONLY alternative and
+  // it is impossible in production: the handler requires
+  // ENVIRONMENT === 'staging' exactly, the explicit enable flag,
+  // and owner-planted staging-only values (never in git/chat).
+  // Absent/anything-else = disabled (404, indistinguishable from an
+  // unbuilt route). Runbook: docs/STAGING-TEST-LOGIN-AR.md.
+  STAGING_TEST_LOGIN_ENABLED?: string; // 'true' only, staging only
+  STAGING_TEST_LOGIN_EMAIL?: string; // the one test account email
+  STAGING_TEST_LOGIN_SECRET?: string; // secret, >= 32 chars, staging only
+  STAGING_TEST_LOGIN_COUNTRY?: string; // supported country of the test account
 }

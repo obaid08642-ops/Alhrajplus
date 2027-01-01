@@ -300,6 +300,7 @@ const s = makeStyles(palette);
   const insets = insetsOf(useSafeAreaInsets());
   const initialTo = idOf(recOf(recOf(route).params).to);
   const initialConvo = idOf(recOf(recOf(route).params).convo);
+  const deepConvoTriedRef = useRef(new Set());
   const initialListingRec = recOf(recOf(recOf(route).params).listing); const initialListing = idOf(initialListingRec.id) ? initialListingRec : null;
   const initialIncomingCallId = idOf(recOf(recOf(route).params).call_id);
   const initialIncomingCallerName = textOf(recOf(recOf(route).params).caller_name, 120);
@@ -382,7 +383,20 @@ const s = makeStyles(palette);
       // Notification deep link carries only the conversation id
       // (no peer id): open that exact thread once the list lands.
       if (initialConvo && !initialTo) {
-        const found = rows.find(c => c && c.id === initialConvo);
+        let found = rows.find(c => c && c.id === initialConvo);
+        if (!found && !deepConvoTriedRef.current.has(initialConvo)) {
+          // Archived or past the first inbox page: fetch that one
+          // thread directly instead of silently opening nothing.
+          deepConvoTriedRef.current.add(initialConvo);
+          try {
+            const one = await api.get("/chat/conversations", { params: { convo: initialConvo } });
+            const oneData = recOf(one).data;
+            const oneList = Array.isArray(oneData) ? oneData : (Array.isArray(recOf(oneData).conversations) ? recOf(oneData).conversations : []);
+            const oneRows = rowsOf(normalizeConversations(oneList));
+            found = oneRows.find(c => c && c.id === initialConvo);
+            if (found) setConvos(prev => prev.some(c => c && c.id === found.id) ? prev : [found, ...prev]);
+          } catch (_) { /* list stays usable */ }
+        }
         if (found && found.other_id) {
           setActiveOther({ id: found.other_id, name: found.other_name || t("مستخدم"), avatar: found.other_avatar || null });
           setActiveConvoId(initialConvo);

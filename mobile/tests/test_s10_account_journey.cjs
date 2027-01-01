@@ -39,11 +39,12 @@ eq(aj.normalizeProviders({}), {
   google: false, apple: false, appleNative: false, x: false, snapchat: false,
   telegram: false, emailOtp: false, password: false,
   passwordLogin: false, passwordRegister: false, passwordReset: false,
+  stagingTestLogin: false,
 }, "empty providers all closed");
 eq(aj.normalizeProviders({ password_optional: true }).password, false,
   "password_optional never resurrects dead password form");
 eq(aj.normalizeProviders({ password: true, email_otp: true, telegram_otp: true }),
-  { google: false, apple: false, appleNative: false, x: false, snapchat: false, telegram: true, emailOtp: true, password: true, passwordLogin: true, passwordRegister: true, passwordReset: false },
+  { google: false, apple: false, appleNative: false, x: false, snapchat: false, telegram: true, emailOtp: true, password: true, passwordLogin: true, passwordRegister: true, passwordReset: false, stagingTestLogin: false },
   "explicit capabilities open");
 eq(aj.normalizeProviders({ password_auth: true }).passwordLogin, true,
   "password_auth opens login");

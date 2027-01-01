@@ -697,8 +697,12 @@ async function mapNearby(request: Request, env: Env, url: URL): Promise<Response
   const pinIds = pins.map((p) => p.id as string);
   const coverById = new Map<string, string>();
   const demoById = new Map<string, number>();
-  for (let i = 0; i < pinIds.length; i += 100) {
-    const chunk = pinIds.slice(i, i + 100);
+  // Chunk 90, not 100: country_code binds too and D1 caps a
+  // statement at 100 bound parameters (100 ids + country = 101
+  // silently failed both reads on a full chunk: no covers, and
+  // real pins fail-closed as sample-labelled).
+  for (let i = 0; i < pinIds.length; i += 90) {
+    const chunk = pinIds.slice(i, i + 90);
     const marks = chunk.map(() => '?').join(',');
     try {
       const media = await db.prepare(
@@ -1127,10 +1131,19 @@ async function sellerListings(request: Request, env: Env, url: URL, sellerId: st
   const categories = rowsOf(facetRes, 50)
     .filter((r) => cleanId(r.category_id) && typeof r.n === 'number')
     .map((r) => ({ category_id: r.category_id, count: r.n }));
+  const sort = singleParam(url, 'sort', 'sort_invalid') || 'newest';
+  const order = {
+    newest: 'l.sort_at DESC, l.id DESC',
+    oldest: 'l.sort_at ASC, l.id ASC',
+    price_asc: '(l.price_minor IS NULL) ASC, l.price_minor ASC, l.id DESC',
+    price_desc: '(l.price_minor IS NULL) ASC, l.price_minor DESC, l.id DESC',
+    views: 'l.view_count DESC, l.sort_at DESC, l.id DESC',
+  }[sort];
+  if (!order) fail(400, 'sort_invalid');
   const result: unknown = await db.prepare(
     `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id ` +
     `WHERE ${PUBLIC_PREDICATE} AND l.seller_id = ?` + qSql + catSql +
-    ' ORDER BY l.sort_at DESC, l.id DESC LIMIT ? OFFSET ?',
+    ` ORDER BY ${order} LIMIT ? OFFSET ?`,
   ).bind(country, now, sellerId, ...qBinds, ...catBinds, limit, skip).all();
   const items = publicItems(result, country, limit);
   // Backend seller listings echo country_code; native country stays.
@@ -1139,6 +1152,7 @@ async function sellerListings(request: Request, env: Env, url: URL, sellerId: st
     limit, skip, has_more: skip + items.length < total,
     ...(q ? { q: rawQ } : {}),
     ...(categoryId ? { category_id: categoryId } : {}),
+    sort,
     facets: { categories },
   }, 200,
     publicCacheHeaders(country, explicit));

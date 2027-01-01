@@ -228,6 +228,8 @@ export function SellerDashboardScreen(props) { const { palette } = useThemeMode(
     const [data, setData] = useState(null);
     const [due, setDue] = useState([]);
     const [dueTotal, setDueTotal] = useState(0);
+    const [listLimit, setListLimit] = useState(5);
+    const [dueBusy, setDueBusy] = useState(false);
     const [busy, setBusy] = useState(true);
     const [error, setError] = useState("");
     const aliveRef = useRef(true);
@@ -248,16 +250,17 @@ export function SellerDashboardScreen(props) { const { palette } = useThemeMode(
         const current = () => aliveRef.current && seqRef.current === seq;
         setBusy(true); setError("");
         try {
-            const get = (url, fallback) => {
+            const get = (url, fallback, extra) => {
                 try {
-                    const p = api.get(url, { params: { country_code: country } });
+                    const p = api.get(url, { params: { country_code: country, ...(extra || {}) } });
                     const promise = p && typeof p.catch === "function" ? p : Promise.resolve(fallback);
                     return fallback ? promise.catch(() => fallback) : promise;
                 } catch (_) { return fallback ? Promise.resolve(fallback) : Promise.reject(new Error("unavailable")); }
             };
             const [dash, dueRes] = await Promise.all([
-                get("/seller/dashboard"),
-                get("/listings/reconfirm-due", { data: { items: [] } }),
+                get("/seller/dashboard", null, { list_limit: listLimit }),
+                get("/listings/reconfirm-due", { data: { items: [] } },
+                    { limit: 50, offset: 0 }),
             ]);
             if (!current()) return; // stale/unmounted: no setState
             const dueData = plainCopyOf(field(dueRes, "data"));
@@ -271,8 +274,28 @@ export function SellerDashboardScreen(props) { const { palette } = useThemeMode(
             loadRef.current = false;
             if (current()) setBusy(false);
         }
-    }, [userId, country, t]);
+    }, [userId, country, t, listLimit]);
     useEffect(() => { load(); }, [load, dataVersion]);
+    const loadMoreDue = async () => {
+        if (dueBusy || due.length >= dueTotal) return;
+        setDueBusy(true);
+        try {
+            const res = await api.get("/listings/reconfirm-due", {
+                params: { country_code: country, limit: 50,
+                    offset: due.length } });
+            const dueData = plainCopyOf(field(res, "data"));
+            const next = rowsOf(field(dueData, "items"));
+            setDue((prev) => {
+                const safeRows = rowsOf(prev);
+                return [...safeRows, ...next.filter((r) => !safeRows
+                    .some((x) => idOf(field(x, "id"))
+                        === idOf(field(r, "id"))))];
+            });
+            setDueTotal(Math.max(due.length + next.length,
+                countOf(field(dueData, "total"))));
+        } catch (_) { /* button stays for retry */ }
+        finally { setDueBusy(false); }
+    };
 
     if (!loading && !user) return (<View testID="seller-dashboard-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14, backgroundColor: safePalette.bg }}>
       <Text style={{ fontSize: 16, fontWeight: "700", textAlign: "center", color: safePalette.text }}>{t("يجب تسجيل الدخول أولاً")}</Text>
@@ -359,13 +382,16 @@ export function SellerDashboardScreen(props) { const { palette } = useThemeMode(
                             sub={`${t("مفتوحة")} · ${t("تم اتخاذ إجراء")} ${num(field(reports, "action_taken"))} · ${t("لا مخالفة")} ${num(field(reports, "no_violation"))}`} />
                         <Stat icon={MessagesSquare} label={t("ردود منتظرة")}
                             value={num(field(awaiting, "total"))}
-                            sub={`${t("أسئلة بلا رد")} ${num(field(awaiting, "questions"))} · ${t("تعليقات بلا رد")} ${num(field(awaiting, "comments"))}`} />
+                            sub={`${t("أسئلة بلا رد")} ${num(field(awaiting, "questions"))} · ${t("تعليقات بلا رد")} ${num(field(awaiting, "comments"))}`}
+                            onPress={() => { if (listLimit < 50) setListLimit(50); }} />
                         <Stat icon={Star} label={t("تقييمي")}
+                            onPress={() => userId && go("SellerProfile", { sellerId: userId })}
                             value={ratingAverage != null ? `${ratingAverage}/5` : "—"}
                             sub={countOf(field(rating, "count")) > 0
                                 ? `${num(field(rating, "count"))} ${t("تقييم")}`
                                 : t("لا تقييمات بعد")} />
                         <Stat icon={Users} label={t("المتابعون")}
+                            onPress={() => userId && go("SellerProfile", { sellerId: userId })}
                             value={num(field(data, "followers"))}
                             sub={t("البيانات مرتبطة بالدولة المختارة")} />
                     </View>
@@ -428,6 +454,20 @@ export function SellerDashboardScreen(props) { const { palette } = useThemeMode(
                                 </View>
                                 );
                             })}
+                            {due.length < dueTotal && (
+                                <TouchableOpacity accessibilityRole="button"
+                                    accessibilityLabel={t("عرض المزيد")}
+                                    accessibilityState={{ disabled: dueBusy, busy: dueBusy }}
+                                    disabled={dueBusy}
+                                    testID="dashboard-reconfirm-more"
+                                    onPress={loadMoreDue}
+                                    style={s.primaryBtn}>
+                                    <Text style={s.primaryBtnText}>
+                                        {dueBusy ? t("جاري التحميل...")
+                                            : `${t("عرض المزيد")} (${due.length} / ${dueTotal})`}
+                                    </Text>
+                                </TouchableOpacity>
+                            )}
                         </Section>
                     )}
 
@@ -480,6 +520,20 @@ export function SellerDashboardScreen(props) { const { palette } = useThemeMode(
                         </Section>
                     )}
 
+                    {listLimit < 50 && (countOf(field(awaiting, "total")) > listLimit
+                        || countOf(field(listings, "expiring_soon_count")) > listLimit
+                        || rejected.length >= listLimit) && (
+                        <TouchableOpacity accessibilityRole="button"
+                            accessibilityLabel={t("عرض المزيد")}
+                            testID="dashboard-lists-more"
+                            onPress={() => setListLimit(
+                                (n) => Math.min(50, n + 15))}
+                            style={s.primaryBtn}>
+                            <Text style={s.primaryBtnText}>
+                                {t("عرض المزيد")} ({listLimit})
+                            </Text>
+                        </TouchableOpacity>
+                    )}
                     <SellerS20PanelsMobile />
                     <SellerFeaturePanelsMobile country={country}
                         userId={userId || undefined} navigation={navigation} />

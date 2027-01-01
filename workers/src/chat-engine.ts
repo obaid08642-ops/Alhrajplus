@@ -666,13 +666,14 @@ export async function chatMediaViews(
     (v): v is string => typeof v === 'string' && cleanId(v) !== null,
   ))].slice(0, 200);
   if (!ids.length || !COUNTRY_RE.test(country)) return out;
-  const placeholders = ids.map(() => '?').join(',');
+  // json_each: ids cap at 200; per-id binds + country exceed D1's
+  // 100-parameter cap past 99 media ids in one page.
   const raw: unknown = await db.prepare(
     'SELECT id, kind, scope, status, mime_type, size_bytes, width, ' +
     'height, duration_ms, r2_key, thumb_r2_key FROM media_assets ' +
-    `WHERE id IN (${placeholders}) AND country_code = ? ` +
+    'WHERE id IN (SELECT value FROM json_each(?)) AND country_code = ? ' +
     "AND scope = 'chat' AND status = 'ready' AND deleted_at IS NULL",
-  ).bind(...ids, country).all();
+  ).bind(JSON.stringify(ids), country).all();
   if (!isPlainObj(raw) || !Array.isArray(raw.results)) return out;
   for (const r of (raw.results as unknown[]).slice(0, 200)) {
     if (!isPlainObj(r) || typeof r.id !== 'string' || !ids.includes(r.id)
@@ -1266,11 +1267,11 @@ async function syncMessagesImpl(
 
   const reactions = new Map<string, { user_id: string; emoji: string }[]>();
   if (rows.length) {
-    const placeholders = rows.map(() => '?').join(',');
+    // json_each: a 200-message page bound 200 parameters > D1 cap.
     const rawReactions: unknown = await ctx.db.prepare(
-      `SELECT message_id, user_id, emoji FROM message_reactions ` +
-      `WHERE message_id IN (${placeholders})`,
-    ).bind(...rows.map((r) => r.id))
+      'SELECT message_id, user_id, emoji FROM message_reactions ' +
+      'WHERE message_id IN (SELECT value FROM json_each(?))',
+    ).bind(JSON.stringify(rows.map((r) => r.id)))
       .all<{ message_id: string; user_id: string; emoji: string }>();
     if (!isPlainObj(rawReactions) || !Array.isArray(rawReactions.results)) {
       return internalError();
@@ -2257,25 +2258,33 @@ export async function sweepAuction(
   if (auction.status === 'scheduled' && listingStatus === 'active'
       && now >= auction.starts_at) {
     const shift = Math.max(0, now - auction.starts_at);
+    // Guard on the exact window we read: a racing sweep/bid that
+    // already shifted or extended the auction must not be shifted
+    // a second time by this stale copy.
     await db.prepare(
       "UPDATE auctions SET status = 'live', starts_at = starts_at + ?, " +
       'ends_at = ends_at + ?, updated_at = ? WHERE id = ? ' +
-      "AND status = 'scheduled'",
-    ).bind(shift, shift, now, auction.id).run();
+      "AND status = 'scheduled' AND starts_at = ? AND ends_at = ?",
+    ).bind(shift, shift, now, auction.id,
+      auction.starts_at, auction.ends_at).run();
     return reload();
   }
   if (auction.status === 'live' && listingStatus !== null
-      && listingStatus !== 'active') {
+      && listingStatus !== 'active' && now < auction.ends_at) {
     await db.prepare(
       "UPDATE auctions SET status = 'scheduled', starts_at = ?, " +
-      "updated_at = ? WHERE id = ? AND status = 'live'",
-    ).bind(now, now, auction.id).run();
+      "updated_at = ? WHERE id = ? AND status = 'live' AND ends_at = ?",
+    ).bind(now, now, auction.id, auction.ends_at).run();
     return reload();
   }
   if (auction.status !== 'live' || now < auction.ends_at) return auction;
+  // ends_at guard: an anti-snipe bid that extended the auction
+  // after this row was loaded (sweeps run outside the auction DO:
+  // REST reads, listings, cron) must never be ended early.
   const flip = await db.prepare(
-    "UPDATE auctions SET status = 'ended', updated_at = ? WHERE id = ? AND status = 'live'",
-  ).bind(now, auction.id).run();
+    "UPDATE auctions SET status = 'ended', updated_at = ? WHERE id = ? " +
+    "AND status = 'live' AND ends_at <= ?",
+  ).bind(now, auction.id, now).run();
   const updated = await reload();
   if (flip && typeof flip === 'object'
       && (flip as { meta?: { changes?: number } }).meta?.changes === 1) {
@@ -2439,26 +2448,49 @@ async function recordBid(
   }
   const newEnds = newEndsRaw;
   const extended = newEnds !== auction.ends_at;
+  // Atomic claim against writers OUTSIDE the auction DO (REST/cron
+  // sweeps, seller cancel): the bid row only lands while the auction
+  // is still exactly the live row we validated (same bid_count and
+  // ends_at). Without this, a sweep flipping live->ended (or a
+  // cancel) between load and batch was overwritten back to 'live'
+  // by the unguarded UPDATE below, resurrecting a finished auction
+  // with a bid recorded after its end.
+  const stillLive = 'EXISTS (SELECT 1 FROM auctions WHERE id = ? ' +
+    "AND country_code = ? AND status = 'live' AND bid_count = ? " +
+    'AND ends_at = ?)';
   const statements = [
     ctx.db.prepare(
       'INSERT INTO bids (id, auction_id, country_code, bidder_id, client_bid_id, ' +
-      'seq, amount_minor, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'seq, amount_minor, kind, created_at) ' +
+      `SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${stillLive}`,
     ).bind(
       bidId, auction.id, ctx.country, ctx.actorId, input.clientBidId, seq,
       input.amountMinor, input.kind, ctx.now,
+      auction.id, ctx.country, auction.bid_count, auction.ends_at,
     ),
     ctx.db.prepare(
       'UPDATE auctions SET current_price_minor = ?, current_winner_id = ?, ' +
       'bid_count = ?, ends_at = ?, extended_until = ?, extension_count = ?, ' +
-      'status = ?, updated_at = ? WHERE id = ? AND country_code = ?',
+      'status = ?, updated_at = ? WHERE id = ? AND country_code = ? ' +
+      "AND status = 'live' AND bid_count = ? AND ends_at = ?",
     ).bind(
       input.amountMinor, ctx.actorId, seq, newEnds,
       extended || isBuyNow ? newEnds : auction.extended_until,
       auction.extension_count + (extended && !isBuyNow ? 1 : 0),
-      isBuyNow ? 'sold' : auction.status, ctx.now, auction.id, ctx.country,
+      isBuyNow ? 'sold' : 'live', ctx.now, auction.id, ctx.country,
+      auction.bid_count, auction.ends_at,
     ),
   ];
-  await ctx.db.batch(statements);
+  const batch = await ctx.db.batch(statements);
+  const inserted = (batch as { meta?: { changes?: unknown } }[])?.[0]
+    ?.meta?.changes;
+  if (inserted !== 1) {
+    const fresh = await loadAuction(ctx);
+    return err(422, fresh && fresh.status === 'live'
+      ? 'bid_too_low' : 'auction_not_live', {
+      ...(fresh ? { auction: auctionView(fresh, ctx.now) } : {}),
+    });
+  }
   if (previousWinner && previousWinner !== ctx.actorId) {
     await notifyChatEvent(ctx.env, ctx.db, {
       userId: previousWinner, country: ctx.country,

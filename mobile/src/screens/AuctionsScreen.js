@@ -207,12 +207,37 @@ export default function AuctionsScreen(props) { const { palette } = useThemeMode
   }, [hasMore, items.length, loadingMore, t]);
   // When the list is populated AND a target listing was requested, open its
   // bid sheet automatically. Useful for deep-links from the listing CTA.
+  const openBidConsumedRef = useRef(null);
   useEffect(() => {
-    if (!openBidFor || !items.length) return;
+    // Consumed once (closing then refreshing/load-more must not
+    // reopen), and an auction past the first page is fetched by
+    // id instead of silently opening nothing. Scheduled auctions
+    // do not open a bid sheet that can only 422.
+    if (!openBidFor || loading) return;
+    if (openBidConsumedRef.current === openBidFor) return;
+    const statusOf = (it) => textOf(field(it, "status")
+      || field(auctionStateOf(it), "status"), 32);
     const match = items.find(it => listingIdOf(it) === openBidFor
       || idOf(field(it, "id")) === openBidFor);
-    if (match) setActive(match);
-  }, [openBidFor, items]);
+    if (match) {
+      openBidConsumedRef.current = openBidFor;
+      if (statusOf(match) !== "scheduled") setActive(match);
+      return;
+    }
+    if (items.length === 0 && loadError) return;
+    openBidConsumedRef.current = openBidFor;
+    let cancelled = false;
+    api.get("/auctions/active", { params: { listing_id: openBidFor, limit: 1 } })
+      .then((response) => {
+        if (cancelled || !aliveRef.current) return;
+        const rows = itemsOf(field(response, "data"));
+        const row = rows.find(it => listingIdOf(it) === openBidFor
+          || idOf(field(it, "id")) === openBidFor);
+        if (row && statusOf(row) !== "scheduled") setActive(row);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [openBidFor, items, loading, loadError]);
   return <ScrollView testID="auctions-screen" style={{
     flex: 1,
     backgroundColor: safePalette.bg
@@ -296,6 +321,8 @@ function AuctionCard(props) { const { palette } = useThemeMode(); const styles =
   const currentPrice = Math.max(0, hasTop && rawCurrent != null ? rawCurrent
     : startPrice > 0 ? startPrice : rawCurrent ?? 0);
   const listingId = listingIdOf(listing);
+  const scheduled = textOf(field(listing, "status")
+    || field(state, "status"), 32) === "scheduled";
   const rawImages = field(listing, "images");
   const imageUri = thumbOf(Array.isArray(rawImages) ? rawImages[0] : "");
   const title = textOf(field(listing, "title"), 300);
@@ -317,7 +344,7 @@ function AuctionCard(props) { const { palette } = useThemeMode(); const styles =
         }} />}
                     <View style={styles.liveBadge}>
                         <View style={styles.liveDot} />
-                        <Text style={styles.liveText}>{t("مباشر")}</Text>
+                        <Text style={styles.liveText}>{scheduled ? t("يبدأ قريبًا") : t("مباشر")}</Text>
                     </View>
                     <View style={styles.bidsBadge}>
                         <Clock size={16} color={palette.onMedia} />
@@ -336,9 +363,9 @@ function AuctionCard(props) { const { palette } = useThemeMode(); const styles =
                         <Text style={styles.cardLabel}>{hasTop ? t("أعلى مزايدة") : t("السعر الابتدائي")}</Text>
                         <Text style={styles.cardPrice}>{numberTextOf(currentPrice)} <Text style={styles.cardCurrency}>{currency}</Text></Text>
                     </View>
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("زايد الآن")} accessibilityState={{ disabled: !listingId }} disabled={!listingId} onPress={() => { const now = Date.now(); if (now - bidRef.current < 600 || !listingId) return; bidRef.current = now; try { if (typeof onBidRaw === "function") onBidRaw(); } catch (_) {} }} style={styles.bidBtn}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={scheduled ? t("يبدأ قريبًا") : t("زايد الآن")} accessibilityState={{ disabled: !listingId || scheduled }} disabled={!listingId || scheduled} onPress={() => { const now = Date.now(); if (now - bidRef.current < 600 || !listingId) return; bidRef.current = now; try { if (typeof onBidRaw === "function") onBidRaw(); } catch (_) {} }} style={styles.bidBtn}>
                         <Gavel size={16} color={palette.onMedia} />
-                        <Text style={styles.bidBtnText}>{t("زايد الآن")}</Text>
+                        <Text style={styles.bidBtnText}>{scheduled ? t("يبدأ قريبًا") : t("زايد الآن")}</Text>
                     </TouchableOpacity>
                 </View>
             </View>
