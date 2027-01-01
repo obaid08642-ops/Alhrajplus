@@ -174,6 +174,9 @@ export function abuseRateLimitFor(
   const pathname = rawPathname.replace(/\/{2,}/g, '/')
     .replace(/\/+$/, '') || '/';
   const m = method.toUpperCase();
+  if (m === 'POST' && pathname === '/api/ws/ticket') {
+    return { scope: 'ws-ticket', limit: 60, windowMs: 60_000 };
+  }
   if (m === 'POST' && pathname === '/api/mcp') {
     return { scope: 'agent-mcp', limit: agentRateLimit(env), windowMs: 60_000 };
   }

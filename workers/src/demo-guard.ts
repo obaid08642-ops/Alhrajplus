@@ -29,8 +29,10 @@ interface DemoDb {
 const isPlainObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Only a pre-0020 schema (no is_demo column) may fail open. */
-function isMissingDemoColumn(err: unknown): boolean {
+/** Only a pre-0020 schema (no is_demo column) may fail open.
+ *  Every optional-is_demo fallback in the codebase must gate on
+ *  this exact error; any other failure fails closed. */
+export function isMissingDemoColumn(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err ?? '');
   return /(no such column|has no column named)[^\n]*is_demo/i.test(msg);
 }

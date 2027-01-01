@@ -339,9 +339,29 @@ export function routeFromUrl(rawUrl) {
         } else safeNavigate(url, topRoute[1]);
         return;
     }
-    // Post listing (abandoned-draft reminder)
+    // Post listing: demand/seller notifications heal to
+    // /post?category=&sub=&q=, abandoned-draft to /post?draft=,
+    // edit links to /post?edit=, reels to /post?video=1. Dropping
+    // the query (previous behaviour) lost the exact preselection /
+    // draft the tap promised (web fixed the form side in #737).
     if (url === "/post" || url.startsWith("/post?")) {
-        safeNavigate(url, "Post"); return true;
+        try {
+            const params = new URLSearchParams(url.split("?")[1] || "");
+            const out = {};
+            const category = cleanId(params.get("category"));
+            const sub = cleanId(params.get("sub"));
+            const q = cleanText(params.get("q") || "", 200).trim();
+            const draft = cleanId(params.get("draft"));
+            const edit = cleanId(params.get("edit"));
+            if (category) out.category = category;
+            if (sub) out.sub = sub;
+            if (q) out.q = q;
+            if (draft) out.draft = draft;
+            if (edit) out.editId = edit;
+            if (params.get("video") === "1") out.video = true;
+            safeNavigate(url, "Post", Object.keys(out).length ? out : undefined);
+        } catch (_) { safeNavigate(url, "Post"); }
+        return true;
     }
     // Comment notifications without a listing id still land in the comments inbox.
     if (url === "/comments" || url.startsWith("/comments?")) {

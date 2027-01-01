@@ -10,6 +10,7 @@
 // foreign-country entities are indistinguishable 404s. Seller phone
 // and email never appear in any payload here.
 import { applyAdminMfaDowngrade } from './admin-gate.ts';
+import { isMissingDemoColumn } from './demo-guard.ts';
 import type { Env } from './env.ts';
 import { aiProviderStatus, resolveAiProviderKey } from './ai-provider.mjs';
 import { decodeImagePixels } from './image-decode.mjs';
@@ -725,7 +726,14 @@ async function mapNearby(request: Request, env: Env, url: URL): Promise<Response
           demoById.set(r.id, r.is_demo);
         }
       }
-    } catch { /* pre-0020 D1: no sample flag exists */ }
+    } catch (err) {
+      // Pre-0020: no sample flag exists. Any other failure fails
+      // closed: label the chunk sample rather than risk an
+      // unlabeled sample pin (badge law).
+      if (!isMissingDemoColumn(err)) {
+        for (const id of chunk) demoById.set(id, 1);
+      }
+    }
   }
   const enrichedPins = pins.map((p) => ({
     ...p,

@@ -192,7 +192,16 @@ const s = makeStyles(palette);
   const country = recOf(recOf(useCountry()).current);
   const user = recOf(useAuth()).user || null;
   const insets = insetsOf(useSafeAreaInsets());
-  const editId = idOf(recOf(recOf(route).params).editId);
+  const routeParams = recOf(recOf(route).params);
+  // Deep-link query form (/post?edit=) arrives as params.edit;
+  // in-app navigation uses editId. Accept both.
+  const editId = idOf(routeParams.editId) || idOf(routeParams.edit);
+  const prefillCategory = idOf(routeParams.category);
+  const prefillSub = idOf(routeParams.sub);
+  const prefillTitle = typeof routeParams.q === "string"
+    ? routeParams.q.trim().slice(0, 200) : "";
+  const resumeDraftId = idOf(routeParams.draft);
+  const prefillVideo = routeParams.video === true || routeParams.video === "1";
   const [categories, setCategories] = useState([]);
   const [catsState, setCatsState] = useState("loading"); // loading|ready|error
   const [catsRetry, setCatsRetry] = useState(0);
@@ -553,6 +562,40 @@ const s = makeStyles(palette);
       .catch(() => { if (alive) setCatsState("error"); });
     return () => { alive = false; };
   }, [lang, country?.code, catsRetry]);
+
+  // Post-738 parity (web #737): /post?category=&sub=&q= preselects
+  // classification + title, /post?draft= resumes THAT draft,
+  // /post?video=1 opens story format. Applied once, only into an
+  // untouched form -- a resumed draft or edit always wins.
+  const prefillDoneRef = useRef(false);
+  useEffect(() => {
+    if (prefillDoneRef.current || !hydrated || editId) return;
+    if (!prefillCategory && !prefillTitle && !resumeDraftId && !prefillVideo) {
+      prefillDoneRef.current = true; return;
+    }
+    if (resumeDraftId) {
+      const draft = drafts.find((d) => String(d.id) === resumeDraftId);
+      if (!draft) return; // drafts list may still be loading
+      prefillDoneRef.current = true;
+      if (!form.category && !form.title) applyDraft(draft);
+      return;
+    }
+    if (prefillCategory && !categories.length) return;
+    prefillDoneRef.current = true;
+    if (form.category || form.title) return;
+    const match = categories.find((c) => c.key === prefillCategory);
+    const sub = match && (match.subcategories || [])
+      .some((x) => x.key === prefillSub) ? prefillSub : "";
+    setForm((f) => (f.category || f.title ? f : {
+      ...f,
+      ...(match ? { category: match.key, subcategory: sub } : {}),
+      ...(prefillTitle ? { title: prefillTitle } : {}),
+      ...(prefillVideo ? { format: "story",
+        custom_fields: { ...f.custom_fields, is_story: true } } : {}),
+    }));
+    if (match) setWizardStep(2);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, categories, drafts, editId]);
 
   // seller_type suggested from account type once per category, only when empty.
   useEffect(() => {

@@ -255,6 +255,11 @@ export default function PostListing() {
     const prefillCategory = safeKey(searchParams.get("category"));
     const prefillSubcategory = safeKey(searchParams.get("sub"));
     const prefillTitle = safeStr(searchParams.get("q"), 200).trim();
+    // Stories upload CTA (/post?video=1) was ignored: the seller
+    // published a normal listing instead of a story. The intent
+    // sets is_story from the first render (edit/draft-resume win).
+    const videoIntent = searchParams.get("video") === "1"
+        && !editId && !resumeDraftId;
     const { user, loading } = useAuth();
     const { t, pickName, pickLabel, lang } = useI18n();
     const { country: ctxCountryCode, openPicker } = useCountry();
@@ -332,7 +337,10 @@ export default function PostListing() {
         country_code: safeCountry(activeCountryCode) || undefined,
     });
     const lastCategory = (() => {
-        try { const v = JSON.parse(localStorage.getItem("hp_last_category") || "null"); if (!isObj(v)) return null; const category = safeKey(v.category); return category ? { category, subcategory: safeKey(v.subcategory) } : null; }
+        try {
+            if (!user || !user.id || !ctxCountryCode) return null;
+            const v = JSON.parse(localStorage.getItem(
+                `hp_last_category:${user.id}:${ctxCountryCode}`) || "null"); if (!isObj(v)) return null; const category = safeKey(v.category); return category ? { category, subcategory: safeKey(v.subcategory) } : null; }
         catch (_) { return null; }
     })();
     const [rawForm, setRawForm] = useState({
@@ -342,7 +350,7 @@ export default function PostListing() {
         description: "",
         price: "",
         currency: "", // from market country, never hard-coded
-        custom_fields: {},
+        custom_fields: videoIntent ? { is_story: true } : {},
         images: [],
         videos: [],
         city: "",
@@ -584,8 +592,11 @@ export default function PostListing() {
         }
         setForm((f) => ({ ...f, category: categoryKey, subcategory: subcategoryKey, custom_fields: cf }));
         try {
-            localStorage.setItem("hp_last_category",
-                JSON.stringify({ category: categoryKey, subcategory: subcategoryKey }));
+            if (user && user.id && activeCountryCode) {
+                localStorage.setItem(
+                    `hp_last_category:${user.id}:${activeCountryCode}`,
+                    JSON.stringify({ category: categoryKey, subcategory: subcategoryKey }));
+            }
         } catch (_) { /* storage unavailable */ }
         funnel("posting_category_selected", categoryKey);
         if (!opts.stayStage1) setStep(2);
@@ -785,19 +796,24 @@ export default function PostListing() {
         let local = null;
         try { local = cleanLocalSnapshot(JSON.parse(localStorage.getItem(localDraftKey) || "null")); } catch (_) {}
         if (local && isMeaningfulDraft(local.form)) {
-            setForm((f) => ({ ...f, ...local.form }));
+            setForm((f) => ({ ...f, ...local.form,
+                ...(videoIntent ? { custom_fields: {
+                    ...local.form.custom_fields, is_story: true,
+                    is_auction: undefined } } : {}) }));
             if (local.meta) { setDraftMeta(local.meta); draftMetaRef.current = local.meta; }
             publishKeyRef.current = local.publishKey;
             if (local.aiReview) setAiReview(local.aiReview);
             if (local.step === 2 || local.form.category) setStep(2);
-            if (local.wizardStep != null) setWizardStep(local.wizardStep);
+            if (videoIntent) setWizardStep(0);
+            else if (local.wizardStep != null) setWizardStep(local.wizardStep);
             else if (local.form.category) setWizardStep(2);
             setDraftState("saved");
             funnel("draft_resumed", local.form.category);
             return;
         }
         let lastContact = null;
-        try { const v = JSON.parse(localStorage.getItem("hp_last_contact") || "null"); if (isObj(v)) lastContact = { show_phone: typeof v.show_phone === "boolean" ? v.show_phone : undefined, contact_phone_source: v.contact_phone_source === "custom" ? "custom" : v.contact_phone_source === "account" ? "account" : undefined, contact_phone: safeStr(v.contact_phone, 32).replace(/[^\d+ ]/g, "") }; } catch (_) {}
+        try { const v = JSON.parse(localStorage.getItem(
+            `hp_last_contact:${user.id}:${activeCountryCode || "SA"}`) || "null"); if (isObj(v)) lastContact = { show_phone: typeof v.show_phone === "boolean" ? v.show_phone : undefined, contact_phone_source: v.contact_phone_source === "custom" ? "custom" : v.contact_phone_source === "account" ? "account" : undefined, contact_phone: safeStr(v.contact_phone, 32).replace(/[^\d+ ]/g, "") }; } catch (_) {}
         setForm((f) => ({
             ...f,
             city: f.city || user.city || "",
@@ -882,7 +898,8 @@ export default function PostListing() {
         } else {
             setForm((f) => ({
                 ...f, category: "", subcategory: "", title: "",
-                description: "", price: "", custom_fields: {},
+                description: "", price: "",
+                custom_fields: videoIntent ? { is_story: true } : {},
                 images: [], videos: [], city: "", district: "",
                 location: {}, lat: null, lng: null,
                 defects_declaration: null, listing_mode: "standard",
@@ -1534,11 +1551,13 @@ export default function PostListing() {
         setBusy(true);
         try {
             try {
-                localStorage.setItem("hp_last_contact", JSON.stringify({
+                if (user && user.id) localStorage.setItem(
+                    `hp_last_contact:${user.id}:${activeCountryCode || "SA"}`,
+                    JSON.stringify({
                     show_phone: form.show_phone,
                     contact_phone_source: form.contact_phone_source,
                     contact_phone: form.contact_phone,
-                }));
+                    }));
             } catch (_) { /* storage unavailable */ }
             if (!safeStr(publishKeyRef.current, 128)) publishKeyRef.current = makeClientId("web");
             const meta = await persistDraft({ createEvenIfEmpty: true, throwOnError: true });
@@ -3332,6 +3351,43 @@ export default function PostListing() {
                         };
                         const dial = DIAL_BY_CC[activeCountryCode] || "+966";
                         const ph = PLACEHOLDER_BY_CC[activeCountryCode] || "+9665XXXXXXXX";
+                        // Stored numbers arrive as "+966510510455",
+                        // "+966 510510455" or local "0510510455".
+                        // Splitting on the first space made the
+                        // no-space form render an EMPTY input with
+                        // a wrong dial select while the invisible
+                        // number still published. Parse the dial
+                        // prefix properly; Arabic-Indic digits a
+                        // seller types are converted, not deleted.
+                        const asciiDigits = (v) => safeStr(v, 32)
+                            .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+                            .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+                            .replace(/\D/g, "");
+                        const parseContactPhone = (raw) => {
+                            const compact = safeStr(raw, 32)
+                                .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+                                .replace(/[\s()-]/g, "");
+                            const dials = Object.values(DIAL_BY_CC)
+                                .sort((a, b) => b.length - a.length);
+                            for (const d of dials) {
+                                if (compact.startsWith(d)) {
+                                    return { dial: d,
+                                        rest: asciiDigits(compact.slice(d.length)) };
+                                }
+                                if (compact.startsWith(d.slice(1))
+                                    && compact.length > d.length + 5) {
+                                    return { dial: d,
+                                        rest: asciiDigits(compact.slice(d.length - 1)) };
+                                }
+                            }
+                            // National numbers in the 7 markets
+                            // never start with 0: that is the trunk
+                            // prefix, dropped so "+20 0100..." is
+                            // never published as-is.
+                            return { dial,
+                                rest: asciiDigits(compact).replace(/^0+/, "") };
+                        };
+                        const parsedPhone = parseContactPhone(form.contact_phone);
                         const accountPhone = safePhone(user && user.phone_full) || (user && user.country_code && user.phone ? `${DIAL_BY_CC[user.country_code] || ""}${user.phone}` : "");
                         const canUseAccountPhone = Boolean(user && user.phone_verified === true && accountPhone);
                         // Source is explicit state; switching source never
@@ -3374,11 +3430,10 @@ export default function PostListing() {
                                     <div className="flex items-stretch gap-0">
                                         <select
                                             aria-label={tr("مفتاح الدولة")} data-testid="contact-phone-dial-select"
-                                            value={(form.contact_phone || "").split(" ")[0] || dial}
+                                            value={parsedPhone.dial}
                                             onChange={(e) => {
                                                 const newDial = Object.values(DIAL_BY_CC).includes(e && e.target ? e.target.value : "") ? e.target.value : dial;
-                                                const rest = (form.contact_phone || "").split(" ").slice(1).join(" ");
-                                                setForm((f) => ({ ...f, contact_phone: `${newDial} ${safeStr(rest, 20).replace(/[^\d]/g, "")}`.trim() }));
+                                                setForm((f) => ({ ...f, contact_phone: `${newDial} ${parsedPhone.rest}`.trim() }));
                                             }}
                                             className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-s-xl px-2 py-3 text-sm font-arabic-body cursor-pointer outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30"
                                             dir="ltr"
@@ -3394,10 +3449,9 @@ export default function PostListing() {
                                             inputMode="tel"
                                             dir="ltr"
                                             placeholder={ph}
-                                            value={(form.contact_phone || "").split(" ").slice(1).join(" ")}
+                                            value={parsedPhone.rest}
                                             onChange={(e) => {
-                                                const d = (form.contact_phone || "").split(" ")[0] || dial;
-                                                setForm((f) => ({ ...f, contact_phone: `${Object.values(DIAL_BY_CC).includes(d) ? d : dial} ${safeStr(e && e.target ? e.target.value : "", 20).replace(/[^\d]/g, "")}`.trim() }));
+                                                setForm((f) => ({ ...f, contact_phone: `${parsedPhone.dial} ${asciiDigits(e && e.target ? e.target.value : "").slice(0, 15)}`.trim() }));
                                             }}
                                             className="flex-1 px-4 py-3 rounded-e-xl bg-[var(--surface-elevated)] border border-s-0 border-[var(--border)] font-arabic-body text-sm outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30"
                                         />

@@ -3403,4 +3403,11 @@ module.exports = {
   "اضغط الزر لإلغاء طلب الحذف واستعادة حسابك.": "Appuyez sur le bouton pour annuler la demande de suppression et restaurer votre compte.",
   "اضغط الزر لتأكيد حذف حسابك. يمكنك الإلغاء خلال 48 ساعة.": "Appuyez sur le bouton pour confirmer la suppression de votre compte. Vous pouvez annuler sous 48 heures.",
   "تم استلام طلب حذف الحساب. يمكنك إلغاؤه خلال 48 ساعة.": "Votre demande de suppression de compte a été reçue. Vous pouvez l'annuler sous 48 heures.",
+  "مزادات دولتك": "Enchères dans votre pays",
+  "الأعلى خصمًا": "Plus grosse remise",
+  "الأكبر توفيرًا": "Plus grosses économies",
+  "الفئة الفرعية": "Sous-catégorie",
+  "الإعلان غير موجود": "Annonce introuvable",
+  "تعذر تحميل العروض": "Impossible de charger les offres",
+  "تعذر المشاركة؛ انسخ الرابط يدوياً.": "Partage impossible ; copiez le lien manuellement.",
 };

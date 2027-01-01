@@ -122,7 +122,6 @@ function LicenceRow({ item, onDone }) {
                         className="w-24 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none text-sm" />
                 </label>
             </div>
-            {error && <AdminLoadError message={error} onRetry={load} testId="licence-load-error" />}
             <div className="flex flex-col sm:flex-row gap-2">
                 <input aria-label={tr("مرجع إثبات الترخيص")} value={evidenceRef} onChange={(e) => setEvidenceRef(e.target.value)}
                     maxLength={200} placeholder={tr("مرجع إثبات الترخيص")}
@@ -197,16 +196,7 @@ export default function LicenceReviewPanel({ country }) {
                     </button>
                 ))}
             </div>
-            <div className="flex flex-col sm:flex-row gap-2">
-                <input aria-label={tr("مرجع إثبات الترخيص")} value={evidenceRef} onChange={(e) => setEvidenceRef(e.target.value)}
-                    maxLength={200} placeholder={tr("مرجع إثبات الترخيص")}
-                    className="flex-1 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none font-arabic text-sm" />
-                <input aria-label={tr("معرّف المراجع الثاني")} value={secondReviewer} onChange={(e) => setSecondReviewer(e.target.value)}
-                    maxLength={128} placeholder={tr("معرّف المراجع الثاني")}
-                    className="flex-1 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none font-arabic text-sm" />
-            </div>
-            <p className="text-xs text-[var(--text-muted)] font-arabic">{tr("الاعتماد يتطلب مرجع إثبات ومراجعًا ثانيًا مختلفًا وانتهاءً خلال سنة كحد أقصى.")}</p>
-            {error && <p className="text-sm text-[var(--danger)] font-arabic">{error}</p>}
+            {error && <AdminLoadError message={error} onRetry={load} testId="licence-load-error" />}
             {items === null && (
                 <p className="font-arabic text-[var(--text-muted)]">{tr("جاري التحميل...")}</p>
             )}

@@ -22,7 +22,13 @@ const cleanItems=(v)=>{if(!Array.isArray(v))return[];const out=[];const seen=new
 
 // The consumer web experience owns its map implementation. This export target
 // remains a simple, accessible list without embedding a browser inside Mobile.
-export default function MapScreenWeb() {
+export default function MapScreenWeb(props) {
+  const routeParams = asObj(safeGet(asObj(safeGet(props, "route")), "params")) || {};
+  const paramKey = (v) => (typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v.trim()) ? v.trim() : "");
+  const linkCategory = paramKey(routeParams.category);
+  const linkSub = paramKey(routeParams.sub);
+  const linkCategoryId = paramKey(routeParams.category_id);
+  const linkSubcategoryId = paramKey(routeParams.subcategory_id);
   const { palette } = useThemeMode();
   const styles = makeStyles(palette);
   const i18nCtx = asObj(useI18n());
@@ -35,7 +41,8 @@ export default function MapScreenWeb() {
   const [loadError, setLoadError] = useState("");
   const [retryTick, setRetryTick] = useState(0);
   const [categories, setCategories] = useState([]);
-  const [categoryId, setCategoryId] = useState("");
+  const [categoryId, setCategoryId] = useState(linkCategoryId);
+  const [subcategoryId, setSubcategoryId] = useState(linkSubcategoryId);
   const aliveRef = useRef(true);
   const itemsClean = cleanItems(items);
   const queryClean = str(query, 200);
@@ -50,7 +57,7 @@ export default function MapScreenWeb() {
     try {
       setLoading(true); setLoadError("");
       const res = await api.get("/listings/map/nearby", {
-        params: { limit: 200, ...(queryClean.trim() ? { q: queryClean.trim() } : {}), ...(categoryId ? { category_id: categoryId } : {}) },
+        params: { limit: 200, ...(queryClean.trim() ? { q: queryClean.trim() } : {}), ...((subcategoryId || categoryId) ? { category_id: subcategoryId || categoryId } : {}) },
         timeout: 15000,
       });
       const data = safeGet(res, "data");
@@ -73,7 +80,7 @@ export default function MapScreenWeb() {
     aliveRef.current = true;
     const timer = tryCall(() => setTimeout(() => { load(); }, 250), null);
     return () => { aliveRef.current = false; tryCall(() => clearTimeout(timer), undefined); };
-  }, [query, retryTick, categoryId]);
+  }, [query, retryTick, categoryId, subcategoryId]);
 
   useEffect(() => {
     let alive = true;
@@ -81,8 +88,22 @@ export default function MapScreenWeb() {
       .then(({ data }) => {
         if (!alive) return;
         const rows = Array.isArray(data?.items) ? data.items : [];
-        setCategories(rows.filter((c) => c && typeof c.id === "string" && c.key !== "all").slice(0, 50)
-          .map((c) => ({ id: c.id, key: String(c.key || "").slice(0, 64), name: String(c.name_ar || c.name || "").slice(0, 60) })));
+        const mapped = rows.filter((c) => c && typeof c.id === "string" && c.key !== "all").slice(0, 50)
+          .map((c) => ({ id: c.id, key: String(c.key || "").slice(0, 64), name: String(c.name_ar || c.name || "").slice(0, 60),
+            subcategories: (Array.isArray(c.subcategories) ? c.subcategories : [])
+              .filter((x) => x && typeof x.id === "string").slice(0, 100)
+              .map((x) => ({ id: x.id, key: String(x.key || "").slice(0, 64), name: String(x.name_ar || x.name || "").slice(0, 60) })) }));
+        setCategories(mapped);
+        if (linkCategory && !linkCategoryId) {
+          const parent = mapped.find((c) => c.key === linkCategory);
+          if (parent) {
+            setCategoryId((prev) => prev || parent.id);
+            if (linkSub && !linkSubcategoryId) {
+              const sub = parent.subcategories.find((x) => x.key === linkSub);
+              if (sub) setSubcategoryId((prev) => prev || sub.id);
+            }
+          }
+        }
       }).catch(() => { if (alive) setCategories([]); });
     return () => { alive = false; };
   }, []);
@@ -96,13 +117,29 @@ export default function MapScreenWeb() {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow} testID="map-category-chips">
         {[{ id: "", key: "all", name: t("كل الفئات") }, ...categories].map((c) => (
           <TouchableOpacity key={c.id || "all"} testID={`map-category-${c.key || "all"}`}
-            onPress={() => setCategoryId(c.id)} accessibilityRole="button"
+            onPress={() => { setCategoryId(c.id); setSubcategoryId(""); }} accessibilityRole="button"
             accessibilityLabel={c.name} accessibilityState={{ selected: categoryId === c.id }}
             style={[styles.chip, categoryId === c.id && styles.chipActive]}>
             <Text style={[styles.chipText, categoryId === c.id && styles.chipTextActive]}>{c.name}</Text>
           </TouchableOpacity>
         ))}
       </ScrollView>
+      {(() => {
+        const parent = categories.find((c) => c.id === categoryId);
+        if (!parent || !parent.subcategories?.length) return null;
+        return (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow} testID="map-subcategory-chips">
+            {[{ id: "", key: "all", name: t("الفئة الفرعية") }, ...parent.subcategories].map((x) => (
+              <TouchableOpacity key={x.id || "all"} testID={`map-subcategory-${x.key || "all"}`}
+                onPress={() => setSubcategoryId(x.id)} accessibilityRole="button"
+                accessibilityLabel={x.name} accessibilityState={{ selected: subcategoryId === x.id }}
+                style={[styles.chip, subcategoryId === x.id && styles.chipActive]}>
+                <Text style={[styles.chipText, subcategoryId === x.id && styles.chipTextActive]}>{x.name}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        );
+      })()}
     </View>
     {loadingClean ? <View style={styles.list} testID="map-loading-skeleton"><Skeleton variant="list" lines={5} /></View>
       : loadError ? <View testID="map-error"><View testID="map-retry-btn"><ErrorState title={loadError} retryLabel={t("إعادة المحاولة")} onRetry={() => setRetryTick((n) => n + 1)} /></View></View>

@@ -105,6 +105,10 @@ export default function ReelsPage() {
             setReels(cleanReels(first.items));
             setNextCursor(first.nextCursor);
             setActive(0);
+            // The scroller keeps its old offset on filter/country
+            // change, so the visible reel and the playing reel
+            // disagreed until the next scroll.
+            try { scrollerRef.current?.scrollTo({ top: 0 }); } catch (_) {}
         } catch (err) {
             let code = "", ename = ""; try { code = err?.code; ename = err?.name; } catch (_) {}
             if (code === "ERR_CANCELED" || ename === "CanceledError" || ename === "AbortError") return;
@@ -235,7 +239,11 @@ export default function ReelsPage() {
     };
 
     const goBack = () => {
-        if (window.history.length > 1) nav(-1);
+        // history.length counts pages from other sites: a deep
+        // link opened from search/share exited Shaary entirely.
+        // The router's own idx is the in-app depth (BackBar law).
+        const idx = window.history?.state?.idx;
+        if (typeof idx === "number" && idx > 0) nav(-1);
         else nav("/");
     };
 
@@ -320,7 +328,7 @@ export default function ReelsPage() {
         <main data-testid="reels-viewer" className="fixed inset-0 z-[70] h-[100dvh] w-full overflow-hidden bg-[var(--brand-black)] text-[var(--on-media)]" role="main" aria-label={tr("فيديوهات الإعلانات")}>
             {/* The viewer intentionally covers the app chrome. Controls use the device safe-area so they are never hidden behind a notch or browser UI. */}
             <button type="button" data-testid="reels-back-btn" onClick={goBack} aria-label={tr("رجوع")} style={{ top: "max(0.75rem, env(safe-area-inset-top))" }} className="absolute start-3 z-30 w-11 h-11 rounded-full bg-[var(--media-overlay)] hover:bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center text-[var(--on-media)] focus:outline-none focus:ring-2 focus:ring-[var(--border)]">
-                <ArrowLeft className="w-5 h-5" />
+                <ArrowLeft className="w-5 h-5 rtl:rotate-180" aria-hidden="true" />
             </button>
             <Link to="/post?video=1" data-testid="reels-upload-btn" aria-label={tr("ارفع ستوري فيديو")} style={{ top: "max(0.75rem, env(safe-area-inset-top))" }} className="absolute end-3 z-30 flex items-center gap-1.5 bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-2 rounded-full shadow-lg hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-[var(--border)]">
                 <Plus className="w-4 h-4" strokeWidth={2.8} />
@@ -343,7 +351,7 @@ export default function ReelsPage() {
                                 ? Math.max(0, Math.min(1, currentTime / duration))
                                 : 0;
                             setProgress((p) => ({ ...p, [i]: ratio }));
-                        }} onEnded={() => i < reels.length - 1 ? goTo(i + 1) : goTo(0)} onError={() => setLoadError(tr("تعذر تشغيل الفيديو"))} aria-label={l.title || tr("فيديو")} className="w-full h-full object-cover"><track kind="captions" src={captionTrackSrc(l.captions_url)} srcLang="ar" label={tr("العربية")} default /></video>
+                        }} onEnded={() => i < reels.length - 1 ? goTo(i + 1) : goTo(0)} onError={() => { setReels((prev) => prev.filter((r) => r.id !== l.id)); toast.error(tr("تعذر تشغيل الفيديو")); }} aria-label={l.title || tr("فيديو")} className="w-full h-full object-cover"><track kind="captions" src={captionTrackSrc(l.captions_url)} srcLang="ar" label={tr("العربية")} default /></video>
                         <div className="absolute top-[max(4rem,calc(env(safe-area-inset-top)+3.25rem))] inset-x-4 z-20 flex gap-1" aria-label={tr("تقدم الفيديوهات")}>{reels.map((_, bar) => <button type="button" key={bar} onClick={() => goTo(bar)} className="h-1 flex-1 rounded-full bg-[var(--media-overlay)] overflow-hidden" aria-label={`${tr("فيديو")} ${bar + 1}`}><span className="block h-full bg-[var(--surface)]" style={{ width: `${bar < active ? 100 : bar === active ? (progress[active] || 0) * 100 : 0}%` }} /></button>)}</div>
                         {/* Overlay info */}
                         <div className="absolute inset-x-0 bottom-0 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] bg-[var(--media-overlay)]">
@@ -395,7 +403,7 @@ export default function ReelsPage() {
                             )}
                             <button type="button" onClick={() => goTo(active - 1)} disabled={active === 0} className="flex flex-col items-center gap-1 disabled:opacity-35" aria-label={tr("السابق")}><div className="w-11 h-11 rounded-full bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center"><ChevronUp className="w-5 h-5" /></div></button>
                             <button type="button" onClick={() => setPaused((v) => !v)} className="flex flex-col items-center gap-1" aria-label={paused ? tr("تشغيل") : tr("إيقاف مؤقت")}><div className="w-11 h-11 rounded-full bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center">{paused ? <Play className="w-5 h-5" /> : <Pause className="w-5 h-5" />}</div></button>
-                            <button type="button" onClick={() => setMuted(!muted)} className="flex flex-col items-center gap-1"><div className="w-11 h-11 rounded-full bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center">{muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}</div></button>
+                            <button type="button" onClick={() => setMuted(!muted)} aria-label={muted ? tr("تشغيل الصوت") : tr("كتم الصوت")} aria-pressed={!muted} className="flex flex-col items-center gap-1"><div className="w-11 h-11 rounded-full bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center">{muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}</div></button>
                             <button type="button" onClick={() => goTo(active + 1)} disabled={active === reels.length - 1} className="flex flex-col items-center gap-1 disabled:opacity-35" aria-label={tr("التالي")}><div className="w-11 h-11 rounded-full bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center"><ChevronDown className="w-5 h-5" /></div></button>
                         </div>
                     </div>

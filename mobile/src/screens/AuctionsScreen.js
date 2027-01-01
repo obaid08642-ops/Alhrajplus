@@ -160,6 +160,10 @@ export default function AuctionsScreen(props) { const { palette } = useThemeMode
   const createRef = useRef(0);
   useEffect(() => () => { aliveRef.current = false; }, []);
   const [items, setItems] = useState([]);
+  // Post-738 parity: auctions past the first 30 were unreachable
+  // (web fixed in #737; mobile kept the fixed first page).
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -174,8 +178,8 @@ export default function AuctionsScreen(props) { const { palette } = useThemeMode
     const current = () => aliveRef.current && loadSeqRef.current === seq;
     if (aliveRef.current) setLoadError("");
     try {
-      const response = await api.get("/auctions/active", { params: { limit: 30 } });
-      if (current()) setItems(itemsOf(field(response, "data")));
+      const response = await api.get("/auctions/active", { params: { limit: 30, offset: 0 } });
+      if (current()) { const rows = itemsOf(field(response, "data")); setItems(rows); setHasMore(rows.length >= 30); }
     } catch (_) {
       if (current()) { setItems([]); setLoadError(t("تعذر تحميل المزادات. حاول مرة أخرى.")); }
     } finally {
@@ -186,6 +190,21 @@ export default function AuctionsScreen(props) { const { palette } = useThemeMode
   useEffect(() => {
     load();
   }, [load]);
+  const loadMore = useCallback(async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const response = await api.get("/auctions/active",
+        { params: { limit: 30, offset: items.length } });
+      if (!aliveRef.current) return;
+      const rows = itemsOf(field(response, "data"));
+      setItems((prev) => [...prev,
+        ...rows.filter((n) => !prev.some((x) => listingIdOf(x) === listingIdOf(n)))]);
+      setHasMore(rows.length >= 30);
+    } catch (_) {
+      if (aliveRef.current) setLoadError(t("تعذر تحميل المزادات. حاول مرة أخرى."));
+    } finally { if (aliveRef.current) setLoadingMore(false); }
+  }, [hasMore, items.length, loadingMore, t]);
   // When the list is populated AND a target listing was requested, open its
   // bid sheet automatically. Useful for deep-links from the listing CTA.
   useEffect(() => {
@@ -218,7 +237,7 @@ export default function AuctionsScreen(props) { const { palette } = useThemeMode
                 </View>
                 <View style={styles.chipsRow}>
                     <View style={styles.chip}><Sparkles size={16} color={palette.accent} /><Text style={styles.chipText}>{t("مزايدة فورية")}</Text></View>
-                    <View style={styles.chip}><Users size={16} color={palette.primary} /><Text style={styles.chipText}>{t("من جميع الدول")}</Text></View>
+                    <View style={styles.chip}><Users size={16} color={palette.primary} /><Text style={styles.chipText}>{t("مزادات دولتك")}</Text></View>
                 </View>
             </View>
 
@@ -244,6 +263,7 @@ export default function AuctionsScreen(props) { const { palette } = useThemeMode
                     <Text style={styles.emptyText}>{t("لا توجد مزادات نشطة الآن")}</Text>
                 </View> : items.map((l, index) => <AuctionCard key={listingIdOf(l) || idOf(field(l, "auction_id")) || `auction-${index}`} listing={l} onBid={() => { if (listingIdOf(l)) setActive(l); }} />)}
 
+            {hasMore && items.length > 0 && <TouchableOpacity testID="auctions-load-more" accessibilityRole="button" accessibilityLabel={t("عرض المزيد")} accessibilityState={{ disabled: loadingMore, busy: loadingMore }} disabled={loadingMore} onPress={loadMore} style={[styles.createBtn, { alignSelf: "center", marginTop: 6, paddingHorizontal: 22, paddingVertical: 12 }]}><Text style={styles.createBtnText}>{loadingMore ? t("جاري التحميل...") : t("عرض المزيد")}</Text></TouchableOpacity>}
             {active && <BidModal user={user} listing={active} onClose={() => setActive(null)} onPlaced={() => {
       setActive(null);
       load();

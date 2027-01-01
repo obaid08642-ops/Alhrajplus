@@ -101,6 +101,7 @@ export declare function signSessionJwt(
     role?: string;
     sid?: string | null;
     type?: string;
+    scope?: string | null;
   },
   signingKey: string,
   options: { nowMs: number; ttlSeconds?: number },

@@ -36,7 +36,10 @@ describe("shaary identity batch 1", () => {
         expect(html).not.toContain("fonts.gstatic.com");
         expect(html).toContain('content="#F5F5F7"');
         expect(html).toContain('content="#0F0F10"');
-        expect(html).toContain('content="1200"');
+        // og-image.png is really 512x512 (post-737 audit); the old
+        // 1200 claim was false metadata.
+        expect(html).toContain('og:image:width" content="512"');
+        expect(html).toContain('og:image:height" content="512"');
         const manifest = JSON.parse(read("frontend/public/manifest.webmanifest"));
         expect(manifest.theme_color).toBe("#FF6A00");
         expect(manifest.background_color).toBe("#F5F5F7");

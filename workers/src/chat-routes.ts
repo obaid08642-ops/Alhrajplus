@@ -20,6 +20,7 @@ import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { minorToMajor } from './currency.mjs';
 import { authenticateRequest } from './auth-routes.ts';
+import { signSessionJwt, verifySessionJwt } from './auth.mjs';
 import {
   authRequiredBody,
   dbForCountry,
@@ -493,7 +494,16 @@ async function requireActor(
   if (!request.headers.get('authorization')) {
     const params = new URL(request.url).searchParams;
     const values = [...params.getAll('access_token'), ...params.getAll('token')];
-    if (values.length > 0 && pathname.startsWith('/api/ws/')) {
+    // Exact upgrade routes only: a query access token must never
+    // authenticate any other /api/ws/* surface (ticket minting
+    // included). WS_LEGACY_QUERY_TOKEN=off closes the legacy
+    // full-token-in-URL path once clients send scoped tickets.
+    const legacyQueryToken =
+      (env as unknown as Record<string, unknown>)
+        .WS_LEGACY_QUERY_TOKEN !== 'off';
+    const isUpgradeRoute = pathname === '/api/ws/chat' ||
+      pathname.startsWith('/api/ws/auctions/');
+    if (values.length > 0 && isUpgradeRoute && legacyQueryToken) {
       const token = values[0] as string;
       if (values.length > 1 || token.length < 1 || token.length > 4096 ||
           /[\s\u0000-\u001f\u007f]/.test(token)) {
@@ -521,6 +531,16 @@ async function requireActor(
     return { error: jsonNoStore(authRequiredBody(action, pathname), 401) };
   }
   const claims = auth.claims as { sub: string; country: string; role: string };
+  return actorFromClaims(env, claims, action, pathname, auth);
+}
+
+/** User-row validation shared by session auth and WS tickets:
+ *  the row is authoritative for country/role/status. */
+async function actorFromClaims(
+  env: Env,
+  claims: { sub: string; country: string; role: string },
+  action: string, pathname: string, auth?: unknown,
+): Promise<Actor | { error: Response }> {
   const db = dbFor(env, claims.country);
   if (!db) return { error: dbNotConfigured() };
   const row = firstRow(await db.prepare(
@@ -550,7 +570,7 @@ async function requireActor(
   const user = row as unknown as UserRow;
   const userDb = dbFor(env, user.country_code);
   if (!userDb) return { error: dbNotConfigured() };
-  applyAdminMfaDowngrade(env, auth, user);
+  if (auth !== undefined) applyAdminMfaDowngrade(env, auth, user);
   return { user, db: userDb };
 }
 const isActor = (v: Actor | { error: Response }): v is Actor => !('error' in v);
@@ -3134,8 +3154,110 @@ async function handleVoice(
 }
 
 // --- WebSocket entry --------------------------------------------------------------
+// Scoped WS tickets: a full access token in a socket URL lands in
+// logs/history and opens every API surface for its whole hour.
+// Clients instead POST /api/ws/ticket with their normal auth and
+// connect with ?ticket= -- a 60-second, single-scope credential
+// (chat:<conversation_id> / auction:<listing_id>) that the API
+// auth path rejects by type. Legacy ?token= stays until clients
+// migrate; WS_LEGACY_QUERY_TOKEN=off then closes it server-side.
+const WS_TICKET_TTL_SECONDS = 60;
+
+async function actorForWs(
+  request: Request, env: Env, url: URL,
+  action: string, pathname: string, scope: string,
+): Promise<Actor | { error: Response }> {
+  const tickets = url.searchParams.getAll('ticket');
+  if (!tickets.length) return requireActor(request, env, action, pathname);
+  const deny = { error: jsonNoStore(authRequiredBody(action, pathname), 401) };
+  if (tickets.length > 1 || request.headers.get('authorization') ||
+      url.searchParams.has('token') ||
+      url.searchParams.has('access_token')) return deny;
+  const key = env.SESSION_SIGNING_KEY;
+  if (typeof key !== 'string' || key.length < 16) {
+    return { error: errorJson(503, 'provider_not_configured', 'provider_not_configured') };
+  }
+  const verdict = await verifySessionJwt(tickets[0] as string, key, {
+    nowMs: Date.now(), expectedType: 'ws',
+  });
+  const claims = verdict.ok ? verdict.claims : null;
+  if (!isRow(claims) || claims.scope !== scope ||
+      !cleanId(claims.sub) ||
+      typeof claims.country !== 'string' ||
+      !isSupportedCountry(claims.country) ||
+      exactCountry(claims.country) !== claims.country ||
+      typeof claims.role !== 'string' ||
+      !ROLES.includes(claims.role)) return deny;
+  const actor = await actorFromClaims(env, claims as {
+    sub: string; country: string; role: string;
+  }, action, pathname);
+  if (!isActor(actor)) return actor;
+  // Session-bound: logout/revoke kills an outstanding ticket
+  // inside its 60s life, same as the access token it came from.
+  if (!cleanId(claims.sid)) return deny;
+  const session = firstRow(await actor.db.prepare(
+    'SELECT user_id, revoked_at, expires_at FROM sessions WHERE id = ?',
+  ).bind(claims.sid).first());
+  if (!session || session.user_id !== claims.sub ||
+      session.revoked_at !== null ||
+      typeof session.expires_at !== 'number' ||
+      session.expires_at <= Date.now()) return deny;
+  return actor;
+}
+
+async function handleWsTicket(
+  request: Request, env: Env,
+): Promise<Response> {
+  const actor = await requireActor(
+    request, env, 'message', '/api/ws/ticket');
+  if (!isActor(actor)) return actor.error;
+  const body = await readBody(request);
+  if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
+  const guard = countrySwitchError(actor, body);
+  if (guard) return guard;
+  const kind = body.scope;
+  let scope: string | null = null;
+  if (kind === 'chat' && cleanId(body.conversation_id)) {
+    const mine = await myParticipant(
+      actor, body.conversation_id as string);
+    if (!mine) return notFound('conversation');
+    scope = `chat:${body.conversation_id as string}`;
+  } else if (kind === 'auction' && cleanId(body.listing_id)) {
+    const auction = firstRow(await actor.db.prepare(
+      'SELECT id, listing_id, country_code FROM auctions ' +
+      'WHERE listing_id = ? AND country_code = ?',
+    ).bind(body.listing_id, actor.user.country_code).first());
+    if (!auction || auction.listing_id !== body.listing_id ||
+        auction.country_code !== actor.user.country_code) {
+      return notFound('auction');
+    }
+    scope = `auction:${body.listing_id as string}`;
+  }
+  if (!scope) return errorJson(400, 'scope_invalid', 'scope_invalid');
+  const key = env.SESSION_SIGNING_KEY;
+  if (typeof key !== 'string' || key.length < 16) {
+    return errorJson(503, 'provider_not_configured', 'provider_not_configured');
+  }
+  const auth: unknown = await authenticateRequest(request, env);
+  const sid = isRow(auth) && isRow(auth.claims) &&
+      cleanId(auth.claims.sid) ? auth.claims.sid : null;
+  if (!sid) {
+    return jsonNoStore(
+      authRequiredBody('message', '/api/ws/ticket'), 401);
+  }
+  const ticket = await signSessionJwt({
+    sub: actor.user.id, country: actor.user.country_code,
+    role: actor.user.role, sid, type: 'ws', scope,
+  }, key, { nowMs: Date.now(), ttlSeconds: WS_TICKET_TTL_SECONDS });
+  return jsonNoStore({
+    ticket, scope, expires_in: WS_TICKET_TTL_SECONDS,
+  });
+}
+
 async function handleWsChat(request: Request, env: Env, url: URL): Promise<Response> {
-  const actor = await requireActor(request, env, 'message', '/api/ws/chat');
+  const conversationId0 = url.searchParams.get('conversation_id') ?? '';
+  const actor = await actorForWs(request, env, url, 'message',
+    '/api/ws/chat', `chat:${conversationId0}`);
   if (!isActor(actor)) return actor.error;
   const conversationId = singleParam(url, 'conversation_id', 'conversation_invalid');
   if (conversationId === null || conversationId === '') {
@@ -3161,9 +3283,10 @@ async function handleWsChat(request: Request, env: Env, url: URL): Promise<Respo
 }
 
 async function handleWsAuction(
-  request: Request, env: Env, listingId: string,
+  request: Request, env: Env, url: URL, listingId: string,
 ): Promise<Response> {
-  const actor = await requireActor(request, env, 'bids', '/api/ws/auctions');
+  const actor = await actorForWs(request, env, url, 'bids',
+    '/api/ws/auctions/{}', `auction:${listingId}`);
   if (!isActor(actor)) return actor.error;
   if (!cleanId(listingId)) return notFound('auction');
   const auction = firstRow(await actor.db.prepare(
@@ -3523,12 +3646,17 @@ async function handlePhase4RouteInner(
       : methodNotAllowed(['POST']);
   }
 
+  if (pathname === '/api/ws/ticket') {
+    return method === 'POST'
+      ? handleWsTicket(request, env)
+      : methodNotAllowed(['POST']);
+  }
   if (pathname === '/api/ws/chat') {
     return handleWsChat(request, env, url);
   }
   if (parts[0] === 'api' && parts[1] === 'ws' && parts[2] === 'auctions'
     && parts.length === 4) {
-    return handleWsAuction(request, env, parts[3] as string);
+    return handleWsAuction(request, env, url, parts[3] as string);
   }
 
   return null;

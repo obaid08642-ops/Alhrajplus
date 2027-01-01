@@ -16,6 +16,7 @@ import { extractKeywords, cleanAttrs } from './seo-keywords.mjs';
 import { catalogPayload, carModels, phoneModels, legacyMapPayload } from './groupc.mjs';
 import { enqueueJobWake } from './queue-messages.ts';
 import { mediaPublicUrl } from './media.mjs';
+import { isMissingDemoColumn } from './demo-guard.ts';
 
 type Row = Record<string, unknown>;
 export const PHASE7_ROUTES = [
@@ -406,6 +407,26 @@ async function cityRow(db: D1Database, c: Ctx, slug: string): Promise<Row | null
   return name ? { country_code: c.country, slug, name_ar: name } : null;
 }
 const notFoundPage = (): Response => errorJson(404, 'not_found', 'not_found');
+// Soft-404 law: an entity landing exists only when its entity
+// exists in this country. Category/city/guide/listing pages
+// already 404 on a missing row; jobs-sector, market/model and
+// answer pages answered 200 for ANY slug, minting infinite
+// indexable empty pages. For cars/phones the make/model pair
+// must also canonicalize against the real catalog (the same
+// pair price guides mint); other categories have no catalog in
+// this module, so category existence is their entity check.
+async function modelEntity(
+  db: D1Database, c: Ctx, cat: string, make: string, model: string,
+): Promise<{ cat: Row; title: string } | null> {
+  const catRow = await categoryRow(db, c, cat);
+  if (!catRow) return null;
+  if (cat === 'cars' || cat === 'phones') {
+    const pair = canonicalModel(cat, make, model);
+    if (!pair) return null;
+    return { cat: catRow, title: `${pair[0]} ${pair[1]}` };
+  }
+  return { cat: catRow, title: `${make} ${model}` };
+}
 function compareIds(url: URL): string[] {
   const raw = singleParam(url, 'ids');
   if (raw === null || raw === '') return [];
@@ -1815,8 +1836,11 @@ async function isLiveDemoRef(
       (row.expires_at === null ||
         (typeof row.expires_at === 'number' &&
           row.expires_at > Date.now()));
-  } catch {
-    return false; // pre-0020: no demo marking
+  } catch (err) {
+    // Pre-0020: no demo marking. Any other failure fails closed
+    // (treat as live demo): a sample URL must never reach
+    // IndexNow on a transient read error.
+    return !isMissingDemoColumn(err);
   }
 }
 export async function submitListingIndexNow(
@@ -2252,7 +2276,8 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     if (!c.db) return dbNotConfigured();
     if (!slugOk(m[1])) return notFoundPage();
     const city = await cityRow(c.db, c, m[0]);
-    if (!city) return notFoundPage();
+    const sector = await categoryRow(c.db, c, m[1]);
+    if (!city || !sector) return notFoundPage();
     return htmlListingList(request, c, `وظائف ${String(city.name_ar)}`,
       `/city/${encodeURIComponent(m[0])}/jobs/${encodeURIComponent(m[1])}`,
       "AND loc.slug = ? AND c.slug LIKE '%job%'", [m[0]]);
@@ -2263,7 +2288,9 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     if (!c.db) return dbNotConfigured();
     const city = await cityRow(c.db, c, m[0]);
     if (!city || !slugOk(m[1]) || !slugOk(m[2]) || !slugOk(m[3])) return notFoundPage();
-    return htmlListingList(request, c, `${m[2]} ${m[3]} — ${String(city.name_ar)}`,
+    const entity = await modelEntity(c.db, c, m[1], m[2], m[3]);
+    if (!entity) return notFoundPage();
+    return htmlListingList(request, c, `${entity.title} — ${String(city.name_ar)}`,
       `/city/${encodeURIComponent(m[0])}/${path.includes('/market/') ? 'market' : 'model'}/${encodeURIComponent(m[1])}/${encodeURIComponent(m[2])}/${encodeURIComponent(m[3])}`,
       "AND loc.slug = ? AND c.slug = ? AND (l.title_norm LIKE ? ESCAPE '\\' OR l.desc_norm LIKE ? ESCAPE '\\')",
       [m[0], m[1], likeContains(m[3]), likeContains(m[3])]);
@@ -2291,8 +2318,11 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
   m = seg(/^\/(?:market|model)\/([^/]+)\/([^/]+)\/([^/]+)$/);
   if (m) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
+    if (!c.db) return dbNotConfigured();
     if (!slugOk(m[0]) || !slugOk(m[1]) || !slugOk(m[2])) return notFoundPage();
-    return htmlListingList(request, c, `${m[1]} ${m[2]}`,
+    const entity = await modelEntity(c.db, c, m[0], m[1], m[2]);
+    if (!entity) return notFoundPage();
+    return htmlListingList(request, c, entity.title,
       `/${path.startsWith('/market/') ? 'market' : 'model'}/${encodeURIComponent(m[0])}/${encodeURIComponent(m[1])}/${encodeURIComponent(m[2])}`,
       "AND c.slug = ? AND (l.title_norm LIKE ? ESCAPE '\\' OR l.desc_norm LIKE ? ESCAPE '\\')",
       [m[0], likeContains(m[2]), likeContains(m[2])]);
@@ -2303,16 +2333,21 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     if (!c.db) return dbNotConfigured();
     if (!slugOk(m[1])) return notFoundPage();
     const city = await cityRow(c.db, c, m[0]);
-    if (!city) return notFoundPage();
-    return htmlListingList(request, c, `${m[1]} — ${String(city.name_ar)}`,
+    const cat = await categoryRow(c.db, c, m[1]);
+    if (!city || !cat) return notFoundPage();
+    return htmlListingList(request, c, `${String(cat.name_ar)} — ${String(city.name_ar)}`,
       `/market/city/${encodeURIComponent(m[0])}/${encodeURIComponent(m[1])}`,
       'AND loc.slug = ? AND c.slug = ?', [m[0], m[1]]);
   }
   m = seg(/^\/jobs\/([^/]+)$/);
   if (m) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
+    if (!c.db) return dbNotConfigured();
     if (!slugOk(m[0])) return notFoundPage();
-    return htmlListingList(request, c, `وظائف ${m[0]}`, `/jobs/${encodeURIComponent(m[0])}`,
+    const sector = await categoryRow(c.db, c, m[0]);
+    if (!sector) return notFoundPage();
+    return htmlListingList(request, c,
+      `وظائف ${String(sector.name_ar)}`, `/jobs/${encodeURIComponent(m[0])}`,
       "AND c.slug LIKE '%job%'", []);
   }
   if (path === '/compare') {
@@ -2387,10 +2422,13 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
     if (!c.db) return dbNotConfigured();
     if (!slugOk(m[0]) || !slugOk(m[1]) || !slugOk(m[2])) return notFoundPage();
+    const cat = await categoryRow(c.db, c, m[2]);
+    if (!cat) return notFoundPage();
     const agg = await aggregates(c.db, c, m[2]);
-    const inner = `<h1>${esc(m[1])}</h1><p>إعلانات نشطة: ${esc(agg.listings)}، بائعون: ${esc(agg.sellers)}` +
+    const title = String(cat.name_ar);
+    const inner = `<h1>${esc(title)}</h1><p>إعلانات نشطة: ${esc(agg.listings)}، بائعون: ${esc(agg.sellers)}` +
       (agg.avg_price_minor !== null ? `، متوسط السعر: ${esc(formatMinor(Math.round(Number(agg.avg_price_minor)), c.country))}` : '') + '</p>';
-    return htmlResponse(request, c, page(c, m[1], 'إجابة من بيانات السوق الفعلية',
+    return htmlResponse(request, c, page(c, title, 'إجابة من بيانات السوق الفعلية',
       `/answer/${encodeURIComponent(m[0])}/${encodeURIComponent(m[1])}/${encodeURIComponent(m[2])}`, inner));
   }
 

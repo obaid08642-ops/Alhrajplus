@@ -58,7 +58,17 @@ function coordOf(v, min, max) {
   return Number.isFinite(n) && n >= min && n <= max ? n : null;
 }
 
-export default function MapScreen() {
+export default function MapScreen(props) {
+  // Deep-link params (/map?category=<slug>&sub=<slug> or
+  // category_id/subcategory_id): resolved against the category
+  // payload below (web #737 map subcategory parity). Previously
+  // the screen took no props and dropped them entirely.
+  const routeParams = (props && props.route && props.route.params) || {};
+  const paramKey = (v) => (typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v.trim()) ? v.trim() : "");
+  const linkCategory = paramKey(routeParams.category);
+  const linkSub = paramKey(routeParams.sub);
+  const linkCategoryId = paramKey(routeParams.category_id);
+  const linkSubcategoryId = paramKey(routeParams.subcategory_id);
   const { palette } = useThemeMode();
   const styles = makeStyles(palette);
   const { t } = useI18n();
@@ -75,7 +85,8 @@ export default function MapScreen() {
   const [myPos, setMyPos] = useState(null);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
-  const [categoryId, setCategoryId] = useState("");
+  const [categoryId, setCategoryId] = useState(linkCategoryId);
+  const [subcategoryId, setSubcategoryId] = useState(linkSubcategoryId);
   const [cityId, setCityId] = useState("");
   const [categories, setCategories] = useState([]);
   const [cities, setCities] = useState([]);
@@ -97,11 +108,27 @@ export default function MapScreen() {
       .then(({ data }) => {
         if (!alive) return;
         const rows = Array.isArray(data?.items) ? data.items : [];
-        setCategories(rows.filter((c) => c && typeof c.id === "string" && c.key !== "all").slice(0, 50)
+        const mapped = rows.filter((c) => c && typeof c.id === "string" && c.key !== "all").slice(0, 50)
           .map((c) => ({
             id: c.id, key: String(c.key || "").slice(0, 64),
             name: String(c.name_ar || c.name || "").slice(0, 60),
-          })));
+            subcategories: (Array.isArray(c.subcategories) ? c.subcategories : [])
+              .filter((x) => x && typeof x.id === "string").slice(0, 100)
+              .map((x) => ({ id: x.id, key: String(x.key || "").slice(0, 64),
+                name: String(x.name_ar || x.name || "").slice(0, 60) })),
+          }));
+        setCategories(mapped);
+        // Resolve legacy slug links once categories are known.
+        if (linkCategory && !linkCategoryId) {
+          const parent = mapped.find((c) => c.key === linkCategory);
+          if (parent) {
+            setCategoryId((prev) => prev || parent.id);
+            if (linkSub && !linkSubcategoryId) {
+              const sub = parent.subcategories.find((x) => x.key === linkSub);
+              if (sub) setSubcategoryId((prev) => prev || sub.id);
+            }
+          }
+        }
       }).catch(() => { if (alive) setCategories([]); });
     api.get("/locations/children", {
       params: { ...(country ? { country } : {}), level: "adm2", limit: 200 },
@@ -126,7 +153,7 @@ export default function MapScreen() {
             ? majorToMinor(n, country) : undefined;
         };
         const params = mapParams({
-          country, categoryId: categoryId || undefined,
+          country, categoryId: subcategoryId || categoryId || undefined,
           cityId: cityId || undefined, q: query,
           bounds: near ? null : bounds, near,
           minPriceMinor: toMinor(minPrice), maxPriceMinor: toMinor(maxPrice),
@@ -152,7 +179,7 @@ export default function MapScreen() {
       }
     }, 350);
     return () => { clearTimeout(timer); if (seqRef.current === seq) seqRef.current++; };
-  }, [categoryId, cityId, query, bounds, radiusKm, minPrice, maxPrice,
+  }, [categoryId, subcategoryId, cityId, query, bounds, radiusKm, minPrice, maxPrice,
     myPos, country, reloadTick]);
 
   const locate = useCallback(async (explicit = false) => {
@@ -249,7 +276,7 @@ export default function MapScreen() {
   }, []);
 
   const bottomReserve = MAP_BOTTOM_RESERVE + Math.max(0, insets?.bottom || 0);
-  const activeFilterCount = [cityId, minPrice, maxPrice, radiusKm > 0 ? "r" : ""]
+  const activeFilterCount = [cityId, subcategoryId, minPrice, maxPrice, radiusKm > 0 ? "r" : ""]
     .filter(Boolean).length;
   const emptyText = coverage && coverage.active_listings > 0 &&
     coverage.with_coordinates === 0
@@ -355,13 +382,30 @@ export default function MapScreen() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false}
           style={styles.chipsScroll} contentContainerStyle={styles.chipsRow}
           testID="map-category-chips">
-          {chip(t("كل الفئات"), !categoryId, () => setCategoryId(""), "map-category-all", null)}
+          {chip(t("كل الفئات"), !categoryId, () => { setCategoryId(""); setSubcategoryId(""); }, "map-category-all", null)}
           {categories.map((c) => chip(
-            c.name, categoryId === c.id, () => setCategoryId(c.id),
+            c.name, categoryId === c.id, () => { setCategoryId(c.id); setSubcategoryId(""); },
             `map-category-${c.key || c.id}`,
             MARKER_ICONS[categoryMarkerKind(c.key)] || MapPin,
           ))}
         </ScrollView>
+
+        {(() => {
+          const parent = categories.find((c) => c.id === categoryId);
+          if (!parent || !parent.subcategories.length) return null;
+          return (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}
+              style={styles.chipsScroll} contentContainerStyle={styles.chipsRow}
+              testID="map-subcategory-chips">
+              {chip(t("الفئة الفرعية"), !subcategoryId,
+                () => setSubcategoryId(""), "map-subcategory-all", null)}
+              {parent.subcategories.map((x) => chip(
+                x.name, subcategoryId === x.id,
+                () => setSubcategoryId(x.id),
+                `map-subcategory-${x.key || x.id}`, null))}
+            </ScrollView>
+          );
+        })()}
 
         {/* Clean secondary filters sheet */}
         {filtersOpen ? (
@@ -369,7 +413,7 @@ export default function MapScreen() {
             <View style={styles.filtersHead}>
               <Text style={styles.filtersTitle}>{t("الفلاتر")}</Text>
               <TouchableOpacity testID="map-filters-clear"
-                onPress={() => { setCityId(""); setMinPrice(""); setMaxPrice(""); setRadiusKm(0); }}
+                onPress={() => { setCityId(""); setSubcategoryId(""); setMinPrice(""); setMaxPrice(""); setRadiusKm(0); }}
                 accessibilityRole="button" style={styles.clearFiltersBtn}>
                 <Text style={styles.clearFiltersText}>{t("مسح كل الفلاتر")}</Text>
               </TouchableOpacity>

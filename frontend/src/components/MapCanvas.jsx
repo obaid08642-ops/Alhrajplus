@@ -129,6 +129,19 @@ export default function MapCanvas(props) {
       return undefined;
     }
     mapRef.current = map;
+    // Mounted inside hidden wizard steps / closed <details>, the
+    // container starts at 0x0 and MapLibre only tracks window
+    // resize: without this the pin map stayed blank/small when
+    // revealed. Observe the container itself.
+    let resizeObserver = null;
+    try {
+      if (typeof ResizeObserver === "function" && containerRef.current) {
+        resizeObserver = new ResizeObserver(() => {
+          try { map.resize(); } catch (_) {}
+        });
+        resizeObserver.observe(containerRef.current);
+      }
+    } catch (_) { resizeObserver = null; }
     map.on("error", () => setMapError("tiles"));
     map.on("load", () => setMapError(""));
     let moveTimer = null;
@@ -151,6 +164,7 @@ export default function MapCanvas(props) {
       }
     });
     return () => {
+      try { resizeObserver?.disconnect(); } catch (_) {}
       window.clearTimeout(moveTimer);
       markersRef.current.forEach((m) => { try { m.remove(); } catch (_) {} });
       markersRef.current = [];

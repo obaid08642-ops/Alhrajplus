@@ -1,4 +1,4 @@
-import { currencyLabelFor as rawCurrencyLabelFor, majorToMinor as rawMajorToMinor } from "../lib/currency";
+import { currencyLabelFor as rawCurrencyLabelFor, majorToMinor as rawMajorToMinor, minorToMajor as rawMinorToMajor } from "../lib/currency";
 import { cleanMapPins, countryCenter, isTimeoutError, mapParams, MAP_BOTTOM_RESERVE } from "@/lib/reelsMap";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
@@ -141,9 +141,6 @@ export function SearchPage() {
     const [searchError, setSearchError] = useState("");
     const [didYouMean, setDidYouMean] = useState("");
     const [retryNonce, setRetryNonce] = useState(0);
-    const [selectedId, setSelectedId] = useState("");
-    const [filtersOpen, setFiltersOpen] = useState(false);
-    const cardStripRef = useRef(null);
     const [saveBusy, setSaveBusy] = useState(false);
     const [showFilters, setShowFilters] = useState(false);
     const [total, setTotal] = useState(null);
@@ -314,8 +311,25 @@ export function SearchPage() {
                 if (safeCategoryKey && safeSubcategoryKey) params.subcategory = safeSubcategoryKey;
                 if (safeCategoryKey) Object.assign(params, cfParams(safeCfFilters));
                 // Browse contract is minor units; the inputs are major.
-                if (safeMinPrice) params.min_price = Math.round(Number(safeMinPrice) * 100);
-                if (safeMaxPrice) params.max_price = Math.round(Number(safeMaxPrice) * 100);
+                // Country-aware exponent: KWD/BHD/OMR are x1000, a
+                // hardcoded x100 filtered those markets 10x off.
+                // Inverted range is swapped, as the warning promises.
+                const loMajor = safeMinPrice && safeMaxPrice
+                    ? Math.min(Number(safeMinPrice), Number(safeMaxPrice))
+                    : Number(safeMinPrice || 0);
+                const hiMajor = safeMinPrice && safeMaxPrice
+                    ? Math.max(Number(safeMinPrice), Number(safeMaxPrice))
+                    : Number(safeMaxPrice || 0);
+                if (safeMinPrice || safeMaxPrice) {
+                    const loMinor = rawMajorToMinor(loMajor, safeCountry(country)) ?? Math.round(loMajor * 100);
+                    if (loMinor != null && (safeMinPrice || safeMaxPrice)) params.min_price = loMinor;
+                }
+                if (safeMaxPrice || safeMinPrice) {
+                    if (safeMaxPrice) {
+                        const hiMinor = rawMajorToMinor(hiMajor, safeCountry(country)) ?? Math.round(hiMajor * 100);
+                        if (hiMinor != null) params.max_price = hiMinor;
+                    }
+                }
                 if (safeSellerType) params.seller_type = safeSellerType;
                 if (verifiedOnly === true) { params.verified_only = true; params.seller_verified_only = true; }
                 if (phoneVerifiedOnly === true) params.phone_verified_only = true;
@@ -719,7 +733,7 @@ export function SearchPage() {
                             })}
                             {facets.price.min_minor !== null && facets.price.max_minor !== null && (
                                 <span data-testid="facet-price-range" className="text-[12px] font-arabic-body text-[var(--text-muted)]">
-                                    {tr("نطاق الأسعار")}: {Math.round(facets.price.min_minor / 100).toLocaleString(lang === "ar" ? "ar-EG" : "en-US")} - {Math.round(facets.price.max_minor / 100).toLocaleString(lang === "ar" ? "ar-EG" : "en-US")}
+                                    {tr("نطاق الأسعار")}: {Math.round(rawMinorToMajor(facets.price.min_minor, safeCountry(country)) ?? facets.price.min_minor / 100).toLocaleString(lang === "ar" ? "ar-EG" : "en-US")} - {Math.round(rawMinorToMajor(facets.price.max_minor, safeCountry(country)) ?? facets.price.max_minor / 100).toLocaleString(lang === "ar" ? "ar-EG" : "en-US")}
                                 </span>
                             )}
                         </div>
@@ -906,6 +920,9 @@ export function MapPage() {
     const [center, setCenter] = useState(null);
     const [coverage, setCoverage] = useState(null);
     const [retryNonce, setRetryNonce] = useState(0);
+    const [selectedId, setSelectedId] = useState("");
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const cardStripRef = useRef(null);
     const safeItems = cleanMapPins(items);
     const safeQuery = safeStr(query, 200);
     const safeMapCategories = cleanCategories(categories).filter((c) => c.key !== "all" && safeId(c.id));
@@ -973,8 +990,10 @@ export function MapPage() {
                 q: safeQuery,
                 bounds: near ? null : bounds,
                 near,
-                minPriceMinor: toMinor(minPrice),
-                maxPriceMinor: toMinor(maxPrice),
+                // Inverted range: swap instead of mapParams
+                // silently dropping both bounds.
+                minPriceMinor: (() => { const a = toMinor(minPrice), b = toMinor(maxPrice); return a !== undefined && b !== undefined ? Math.min(a, b) : a; })(),
+                maxPriceMinor: (() => { const a = toMinor(minPrice), b = toMinor(maxPrice); return a !== undefined && b !== undefined ? Math.max(a, b) : b; })(),
             });
             setLoading(true);
             setLoadError("");
@@ -1017,7 +1036,7 @@ export function MapPage() {
         : tr("لا توجد إعلانات بإحداثيات مطابقة في هذه المنطقة");
 
     const selectedItem = safeItems.find((it) => it.id === selectedId) || null;
-    const activeFilterCount = [cityId, subcategoryId, minPrice, maxPrice, radiusKm > 0 ? "r" : ""]
+    const activeFilterCount = [categoryId, safeQuery, cityId, subcategoryId, minPrice, maxPrice, radiusKm > 0 ? "r" : ""]
         .filter(Boolean).length;
     const mapSubcategories = (safeMapCategories
         .find((c) => safeId(c.id) === safeId(categoryId))?.subcategories || [])
@@ -1109,7 +1128,7 @@ export function MapPage() {
                         <div className="mb-3 flex items-center justify-between">
                             <span className="font-arabic text-[15px] font-black text-[var(--text)]">{tr("الفلاتر")}</span>
                             <button type="button" data-testid="map-filters-clear"
-                                onClick={() => { setCityId(""); setSubcategoryId(""); setMinPrice(""); setMaxPrice(""); setRadiusKm(0); }}
+                                onClick={() => { setCityId(""); setCategoryId(""); setSubcategoryId(""); setQuery(""); setMinPrice(""); setMaxPrice(""); setRadiusKm(0); }}
                                 className="min-h-9 rounded-full px-3 text-[13px] font-bold font-arabic text-[var(--primary-text)]">
                                 {tr("مسح كل الفلاتر")}
                             </button>
@@ -1125,7 +1144,7 @@ export function MapPage() {
                             </select>
                             <input aria-label={tr("أدنى سعر")} data-testid="map-min-price" type="number" inputMode="numeric" min="0" value={minPrice} onChange={(e) => setMinPrice(e.target.value.slice(0, 12))} placeholder={tr("أدنى سعر")} className="min-h-12 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 text-[14px] font-arabic text-[var(--text)] outline-none" />
                             <input aria-label={tr("أعلى سعر")} data-testid="map-max-price" type="number" inputMode="numeric" min="0" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value.slice(0, 12))} placeholder={tr("أعلى سعر")} className="min-h-12 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 text-[14px] font-arabic text-[var(--text)] outline-none" />
-                            <select aria-label={tr("نطاق المسافة")} data-testid="map-radius-filter" value={radiusKm} onChange={(e) => setRadiusKm(Number(e.target.value) || 0)} className="col-span-2 min-h-12 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 text-[14px] font-arabic text-[var(--text)]">
+                            <select aria-label={tr("نطاق المسافة")} data-testid="map-radius-filter" value={radiusKm} onChange={(e) => { const km = Number(e.target.value) || 0; setRadiusKm(km); if (km > 0 && !safeMyPos) locate(); }} className="col-span-2 min-h-12 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 text-[14px] font-arabic text-[var(--text)]">
                                 <option value={0}>{tr("كل المسافات")}</option>
                                 {[5, 10, 25, 50, 100].map((km) => <option key={km} value={km}>{km} {tr("كم")}</option>)}
                             </select>

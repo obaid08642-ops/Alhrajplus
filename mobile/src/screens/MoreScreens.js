@@ -2,7 +2,7 @@
  * Search + Category browsing + Notifications + Static pages — bundle of
  * lightweight screens to bring the mobile app to feature parity with the web.
  */
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { showFeedback } from "../feedbackStore";
 import { SUPPORT_EMAIL, CONTACT_EMAIL } from "../siteConfig";
 import { View, Text, FlatList, TouchableOpacity, Pressable, StyleSheet, ScrollView, ActivityIndicator, TextInput, Linking, Share } from "react-native";
@@ -20,6 +20,7 @@ import { MessageCircle, MessageSquare, HelpCircle, Bell, FileText, Megaphone, Sp
 import { routeFromUrl, onNotificationReceived, getPushPermissionState } from "../notifications";
 import { resolveIntentKeys, intentHeading } from "../intentResolve";
 import { toLatinDigits } from "../latinDigits";
+import { listingPageState, nextListingPageParams, appendUniqueById, LISTINGS_PAGE_LIMIT } from "../cursorPaging";
 // --- watch-0442 hardening helpers (correct-data behaviour preserved) ---
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const arrOf = (v) => (Array.isArray(v) ? v : []);
@@ -151,6 +152,10 @@ export function CategoryListingsScreen({
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [heading, setHeading] = useState("");
+  const [loadError, setLoadError] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const pageRef = useRef({ params: null, cursor: null, page: 1 });
   useEffect(() => {
     setHeading("");
     if (!categoryKey) {
@@ -198,24 +203,30 @@ export function CategoryListingsScreen({
       if (!alive) return undefined;
       setHeading(textOf(keys.heading, 200));
       const sub = sector ? keys.sectorKey : subcategory;
-      return api.get("/listings", {
-        params: {
-          category: categoryKey,
-          // S5 CityCategory deep link: slug is the city node id;
-          // without it this screen showed the whole country.
-          ...(slug ? { city_id: slug } : {}),
-          ...(sub ? { subcategory: sub } : {}),
-          ...(keys.brandKey ? { "cf[brand]": keys.brandKey } : {}),
-          ...(keys.modelKey ? { "cf[model]": keys.modelKey } : {}),
-          limit: 30
-        }
-      });
+      const params = {
+        category: categoryKey,
+        // S5 CityCategory deep link: slug is the city node id;
+        // without it this screen showed the whole country.
+        ...(slug ? { city_id: slug } : {}),
+        ...(sub ? { subcategory: sub } : {}),
+        ...(keys.brandKey ? { "cf[brand]": keys.brandKey } : {}),
+        ...(keys.modelKey ? { "cf[model]": keys.modelKey } : {}),
+        limit: LISTINGS_PAGE_LIMIT
+      };
+      pageRef.current = { params, cursor: null, page: 1 };
+      return api.get("/listings", { params });
     }).then(({
       data
     } = {}) => {
-      if (alive && data) setItems(rowsOf(recOf(data).items));
+      if (alive && data) {
+        const state = listingPageState(data, { limit: LISTINGS_PAGE_LIMIT });
+        setItems(rowsOf(state.items));
+        setHasMore(state.hasMore);
+        pageRef.current.cursor = state.nextCursor;
+        setLoadError(false);
+      }
     }).catch(() => {
-      if (alive) setItems([]);
+      if (alive) { setItems([]); setHasMore(false); setLoadError(true); }
     }).finally(() => {
       if (alive) setLoading(false);
     });
@@ -223,6 +234,23 @@ export function CategoryListingsScreen({
       alive = false;
     };
   }, [categoryKey, slug, subcategory, brand, model, sector, intentKind, dataVersion, lang]);
+  const loadMore = useCallback(async () => {
+    const base = pageRef.current;
+    if (loadingMore || !hasMore || !base.params) return;
+    setLoadingMore(true);
+    try {
+      const next = nextListingPageParams(
+        { limit: LISTINGS_PAGE_LIMIT, cursor: base.cursor, page: base.page });
+      const { data } = await api.get("/listings",
+        { params: { ...base.params, ...next } });
+      const state = listingPageState(data,
+        { limit: LISTINGS_PAGE_LIMIT, loaded: items.length });
+      setItems((prev) => appendUniqueById(prev, rowsOf(state.items)));
+      setHasMore(state.hasMore);
+      pageRef.current = { ...base, cursor: state.nextCursor, page: base.page + 1 };
+    } catch (_) { setLoadError(true); }
+    finally { setLoadingMore(false); }
+  }, [hasMore, items.length, loadingMore]);
   const renderListing = useCallback(({
     item
   }) => <View style={{
@@ -238,10 +266,10 @@ export function CategoryListingsScreen({
             {loading ? <View style={s.center}><ActivityIndicator color={palette.primary} size="large" /></View> : <FlatList data={items} keyExtractor={item => idOf(recOf(item).id)} numColumns={2} contentContainerStyle={{
       padding: 8,
       paddingBottom: 130
-    }} renderItem={renderListing} ListEmptyComponent={<View style={{
+    }} renderItem={renderListing} onEndReached={loadMore} onEndReachedThreshold={0.4} ListFooterComponent={loadingMore ? <ActivityIndicator color={palette.primary} /> : null} ListEmptyComponent={<View style={{
       padding: 40,
       alignItems: "center"
-    }}><Text style={s.muted}>{t("لا توجد إعلانات في هذا التصنيف")}</Text></View>} {...FLAT_PERF} />}
+    }}><Text style={s.muted}>{loadError ? t("تعذر تحميل البيانات، اسحب للتحديث") : t("لا توجد إعلانات في هذا التصنيف")}</Text></View>} {...FLAT_PERF} />}
         </View>;
 }
 
@@ -1030,7 +1058,16 @@ export function FollowingScreen({
       data
     }) => {
       const d = { categories: rowsOf(recOf(data).categories, "category"), sellers: rowsOf(recOf(data).sellers, "seller_id"), locations: rowsOf(recOf(data).locations, "location_id"), totals: recOf(recOf(data).totals) }; setData(d);
-      setFollowOffset(50); setFollowTotal(countOf(recOf(data).total));
+      setFollowOffset(50);
+      // total sums three independently-paged lists: keying the
+      // load-more button off the sum showed it when every list was
+      // already complete (40 sellers + 40 categories). The longest
+      // list decides whether another page exists.
+      const totals0 = recOf(recOf(data).totals);
+      setFollowTotal(Math.max(countOf(totals0.categories),
+        countOf(totals0.sellers), countOf(totals0.locations),
+        countOf(recOf(data).total) && !Object.keys(totals0).length
+          ? countOf(recOf(data).total) : 0));
       // Fetch seller details in parallel so we can show real names.
       const ids = stringsOf(d.sellers.map(x => x.seller_id), 128).filter((x) => idOf(x));
       if (ids.length) {
@@ -1179,7 +1216,9 @@ export function FollowingScreen({
             totals: recOf(recOf(more).totals),
           }));
           setFollowOffset(followOffset + 50);
-          setFollowTotal(countOf(recOf(more).total));
+          const totals1 = recOf(recOf(more).totals);
+          setFollowTotal(Math.max(countOf(totals1.categories),
+            countOf(totals1.sellers), countOf(totals1.locations)));
         } catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الطلب.")); }
       }} style={{ margin: 16, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: palette.border, alignItems: "center" }}>
                 <Text style={{ fontWeight: "800", color: palette.text }}>{t("عرض المزيد")}</Text>

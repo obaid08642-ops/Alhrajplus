@@ -325,7 +325,8 @@ function encodeJsonSegment(obj) {
 }
 
 export async function signSessionJwt(
-  { sub, country, role = 'user', sid = null, type = 'access' },
+  { sub, country, role = 'user', sid = null, type = 'access',
+    scope = null },
   signingKey,
   { nowMs, ttlSeconds = SESSION_ACCESS_TTL_SECONDS } = {},
 ) {
@@ -340,6 +341,12 @@ export async function signSessionJwt(
     exp: iat + ttlSeconds,
     jti: crypto.randomUUID(),
     ...(sid ? { sid } : {}),
+    // WS tickets (type 'ws') carry one bound scope, e.g.
+    // 'chat:<conversation_id>' / 'auction:<listing_id>', so a
+    // ticket leaked from a socket URL opens nothing else and
+    // expires in a minute; it is never an access/refresh token
+    // (expectedType checks reject it on every API surface).
+    ...(scope ? { scope } : {}),
   };
   const signingInput = encodeJsonSegment(header) + '.' + encodeJsonSegment(payload);
   const key = await hmacKey(signingKey);
@@ -389,6 +396,7 @@ export async function verifySessionJwt(token, signingKey, { nowMs, expectedType 
     return fail('not_yet_valid');
   }
   if (payload.sid !== undefined && (typeof payload.sid !== 'string' || payload.sid.length > 128)) return fail('malformed');
+  if (payload.scope !== undefined && (typeof payload.scope !== 'string' || payload.scope.length > 256)) return fail('malformed');
   if (payload.country !== undefined && !SUPPORTED_COUNTRIES.includes(payload.country)) return fail('malformed');
   if (payload.role !== undefined && !['user', 'moderator', 'admin'].includes(payload.role)) return fail('malformed');
   return { ok: true, reason: 'ok', claims: payload };
@@ -566,6 +574,13 @@ async function pbkdf2(password, salt, iterations) {
   return new Uint8Array(bits);
 }
 export async function hashPassword(password, iterations = PASSWORD_PBKDF2_ITERATIONS) {
+  // Workers WebCrypto ceiling is 100k deriveBits iterations:
+  // anything else throws on the platform. Never mint a hash this
+  // runtime cannot verify; a caller asking for another count
+  // gets the one supported count, stated in the stored format.
+  if (iterations !== PASSWORD_PBKDF2_ITERATIONS) {
+    iterations = PASSWORD_PBKDF2_ITERATIONS;
+  }
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const hash = await pbkdf2(password, salt, iterations);
   return `pbkdf2-sha256$${iterations}$${b64(salt)}$${b64(hash)}`;
@@ -575,11 +590,18 @@ export async function verifyPassword(password, stored) {
   const parts = stored.split('$');
   if (parts.length !== 4 || parts[0] !== 'pbkdf2-sha256') return false;
   const iterations = Number(parts[1]);
-  if (!Number.isInteger(iterations) || iterations < 100000 || iterations > 2000000) return false;
+  // Above the Workers 100k ceiling deriveBits throws; a stored
+  // hash from an external verifier at a higher count cannot be
+  // verified here and must fail as a clean mismatch, never a
+  // 500 (and never silently weakened).
+  if (!Number.isInteger(iterations) ||
+      iterations !== PASSWORD_PBKDF2_ITERATIONS) return false;
   let salt; let expected;
   try { salt = unb64(parts[2]); expected = unb64(parts[3]); } catch { return false; }
   if (salt.length < 16 || expected.length !== 32) return false;
-  const actual = await pbkdf2(password, salt, iterations);
+  let actual;
+  try { actual = await pbkdf2(password, salt, iterations); }
+  catch { return false; }
   let diff = 0;
   for (let i = 0; i < 32; i += 1) diff |= actual[i] ^ expected[i];
   return diff === 0;

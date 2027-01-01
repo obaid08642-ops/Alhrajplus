@@ -210,6 +210,8 @@ export default function ListingDetailScreen({
   const [categories, setCategories] = useState([]);
   const [sellerResponseTime, setSellerResponseTime] = useState(null);
   const [loadError, setLoadError] = useState(false);
+  const [notFound, setNotFound] = useState(false);
+  const loadedIdRef = useRef(null);
   const [reloadKey, setReloadKey] = useState(0);
   const carouselRef = useRef(null);
   const scrollRef = useRef(null);
@@ -218,11 +220,35 @@ export default function ListingDetailScreen({
   const [commentsY, setCommentsY] = useState(null);
   const [questionsY, setQuestionsY] = useState(null);
   const SCREEN_W = clampOf(recOf(useWindowDimensions()).width, 0, 10000);
+  // Post-738 parity (web #737): navigate("ListingDetail", {id})
+  // from a similar card reuses THIS screen instance with new
+  // params, so per-listing state leaked across listings -- a
+  // comment/offer/report draft typed on listing A sat ready to
+  // post on listing B, and A's fav/follow/phone state showed on B.
+  // Reset everything listing-scoped when the id actually changes
+  // (not on language change or resume-after-login, same id).
   useEffect(() => {
-    setRevealedPhone("");
-    setNumberShown(false);
+    if (loadedIdRef.current === id) return;
+    const first = loadedIdRef.current === null;
+    loadedIdRef.current = id;
+    setRevealedPhone(""); setNumberShown(false); setRevealBusy(false);
+    if (first) return;
+    setListing(null); setSimilar([]); setNeighbors(null); setBadge(null);
+    setActiveImg(0); setZoomImg(null); setShow3D(false);
+    setFollowing(false); setWatching(false); setFav(false);
+    setPriceAlertOpen(false); setPriceAlertVal("");
+    setShowApply(false); setMoreOpen(false);
+    setOfferOpen(false); setOfferVal(""); setOfferMessage("");
+    setShowViewing(false); setShowUpgrade(false);
+    setComments([]); setCommentsTotal(null); setCommentText("");
+    setCommentClientId(""); setReplyTo(null); setCommentError("");
+    setReportDialog(null); setSellerResponseTime(null);
+    setLoadError(false); setNotFound(false);
+    setCommentsY(null); setQuestionsY(null);
+    try { scrollRef.current?.scrollTo({ y: 0, animated: false }); } catch (_) {}
   }, [id]);
   useEffect(() => {
+    let alive = true;
     (async () => {
       try {
         // The primary listing renders as soon as it arrives. Similar
@@ -231,7 +257,8 @@ export default function ListingDetailScreen({
         // back button) behind the slowest auxiliary request, up to the
         // 20-second API timeout per leg.
         const l = await api.get(`/listings/${encId(id)}`, { params: { lang } });
-        setLoadError(false);
+        if (!alive) return;
+        setLoadError(false); setNotFound(false);
         setListing(recOf(l.data));
         // Language changes reload only the localized copy; they are not new
         // listing views and must not inflate analytics or view counters.
@@ -240,18 +267,23 @@ export default function ListingDetailScreen({
           viewedListingId.current = l.data.id;
           trackEvent("listing_view", { listing_id: l.data.id, category: l.data.category, country_code: l.data.country_code });
         }
-        api.get(`/listings/${encId(id)}/similar`, { params: { country_code: l.data.country_code } }).then(({ data }) => setSimilar(rowsOf(Array.isArray(data) ? data : recOf(data).items))).catch(() => setSimilar([]));
-        api.get(`/ai/price-badge/${encId(id)}`).then(({ data }) => setBadge(recOf(data))).catch(() => setBadge(null));
-        api.get(`/listings/${encId(id)}/comments`, { params: { limit: 50, offset: 0 } }).then(({ data }) => { setComments(rowsOf(Array.isArray(data) ? data : recOf(data).items)); setCommentsTotal(Number.isInteger(recOf(data).total) ? recOf(data).total : null); }).catch(() => setCommentError(t("تعذر تحميل التعليقات")));
+        api.get(`/listings/${encId(id)}/similar`, { params: { country_code: l.data.country_code } }).then(({ data }) => { if (alive) setSimilar(rowsOf(Array.isArray(data) ? data : recOf(data).items)); }).catch(() => { if (alive) setSimilar([]); });
+        api.get(`/ai/price-badge/${encId(id)}`).then(({ data }) => { if (alive) setBadge(recOf(data)); }).catch(() => { if (alive) setBadge(null); });
+        api.get(`/listings/${encId(id)}/comments`, { params: { limit: 50, offset: 0 } }).then(({ data }) => { if (!alive) return; setComments(rowsOf(Array.isArray(data) ? data : recOf(data).items)); setCommentsTotal(Number.isInteger(recOf(data).total) ? recOf(data).total : null); }).catch(() => { if (alive) setCommentError(t("تعذر تحميل التعليقات")); });
         // Fire-and-forget only on the first load; switching language must not
         // generate an additional recent-view event.
         if (firstLocalizedLoad) api.post(`/listings/${encId(id)}/view`).catch(() => {});
-      } catch {
+      } catch (e) {
+        if (!alive) return;
         // Stay on screen with a retry instead of alert-and-goBack: the
         // user keeps context and can retry or leave via the back button.
+        // A 404 (deleted listing, e.g. from a notification) is not a
+        // transient failure: say so instead of offering endless retry.
+        if (e?.response?.status === 404) setNotFound(true);
         setLoadError(true);
       }
     })();
+    return () => { alive = false; };
   }, [id, lang, reloadKey]);
 
   useEffect(() => {
@@ -384,7 +416,7 @@ export default function ListingDetailScreen({
   >
     <ChevronRight size={24} color={palette.onMedia} strokeWidth={2.6} />
   </TouchableOpacity>;
-  if (!listing && loadError) return <View style={{ flex: 1, backgroundColor: palette.bg, justifyContent: "center" }} testID="listing-detail-error">{backButton}<ErrorState title={t("تعذر تحميل الإعلان")} retryLabel={t("إعادة المحاولة")} testID="listing-detail-retry" onRetry={() => { setLoadError(false); setReloadKey(k => k + 1); }} /></View>;
+  if (!listing && loadError) return <View style={{ flex: 1, backgroundColor: palette.bg, justifyContent: "center" }} testID="listing-detail-error">{backButton}<ErrorState title={notFound ? t("الإعلان غير موجود") : t("تعذر تحميل الإعلان")} retryLabel={t("إعادة المحاولة")} testID="listing-detail-retry" onRetry={() => { setLoadError(false); setNotFound(false); setReloadKey(k => k + 1); }} /></View>;
   if (!listing) return <View style={{ flex: 1, backgroundColor: palette.bg }} testID="listing-detail-loading-skeleton">{backButton}<View testID="listing-detail-loading"><Skeleton variant="card" /><View style={{ paddingHorizontal: 14, gap: 10 }}><Skeleton variant="text" lines={3} /><Skeleton variant="list" lines={2} /></View></View></View>;
   const isOwner = user && user.id === listing.user_id;
   // Sample listing (is_demo=1): labeled sample, never for sale —

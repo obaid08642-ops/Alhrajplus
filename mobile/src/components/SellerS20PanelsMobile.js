@@ -6,6 +6,7 @@ import api from "../api";
 import { useI18n } from "../I18nContext";
 import { colors, shadow } from "../theme";
 import { useThemeMode } from "../ThemeContext";
+import { showFeedback } from "../feedbackStore";
 
 // S20 mobile mirror: unified leads, conversion, quality, bulk renew,
 // free store team, store share link. All free.
@@ -193,7 +194,7 @@ export default function SellerS20PanelsMobile() { const { palette } = useThemeMo
                 {!!shareUrl && (
                     <TouchableOpacity style={s.btn} accessibilityRole="button"
                         testID="store-share-btn"
-                        onPress={() => Share.share({ message: shareUrl, url: shareUrl }).catch(() => {})}>
+                        onPress={() => Share.share({ message: shareUrl, url: shareUrl }).catch(() => showFeedback(t("خطأ"), t("تعذر المشاركة؛ انسخ الرابط يدوياً.")))}>
                         <Text style={s.btnText}>{t("مشاركة / نسخ الرابط")}</Text>
                     </TouchableOpacity>
                 )}

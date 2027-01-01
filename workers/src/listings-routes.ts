@@ -9,7 +9,9 @@
 // table, never from the client body. Guest browse/search/detail need no
 // account; publish/edit/delete/renew/reveal/mine require a session.
 import { applyAdminMfaDowngrade } from './admin-gate.ts';
-import { DEMO_LISTING_CODE, isDemoListing } from './demo-guard.ts';
+import {
+  DEMO_LISTING_CODE, isDemoListing, isMissingDemoColumn,
+} from './demo-guard.ts';
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { CACHE_TIERS } from './public-cache.mjs';
@@ -403,7 +405,14 @@ async function stampDemoFlags(
       const flag = demo.get(row.id);
       if (flag !== undefined) row.is_demo = flag;
     }
-  } catch { /* pre-0020: no demo marking exists to stamp */ }
+  } catch (err) {
+    // Pre-0020: no demo marking exists to stamp. Any other read
+    // failure fails closed: label the page sample rather than
+    // risk an unlabeled sample card (badge law).
+    if (!isMissingDemoColumn(err)) {
+      for (const row of rows) row.is_demo = 1;
+    }
+  }
 }
 const safeEncodeCursor = (payload: Parameters<typeof encodeCursor>[0]): string | null => {
   try {
@@ -2154,16 +2163,22 @@ async function listingDetail(
   }, safeCount(activeRow?.n));
   const condition = conditionBlock(detailAttrs,
     typeof row.category_slug === 'string' ? row.category_slug : null);
+  // If the stamps read failed entirely, the shared guard decides:
+  // only pre-0020 fails open, a transient failure labels the page
+  // sample instead of presenting a possible sample as real.
+  const demoFlag = stamps
+    ? (stamps.is_demo === 1 ? 1 : 0)
+    : (await isDemoListing(db, country, row.id) ? 1 : 0);
   const detailKeys: Record<string, unknown> = {
     // Sample-listing badge: detail stamps already read is_demo
     // (0020); emit it so web/mobile label the page and disable
     // contact/offer/bid instead of presenting a sample as real.
-    is_demo: stamps?.is_demo === 1 ? 1 : 0,
+    is_demo: demoFlag,
     availability_confirmed_at: isoOrNull(row.availability_confirmed_at),
     confirmed_available_at: confirmedAvailableAt({
       status: row.status, expires_at: row.expires_at,
       availability_confirmed_at: row.availability_confirmed_at ?? null,
-      is_demo: stamps?.is_demo ?? 0,
+      is_demo: demoFlag,
     }, now),
     seller_vacation: sellerVacationBlock(vacation, now),
     seller_verification: sellerVerificationBlock({
@@ -2468,7 +2483,10 @@ async function computePricePercentileJson(
           base + 'AND l.is_demo = 0 ' + tail).bind(...binds)
           .all<{ seller_id: string; price_minor: number }>();
         rows = safeRows(found?.results);
-      } catch {
+      } catch (err) {
+        // Only pre-0020 may drop the demo exclusion; a transient
+        // failure must not let samples move the percentile.
+        if (!isMissingDemoColumn(err)) return null;
         const found = await db.prepare(base + tail).bind(...binds)
           .all<{ seller_id: string; price_minor: number }>();
         rows = safeRows(found?.results);
@@ -2641,7 +2659,8 @@ async function duplicateIdentifierSignal(
           base + 'AND l.is_demo = 0 LIMIT 50').bind(...binds)
           .all<{ created_at: unknown }>();
         rows = safeRows(found?.results);
-      } catch {
+      } catch (err) {
+        if (!isMissingDemoColumn(err)) return null;
         const found = await db.prepare(base + 'LIMIT 50')
           .bind(...binds).all<{ created_at: unknown }>();
         rows = safeRows(found?.results);
@@ -3547,7 +3566,11 @@ export async function sweepSavedSearchAlerts(
       const found = await db.prepare(base + 'AND l.is_demo = 0 ' + tail)
         .bind(now, cutoff, cutoff).all<Record<string, unknown>>();
       rows = safeRows(found?.results);
-    } catch {
+    } catch (err) {
+      // Only pre-0020 may drop the demo exclusion; otherwise the
+      // sweep alerts on samples. Fail closed: sweep nothing now,
+      // the next cron retries.
+      if (!isMissingDemoColumn(err)) return totals;
       const found = await db.prepare(base + tail)
         .bind(now, cutoff, cutoff).all<Record<string, unknown>>();
       rows = safeRows(found?.results);
@@ -4142,7 +4165,7 @@ export async function maybeAutoApprove(
       flagsJson, now, input.id, input.country, input.sellerId)
       .run();
     if (changesOf(updated) <= 0) return false;
-    const row = await loadListing(db, input.id);
+    const row = await loadListing(db, input.id, input.country);
     if (row) {
       await indexNowHook(env, db, input.country, row);
       await dispatchIfActive(env, db, row);
@@ -4594,12 +4617,12 @@ async function createListing(request: Request, env: Env): Promise<Response> {
   if (taxonomy.error) return taxonomy.error;
   if (value.client_id) {
     const existing = await actor.db
-      .prepare('SELECT id FROM listings WHERE seller_id = ? AND client_id = ? AND deleted_at IS NULL')
-      .bind(actor.user.id, value.client_id)
+      .prepare('SELECT id FROM listings WHERE seller_id = ? AND client_id = ? AND country_code = ? AND deleted_at IS NULL')
+      .bind(actor.user.id, value.client_id, country)
       .first<{ id: string }>();
     if (existing) {
       if (cleanId(existing.id) === null) return internalError();
-      const row = await loadListing(actor.db, existing.id);
+      const row = await loadListing(actor.db, existing.id, country);
       if (!row) return listingNotFound();
       return jsonNoStore({ ...publicListing(row), deduped: true,
         risk_summary: await storedRiskSummary(
@@ -4745,21 +4768,21 @@ async function createListing(request: Request, env: Env): Promise<Response> {
       // Concurrent retry lost the unique race: replay the winner.
       if (!value.client_id || !/unique|constraint/i.test(String((err as Error)?.message ?? err))) throw err;
       const winner = await actor.db
-        .prepare('SELECT id FROM listings WHERE seller_id = ? AND client_id = ?')
-        .bind(actor.user.id, value.client_id)
+        .prepare('SELECT id FROM listings WHERE seller_id = ? AND client_id = ? AND country_code = ?')
+        .bind(actor.user.id, value.client_id, country)
         .first<{ id: string }>();
       if (!winner || cleanId(winner.id) === null) throw err;
       return { meta: { changes: 0 }, dedupedId: winner.id };
     });
   const dedupedRow = value.client_id
     ? await actor.db
-        .prepare('SELECT id FROM listings WHERE seller_id = ? AND client_id = ?')
-        .bind(actor.user.id, value.client_id)
+        .prepare('SELECT id FROM listings WHERE seller_id = ? AND client_id = ? AND country_code = ?')
+        .bind(actor.user.id, value.client_id, country)
         .first<{ id: string }>()
     : null;
   if (dedupedRow && dedupedRow.id !== id) {
     if (cleanId(dedupedRow.id) === null) return internalError();
-    const row = await loadListing(actor.db, dedupedRow.id);
+    const row = await loadListing(actor.db, dedupedRow.id, country);
     if (!row) return listingNotFound();
     return jsonNoStore({ ...publicListing(row), deduped: true,
       risk_summary: riskSummaryForPublish(
@@ -4790,7 +4813,7 @@ async function createListing(request: Request, env: Env): Promise<Response> {
     flagsJson: createDecision.flagsJson,
     contentChecked: riskFields.contentChecked, priorFlagsJson: null,
   });
-  const row = await loadListing(actor.db, id);
+  const row = await loadListing(actor.db, id, actor.user.country_code);
   if (!row) return internalError();
   return jsonNoStore({ ...publicListing(row),
     ...(giveawayGate.giveaway ? {
@@ -4811,23 +4834,32 @@ async function createListing(request: Request, env: Env): Promise<Response> {
       riskFields, riskSignalsJson) }, 201);
 }
 
-export async function loadListing(db: D1Database, id: string): Promise<ListingJoinRow | null> {
+export async function loadListing(
+  db: D1Database, id: string, country?: string,
+): Promise<ListingJoinRow | null> {
   if (cleanId(id) === null || typeof db?.prepare !== 'function') return null;
+  // Country is part of identity (100% isolation): every caller that
+  // knows the acting country must pass it, so a same-seller row
+  // filed under another country is indistinguishable from missing
+  // instead of editable/copyable through this country's session.
+  const fenced = typeof country === 'string' && country.length > 0;
   const row = await db
     .prepare(
       `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id ` +
-        'WHERE l.id = ? AND l.deleted_at IS NULL',
+        'WHERE l.id = ? AND l.deleted_at IS NULL' +
+        (fenced ? ' AND l.country_code = ?' : ''),
     )
-    .bind(id)
+    .bind(...(fenced ? [id, country] : [id]))
     .first<ListingJoinRow>();
-  return listingRowSane(row) && row.id === id ? row : null;
+  return listingRowSane(row) && row.id === id &&
+    (!fenced || row.country_code === country) ? row : null;
 }
 
 async function loadOwnedListing(
   actor: Actor,
   id: string,
 ): Promise<ListingJoinRow | { error: Response }> {
-  const row = await loadListing(actor.db, id);
+  const row = await loadListing(actor.db, id, actor.user.country_code);
   // Non-owner and missing are indistinguishable (no existence oracle).
   if (!row || row.seller_id !== actor.user.id) return { error: listingNotFound() };
   return row;
@@ -5050,7 +5082,7 @@ async function editListing(
         flagsJson: editDecision.flagsJson,
         contentChecked: riskFields.contentChecked, priorFlagsJson,
       });
-  const row = await loadListing(actor.db, id);
+  const row = await loadListing(actor.db, id, actor.user.country_code);
   if (!row) return internalError();
   if (existing.status === 'active' && row.status !== 'active') {
     // Was public, this edit held it for re-moderation: recrawl so
@@ -5145,7 +5177,7 @@ async function archiveListing(
   if (effective === 'active') {
     await indexNowHook(env, actor.db, existing.country_code, existing);
   }
-  const row = await loadListing(actor.db, id);
+  const row = await loadListing(actor.db, id, actor.user.country_code);
   if (!row) return internalError();
   return jsonNoStore({ ...publicListing(row), status: 'archived',
     is_archived: true, archived_at: now,
@@ -5228,7 +5260,7 @@ async function restoreListing(
       contentChecked: true, priorFlagsJson: null,
     });
   }
-  const row = await loadListing(actor.db, id);
+  const row = await loadListing(actor.db, id, actor.user.country_code);
   if (!row) return internalError();
   return jsonNoStore(publicListing(row));
 }
@@ -5296,7 +5328,7 @@ async function copyListing(
     riskLevel: null, flagsJson: null, contentChecked: false,
     priorFlagsJson: null,
   });
-  const row = await loadListing(actor.db, newId);
+  const row = await loadListing(actor.db, newId, actor.user.country_code);
   if (!row) return internalError();
   return jsonNoStore({ ...publicListing(row), copied_from: id }, 201);
 }
@@ -5551,7 +5583,7 @@ async function ownerAction(
     }
     return errorJson(409, 'version_conflict', 'version_conflict');
   }
-  let row = await loadListing(actor.db, id);
+  let row = await loadListing(actor.db, id, actor.user.country_code);
   if (!row) return internalError();
   if (to === 'pending_review' &&
       (action === 'publish' || action === 'republish' || riskHeld)) {
@@ -5573,7 +5605,7 @@ async function ownerAction(
       flagsJson: stored?.moderation_flags_json ?? null,
       contentChecked: true, priorFlagsJson: null,
     });
-    row = await loadListing(actor.db, id);
+    row = await loadListing(actor.db, id, actor.user.country_code);
     if (!row) return internalError();
     return jsonNoStore(publicListing(row));
   }
@@ -5618,7 +5650,7 @@ async function moderateListing(
   }
   const reason =
     typeof body.reason === 'string' && body.reason.length <= 500 ? body.reason : null;
-  const row = await loadListing(actor.db, id);
+  const row = await loadListing(actor.db, id, actor.user.country_code);
   // Moderation is country-scoped and never self-service: a foreign
   // moderator, or the seller wearing a moderator hat, gets the same
   // 404 as a missing listing.
@@ -5677,7 +5709,7 @@ async function moderateListing(
   if (changesOf(moderated) === 0) {
     return errorJson(409, 'version_conflict', 'version_conflict');
   }
-  const updated = await loadListing(actor.db, id);
+  const updated = await loadListing(actor.db, id, actor.user.country_code);
   if (!updated) return internalError();
   if (to === 'active') {
     await indexNowHook(env, actor.db, row.country_code, updated);
@@ -6269,7 +6301,9 @@ async function similarListings(
     const found = await db.prepare(poolSql(true))
       .bind(...poolBinds).all<ListingJoinRow>();
     pool = safeRows<ListingJoinRow>(found?.results).slice(0, 300);
-  } catch {
+  } catch (err) {
+    // Only pre-0020 may drop the demo exclusion from similar.
+    if (!isMissingDemoColumn(err)) throw err;
     const found = await db.prepare(poolSql(false))
       .bind(...poolBinds).all<ListingJoinRow>();
     pool = safeRows<ListingJoinRow>(found?.results).slice(0, 300);
