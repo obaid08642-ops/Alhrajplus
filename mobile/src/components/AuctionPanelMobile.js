@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
 import { toLatinDigits } from "../latinDigits";
 import { bidSummary, confirmWith } from "../bidGuard";
-import { View, Text, TouchableOpacity, TextInput, StyleSheet } from "react-native";
+import { View, Text, TouchableOpacity, TextInput, StyleSheet, AppState } from "react-native";
 import { Gavel, Clock, Users, Zap, ShieldCheck, ShieldAlert, BadgeCheck } from "lucide-react-native";
 import api from "../api";
 import { colors } from "../theme";
@@ -298,6 +298,9 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
   // ({auction}) and the masked bid history ({bids}) in the new contract.
   const refresh = () => {
     if (!listingId) return Promise.resolve();
+    // 4s bids poll must not spend requests while backgrounded
+    // (manual refreshes after a bid happen in the foreground).
+    if (AppState.currentState !== "active") return Promise.resolve();
     const seq = ++pollSeqRef.current; // sequence race guard: stale poll never overwrites newer
     return api.get(`/auctions/${encodeURIComponent(listingId)}/bids`, { retry: false })
       .then((res) => {

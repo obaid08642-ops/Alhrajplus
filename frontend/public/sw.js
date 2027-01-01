@@ -280,6 +280,13 @@ async function semiStaticFetch(event, req) {
 }
 function isPublicApiGet(req, url) {
     if (req.method !== "GET") return false;
+    // The API may be same-origin (/api via the Pages proxy) or
+    // api.shaary.net (REACT_APP_BACKEND_URL / runtime config) --
+    // the semi-static lane already allows both, but this lane was
+    // only reached for same-origin requests, so the offline read
+    // cache was dead whenever the bundle pointed at the API host.
+    if (url.origin !== self.location.origin
+        && url.hostname !== "api.shaary.net") return false;
     try { if (req.headers.get("authorization")) return false; } catch (_) { return false; }
     if (/[?#&](token|password|otp|secret)=/i.test(url.search)) return false;
     return PUBLIC_API_RE.test(url.pathname);
@@ -338,6 +345,24 @@ self.addEventListener("fetch", (event) => {
         event.respondWith(semiStaticFetch(event, req));
         return;
     }
+    if (isPublicApiGet(req, url)) {
+        event.respondWith((async () => {
+            const cache = await caches.open(READ_CACHE);
+            try {
+                const res = await fetch(req);
+                if (res && res.ok && isStorablePublic(res)) {
+                    cache.put(req, await stampedCopy(res)).then(() => trimCache(READ_CACHE, READ_CACHE_MAX)).catch(() => {});
+                }
+                return res;
+            } catch (_) {
+                const hit = await cache.match(req, { ignoreVary: true });
+                if (hit) return hit; // stamped x-shaary-cached-at; UI shows last-updated
+                throw _;
+            }
+        })());
+        return;
+    }
+
     if (url.origin !== self.location.origin) {
         // Cross-origin listing/chat images only (media CDN): cached
         // with the same cap; API/data cross-origin passes untouched.
@@ -377,24 +402,6 @@ self.addEventListener("fetch", (event) => {
                 return res;
             }).catch(() => null);
             return hit || (await network) || Response.error();
-        })());
-        return;
-    }
-
-    if (isPublicApiGet(req, url)) {
-        event.respondWith((async () => {
-            const cache = await caches.open(READ_CACHE);
-            try {
-                const res = await fetch(req);
-                if (res && res.ok && isStorablePublic(res)) {
-                    cache.put(req, await stampedCopy(res)).then(() => trimCache(READ_CACHE, READ_CACHE_MAX)).catch(() => {});
-                }
-                return res;
-            } catch (_) {
-                const hit = await cache.match(req, { ignoreVary: true });
-                if (hit) return hit; // stamped x-shaary-cached-at; UI shows last-updated
-                throw _;
-            }
         })());
         return;
     }

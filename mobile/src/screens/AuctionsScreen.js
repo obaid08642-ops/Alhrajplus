@@ -3,7 +3,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { showFeedback } from "../feedbackStore";
 import { toLatinDigits } from "../latinDigits";
 import { bidSummary, confirmWith } from "../bidGuard";
-import { View, Text, ScrollView, TouchableOpacity, Pressable, ActivityIndicator, RefreshControl, StyleSheet, Modal, TextInput, FlatList, Image, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, Pressable, ActivityIndicator, RefreshControl, StyleSheet, Modal, TextInput, FlatList, Image, KeyboardAvoidingView, Platform, AppState } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import { Gavel, Clock, TrendingUp, Users, X, Sparkles, Plus, WifiOff, BadgeCheck } from "lucide-react-native";
@@ -424,7 +424,10 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
     if (!listingId) { setBids([]); return undefined; } // empty-id: no fetch
     let alive = true;
     let seq = 0;
+    let timer = null;
     const loadBids = () => {
+      // No 4s poll while backgrounded (AuctionPanelMobile parity).
+      if (AppState.currentState !== "active") return;
       const mine = ++seq;
       api.get(`/auctions/${encodeURIComponent(listingId)}/bids`).then((response) => {
         if (!alive || mine !== seq) return;
@@ -432,10 +435,17 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
         setBids(bidsOf(data));
         const nextState = auctionStateOf(data);
         if (Object.keys(nextState).length) setAuctionState(nextState);
+        // Ended/sold/cancelled: stop polling a finished auction
+        // for as long as the modal stays open.
+        const status = String(field(nextState, "status") || "").toLowerCase();
+        if (field(nextState, "ended") === true
+          || ["ended", "sold", "cancelled", "canceled"].includes(status)) {
+          if (timer) { clearInterval(timer); timer = null; }
+        }
       }).catch(() => {});
     };
     loadBids();
-    const timer = setInterval(loadBids, 4000);
+    timer = setInterval(loadBids, 4000);
     return () => { alive = false; clearInterval(timer); };
   }, [listingId]);
   // Highest first: by server sequence when present, else server order.
