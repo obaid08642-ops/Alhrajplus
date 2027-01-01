@@ -564,6 +564,10 @@ export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
 
     const load = useCallback(async () => {
         if (!listingId) return;
+        // Hidden tab: no room poll (ChatPage already guards its
+        // polls this way; this 15s lane kept spending requests and
+        // the presence beat below kept a hidden tab "present").
+        if (typeof document !== "undefined" && document.hidden) return;
         const seq = ++seqRef.current;
         try {
             const { data } = await api.get(
@@ -580,13 +584,20 @@ export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
         setMessages([]);
         load();
         const timer = window.setInterval(load, 15000);
-        return () => window.clearInterval(timer);
+        const onVisible = () => { if (!document.hidden) load(); };
+        document.addEventListener("visibilitychange", onVisible);
+        return () => {
+            window.clearInterval(timer);
+            document.removeEventListener("visibilitychange", onVisible);
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [load]);
 
     useEffect(() => {
         if (!user || !listingId) return undefined;
-        const beat = () => api.post(
+        const beat = () => {
+            if (typeof document !== "undefined" && document.hidden) return;
+            api.post(
             `/auctions/${encodeURIComponent(listingId)}/room/presence`)
             .then(({ data }) => setRoom((prev) => (prev
                 ? { ...prev, presence_count: clampInt(
@@ -594,9 +605,15 @@ export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
                     prev.presence_count) }
                 : prev)))
             .catch(() => {});
+        };
         beat();
         const timer = window.setInterval(beat, 30000);
-        return () => window.clearInterval(timer);
+        const onVisible = () => { if (!document.hidden) beat(); };
+        document.addEventListener("visibilitychange", onVisible);
+        return () => {
+            window.clearInterval(timer);
+            document.removeEventListener("visibilitychange", onVisible);
+        };
     }, [listingId, user]);
 
     const act = async (body) => {

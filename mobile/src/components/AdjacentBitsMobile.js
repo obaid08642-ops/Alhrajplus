@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
 import {
     View, Text, TextInput, TouchableOpacity, Pressable, StyleSheet, Modal,
-    ScrollView, ActivityIndicator, } from "react-native";
+    ScrollView, ActivityIndicator, AppState, } from "react-native";
 import {
     Repeat, CalendarDays, Lock, Palmtree, BadgeCheck, X, Send,
     Pin, Radio, Square, SquareCheck,
@@ -880,6 +880,10 @@ export function AuctionRoomPanelMobile(props) { const { palette } = useThemeMode
         });
     const load = useCallback(() => {
         if (!listingId) return;
+        // Backgrounded app: no room poll / presence beat (web
+        // parity: document.hidden guard; ChatScreen already
+        // guards its polls with AppState this way).
+        if (AppState.currentState !== "active") return;
         reqOf("get", `/auctions/${listingId}/room`).then((res) => {
             if (!aliveRef.current) return;
             const data = recOf(safeGet(res, "data"));
@@ -896,6 +900,7 @@ export function AuctionRoomPanelMobile(props) { const { palette } = useThemeMode
         let beat = null;
         if (user) {
             const ping = () => {
+                if (AppState.currentState !== "active") return;
                 reqOf("post",
                     `/auctions/${listingId}/room/presence`, {})
                     .catch(() => {});

@@ -132,8 +132,16 @@
             gtag("config", GA_ID, { anonymize_ip: true });
             }
             function maybeLoad(){
-              if(window.__shaaryAnalyticsConsent() && !loaded){ loaded = true; loadGA(); }
-              else if(!window.__shaaryAnalyticsConsent()){ window["ga-disable-" + GA_ID] = true; }
+              if(window.__shaaryAnalyticsConsent()){
+                // Clear the opt-out flag set while consent was
+                // undecided/denied: leaving ga-disable-<id>=true
+                // after a grant silently killed GA for every
+                // visitor who consented after first paint (and
+                // after any withdraw -> re-grant cycle).
+                window["ga-disable-" + GA_ID] = false;
+                if(!loaded){ loaded = true; loadGA(); }
+              }
+              else { window["ga-disable-" + GA_ID] = true; }
             }
             maybeLoad();
             window.addEventListener("hp-analytics-consent", maybeLoad);
