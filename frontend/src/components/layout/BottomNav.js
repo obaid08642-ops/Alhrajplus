@@ -3,7 +3,7 @@ import { Home, Film, MessageCircle, User, Plus, Search, Heart, List, Bell, Coins
 import { CHROME, compactChromeOf, swipeSectionIndexOf } from "@/lib/chromeMotion";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import api from "@/lib/api";
+import { subscribeBadgeSummary } from "@/lib/badgeSummaryClient";
 import { tr, useI18n } from "@/contexts/I18nContext";
 import { barePathOf } from "@/lib/barePath";
 
@@ -119,23 +119,20 @@ export default function BottomNav() {
     }, [sheetOpen]);
 
     useEffect(() => {
-        if (!user) {
+        // Shared badge-summary poller (one request shared with the
+        // bell, same 15s cadence). The old code fetched the full
+        // conversation list and summed `unread` over `items` --
+        // fields the server never sends ({conversations} +
+        // unread_count), so this badge was always 0.
+        const userKey = user && typeof user === "object"
+            ? String(user.id || user.user_id || user.email || "") : "";
+        if (!userKey) {
             setUnread(0);
             return undefined;
         }
-        const fetchUnread = async () => {
-            try {
-                const { data } = await api.get("/chat/conversations");
-                const rows = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
-                setUnread(rows.reduce((sum, conversation) => {
-                    const n = Number(conversation?.unread);
-                    return sum + (Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0);
-                }, 0));
-            } catch (_) {}
-        };
-        fetchUnread();
-        const id = setInterval(() => { if (!document.hidden) fetchUnread(); }, 15000);
-        return () => clearInterval(id);
+        return subscribeBadgeSummary(userKey, (summary) => {
+            setUnread(summary ? summary.chatUnread : 0);
+        });
     }, [user]);
 
     // Country-prefixed routes (/eg, /eg/profile) are the same tabs:

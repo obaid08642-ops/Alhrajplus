@@ -401,9 +401,14 @@ export default function NativeVoiceCall({
               data: recOf(sig.payload).data || recOf(sig.payload) });
           }
         }
-        const { data: stateData } = await api.get(
-          `/voice/calls/${encId(callId)}`);
-        const state = recOf(stateData).call?.state;
+        // State rides the signals response: one request per 1s
+        // tick instead of two; separate GET only for old servers.
+        let state = recOf(data).call?.state;
+        if (typeof state !== "string") {
+          const { data: stateData } = await api.get(
+            `/voice/calls/${encId(callId)}`);
+          state = recOf(stateData).call?.state;
+        }
         if (state === "accepted" && role === "caller") {
           setState((prev) => (prev === "ringing" ? "connecting" : prev));
         } else if (state === "rejected"

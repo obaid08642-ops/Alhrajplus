@@ -5,6 +5,12 @@ export declare const CACHE_TIERS: Readonly<{
   meta: string;
 }>;
 export declare const SUPPORTED_COUNTRIES: readonly string[];
+export declare const MAX_CACHE_KEY_PARAMS: number;
+export declare const MAX_CACHE_KEY_LENGTH: number;
+export declare function isPreciseGeoSearch(
+  pathname: string,
+  searchParams: { get(name: string): string | null } | null | undefined,
+): boolean;
 export declare function normalizeCacheKey(
   rawUrl: string, languageHeader?: string | null,
 ): string | null;

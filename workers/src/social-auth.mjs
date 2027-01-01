@@ -68,6 +68,25 @@ import {
 } from './service-busy.mjs';
 
 export const SOCIAL_PROVIDERS = Object.freeze(['google', 'apple', 'snapchat', 'x']);
+// Snapchat Login Kit canonical registration (docs/SNAPCHAT-LOGIN-KIT-AR.md):
+// ONE confidential-client redirect serves web AND mobile; the mobile
+// app only differs in the final shaary:// return after the server
+// callback. The legacy frontend page (/auth/snapchat/callback) and
+// the callback-redirect bridge are NOT sent as redirect_uri, so
+// registering only those in the Snap portal strands login with
+// redirect_uri_mismatch. Fail closed on any other value instead of
+// sending a doomed authorization request.
+export const SNAPCHAT_APP_DISPLAY_NAME = 'Shaary';
+export const SNAPCHAT_APP_DOMAIN = 'shaary.net';
+export const SNAPCHAT_CANONICAL_REDIRECT_URI =
+  'https://api.shaary.net/api/auth/snapchat/callback';
+export function isCanonicalSnapchatRedirectUri(raw) {
+  if (typeof raw !== 'string') return false;
+  const t = raw.trim();
+  if (t === SNAPCHAT_CANONICAL_REDIRECT_URI) return true;
+  // Local development only; never a public/legacy/foreign host.
+  return /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?\/api\/auth\/snapchat\/callback$/.test(t);
+}
 export const STATE_TTL_MS = 10 * 60 * 1000;
 export const JWKS_CACHE_TTL_MS = 60 * 60 * 1000;
 const CLOCK_SKEW_SECONDS = 60;
@@ -119,6 +138,9 @@ export const PROVIDER_META = {
       'https://auth.snapchat.com/oauth2/api/user.bitmoji.avatar',
     pkce: true,
     nonce: false,
+    displayName: SNAPCHAT_APP_DISPLAY_NAME,
+    domain: SNAPCHAT_APP_DOMAIN,
+    canonicalRedirectUri: SNAPCHAT_CANONICAL_REDIRECT_URI,
     envVars: ['SNAPCHAT_CLIENT_ID', 'SNAPCHAT_CLIENT_SECRET', 'SNAPCHAT_REDIRECT_URI'],
   },
   x: {
@@ -235,6 +257,9 @@ export function providerConfig(env = {}, provider) {
   const prefix = p.toUpperCase();
   const valueFor = (name) => {
     const v = sget(e, name);
+    if (name === 'SNAPCHAT_REDIRECT_URI') {
+      return isCanonicalSnapchatRedirectUri(v) ? v.trim() : null;
+    }
     if (name.endsWith('_REDIRECT_URI')) {
       return validHttpsUrl(v, { allowLocalHttp: true, noFragment: true });
     }

@@ -16,5 +16,8 @@ for (const f of ["PostScreen.js", "ChatScreen.js", "SearchScreen.js", "AuthScree
   assert(/goBack|goHome|onBack/.test(src), `${f} own back`);
 }
 // Inbox polls while focused (per-conversation socket cannot).
-assert(chat.includes("setInterval(loadConvos, 8000)"), "inbox polling");
+// Batch-realtime: same 8s cadence, skipped while backgrounded.
+assert(chat.includes('AppState.currentState === "active") loadConvos()'),
+  "inbox polling");
+assert(chat.includes("}, 8000);"), "inbox polling cadence");
 console.log("messages-backnav contract PASS");

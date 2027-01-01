@@ -2887,7 +2887,10 @@ async function trendingSearches(
       limit,
     },
     200,
-    publicCacheHeaders(country, explicit),
+    // Meta tier (300s edge): a 7-day GROUP BY over search_events is
+    // the priciest search read and its answer moves slowly; listing
+    // writes do not change it, so no purge tag (see public-cache).
+    publicCacheHeaders(country, explicit, 'meta'),
   );
 }
 

@@ -698,8 +698,15 @@ export default function VoiceCallModal(props) {
                             data: sig.payload?.data ?? sig.payload ?? {} });
                     }
                 }
-                const { data: stateData } = await api.get(`/voice/calls/${activeId}`);
-                const state = stateData?.call?.state;
+                // State rides the signals response (the server
+                // already loaded the call row): one request per
+                // 1s tick instead of two. The separate GET remains
+                // only as a fallback for an older server.
+                let state = data?.call?.state;
+                if (typeof state !== "string") {
+                    const { data: stateData } = await api.get(`/voice/calls/${activeId}`);
+                    state = stateData?.call?.state;
+                }
                 if (state === "rejected") {
                     acceptEvent({ type: "call_reject", from: other.id,
                         call_id: activeId, convo_id: convoId, data: {} });

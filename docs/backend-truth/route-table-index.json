@@ -2,7 +2,7 @@
  "generated_by": "tools/route_table_index.py (S24/U-101)",
  "source_of_truth": "Cloudflare Workers + D1 (workers/src, workers/migrations)",
  "counts": {
-  "routes": 633,
+  "routes": 634,
   "tables": 180,
   "orphans": 0
  },
@@ -2306,6 +2306,15 @@
   },
   {
    "path": "/api/chat/agreement-summary/confirm",
+   "methods": [],
+   "item": "U-024",
+   "owner": "chat",
+   "sources": [
+    "chat-routes.ts"
+   ]
+  },
+  {
+   "path": "/api/chat/badge-summary",
    "methods": [],
    "item": "U-024",
    "owner": "chat",

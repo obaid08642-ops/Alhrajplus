@@ -43,6 +43,47 @@ const LANG_RE = /^[A-Za-z]{2}(-[A-Za-z]{2})?$/;
 // key fragments the cache and lets anyone mint unbounded variants.
 const TRACKING_PARAM = /^(utm_[a-z0-9_]+|fbclid|gclid|dclid|msclkid|ttclid|twclid|igshid|mc_cid|mc_eid|_ga|_gl|yclid|rb_clickid|s_cid)$/i;
 const COUNTRY_PARAMS = new Set(['country', 'country_code', 'cc']);
+// Key-size bounds (search-cache slice 2027-01-01): a shared-cache key
+// is minted per distinct filter combination, so unbounded param
+// counts / value lengths let anyone pollute the cache with junk
+// variants and evict real browse pages. Past the caps the request
+// simply renders unshared (still correct, just uncached).
+export const MAX_CACHE_KEY_PARAMS = 32;
+export const MAX_CACHE_KEY_LENGTH = 2048;
+const MAX_PARAM_NAME_LENGTH = 64;
+const MAX_PARAM_VALUE_LENGTH = 1024;
+// Integer filter params whose handlers parse numerically and echo
+// numbers, so leading zeros are the same variant (limit=024 == 24).
+const INT_PARAMS = new Set(['limit', 'page', 'skip', 'offset']);
+// Decimal price bounds parsed to minor units; 100.50 == 100.5.
+const DECIMAL_PARAMS = new Set(
+  ['min_price', 'max_price', 'price_min', 'price_max']);
+// Browse boolean filters (boolParam law in listings-routes): absent,
+// '' , '0' and 'false' are one variant; '1' and 'true' are the other.
+// Scoped to /api/listings -- other handlers may read '' differently.
+const BROWSE_BOOL_PARAMS = new Set([
+  'facets', 'verified_only', 'phone_verified_only',
+  'seller_verified_only', 'confirmed_deals_only', 'has_real_price',
+  'photo_only', 'has_video',
+]);
+const GEO_PARAMS = ['lat', 'lng', 'latitude', 'longitude'];
+
+/**
+ * Browse carrying the viewer's precise coordinates (nearest/farthest
+ * sort, relevance proximity): the body embeds distance_km computed
+ * from that exact point, and the URL itself is personal location.
+ * Such responses must never enter a shared cache (unbounded variant
+ * pollution + precise location stored in a shared key); the router
+ * downgrades them to private and normalizeCacheKey refuses a key.
+ */
+export function isPreciseGeoSearch(pathname, searchParams) {
+  if (pathname !== '/api/listings' || !searchParams
+      || typeof searchParams.get !== 'function') return false;
+  return GEO_PARAMS.some((name) => {
+    const value = searchParams.get(name);
+    return typeof value === 'string' && value.trim() !== '';
+  });
+}
 
 /**
  * Canonical Cache-API/coalescing key for a public GET, or null when the
@@ -62,17 +103,51 @@ export function normalizeCacheKey(rawUrl, languageHeader) {
   let url;
   try { url = new URL(rawUrl); } catch { return null; }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  if (isPreciseGeoSearch(url.pathname, url.searchParams)) return null;
   const byName = new Map();
   for (const [name, value] of url.searchParams.entries()) {
     if (TRACKING_PARAM.test(name)) continue;
+    if (name.length > MAX_PARAM_NAME_LENGTH
+        || value.length > MAX_PARAM_VALUE_LENGTH) return null;
     const prev = byName.get(name);
     if (prev !== undefined && prev !== value) return null;
     byName.set(name, value);
+    if (byName.size > MAX_CACHE_KEY_PARAMS) return null;
   }
+  // Country aliases are one variant: every country resolver reads
+  // country/country_code/cc identically and bodies echo the resolved
+  // code, so country=EG, cc=eg and country_code=EG share one key.
+  // Aliases that disagree are ambiguous and never shared.
+  const aliasValues = new Set();
   for (const name of COUNTRY_PARAMS) {
     const value = byName.get(name);
     if (value !== undefined && /^[A-Za-z]{2}$/.test(value.trim())) {
-      byName.set(name, value.trim().toUpperCase());
+      aliasValues.add(value.trim().toUpperCase());
+    }
+  }
+  if (aliasValues.size > 1) return null;
+  if (aliasValues.size === 1) {
+    for (const name of COUNTRY_PARAMS) byName.delete(name);
+    byName.set('country_code', [...aliasValues][0]);
+  }
+  for (const [name, value] of [...byName.entries()]) {
+    if (INT_PARAMS.has(name) && /^\d+$/.test(value)) {
+      byName.set(name, value.replace(/^0+(?=\d)/, ''));
+    } else if (DECIMAL_PARAMS.has(name)
+        && /^\d+(\.\d+)?$/.test(value)) {
+      const [whole, fraction = ''] = value.split('.');
+      const cleanWhole = whole.replace(/^0+(?=\d)/, '');
+      const cleanFraction = fraction.replace(/0+$/, '');
+      byName.set(name,
+        cleanFraction ? `${cleanWhole}.${cleanFraction}` : cleanWhole);
+    } else if (url.pathname === '/api/listings'
+        && BROWSE_BOOL_PARAMS.has(name)) {
+      if (value === 'true' || value === '1') byName.set(name, '1');
+      else if (value === 'false' || value === '0' || value === '') {
+        byName.delete(name);
+      }
+      // Any other value is the handler's 400: keep it verbatim so it
+      // can never collide with a cached 200 variant.
     }
   }
   const headerLang = typeof languageHeader === 'string'
@@ -86,7 +161,8 @@ export function normalizeCacheKey(rawUrl, languageHeader) {
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(value)}`)
     .join('&');
-  return `${url.origin}${url.pathname}${query ? `?${query}` : ''}`;
+  const key = `${url.origin}${url.pathname}${query ? `?${query}` : ''}`;
+  return key.length <= MAX_CACHE_KEY_LENGTH ? key : null;
 }
 
 // Paths that must never enter a shared cache even if a route bug marks
@@ -109,11 +185,14 @@ export function isPrivateCachePath(pathname) {
     (prefix) => pathname === prefix || pathname.startsWith(prefix));
 }
 
+const LISTING_SUB_RE =
+  /^\/api\/listings\/([^/]+)\/(similar|comments|questions|neighbors|share-pack|price-history)$/;
+
 function listingIdFromPath(pathname) {
   const detail = /^\/api\/listings\/([^/]+)$/.exec(pathname);
-  const sub = /^\/api\/listings\/([^/]+)\/(similar|comments|questions)$/.exec(pathname);
+  const sub = LISTING_SUB_RE.exec(pathname);
   const raw = detail?.[1] ?? sub?.[1] ?? null;
-  if (!raw) return null;
+  if (!raw || raw === 'by-slug') return null;
   let id;
   try { id = decodeURIComponent(raw); } catch { return null; }
   return ID_RE.test(id) ? id : null;
@@ -143,12 +222,34 @@ export function cacheTagsFor(pathname, country) {
     return cc ? [`taxonomy-${cc}`] : [];
   }
   const listingId = listingIdFromPath(pathname);
-  if (listingId) return [`listing-${listingId}`];
-  if (cc && (pathname === '/api/listings'
-      || pathname === '/api/search/suggest' || pathname === '/api/discovery/listings'
-      || pathname === '/api/agent/search')) {
+  if (listingId) {
+    // similar/neighbors embed OTHER listings, so a publish/delete
+    // anywhere in the country can change them: carry the country
+    // list tag too. Detail/comments/questions/share-pack/
+    // price-history change only with this listing.
+    const sub = LISTING_SUB_RE.exec(pathname)?.[2];
+    if (cc && (sub === 'similar' || sub === 'neighbors')) {
+      return [`listing-${listingId}`, `listings-${cc}`];
+    }
+    return [`listing-${listingId}`];
+  }
+  // by-slug detail: the slug is not the id a mutation purge names,
+  // so the country list tag is the only purge that can reach it.
+  if (cc && /^\/api\/listings\/by-slug\/[^/]+$/.test(pathname)) {
     return [`listings-${cc}`];
   }
+  if (cc && (pathname === '/api/listings'
+      || pathname === '/api/search/suggest' || pathname === '/api/discovery/listings'
+      || pathname === '/api/agent/search'
+      // Map pins, seller store search/facets and the seller profile
+      // (active_listings count) all change on listing writes.
+      || pathname === '/api/listings/map/nearby'
+      || /^\/api\/sellers\/[^/]+(\/listings)?$/.test(pathname))) {
+    return [`listings-${cc}`];
+  }
+  // /api/search/trending deliberately carries no tag: it changes with
+  // search events, not listing writes, and its longer meta TTL is
+  // the bound (a listing purge must not cold-start it).
   // S32b free entities + free section: entity mutations purge
   // entities-<cc>; listing mutations already purge listings-<cc>,
   // which both surfaces also carry (their listing rows change).
@@ -163,8 +264,25 @@ export function cacheTagsFor(pathname, country) {
   return [];
 }
 
-const LISTING_MUTATION = /^\/api\/listings\/([^/]+)(?:\/(pause|resume|renew|mark-sold|republish|publish|moderate))?$/;
+// archive/restore/relist/copy were missing: an archived listing
+// stayed in cached browse and a copied/restored one stayed absent
+// until TTL. reveal-contact/contact are deliberately absent --
+// revealing a phone changes no public body and must not cold-start
+// the country's lists.
+const LISTING_MUTATION = /^\/api\/listings\/([^/]+)(?:\/(pause|resume|renew|mark-sold|republish|publish|moderate|archive|restore|relist|copy))?$/;
 const TAXONOMY_MUTATION = /^\/api\/(locations\/admin|categories\/admin|admin\/(categories|locations))\b/;
+// Admin writes that change public visibility (approve/reject/delete/
+// bulk/demo/appeal reinstate, seller ban/unban/erase, verification
+// badges in cards). Without these a rejected or banned seller's
+// listings survived in the front cache until TTL+SWR expiry.
+const ADMIN_LISTING_ACTION =
+  /^\/api\/admin\/listings\/([^/]+)\/(approve|reject)$/;
+const ADMIN_LISTING_DELETE = /^\/api\/admin\/listings\/([^/]+)$/;
+const ADMIN_LISTS_MUTATION = new RegExp(
+  '^/api/admin/(?:listings/(?:bulk-delete|bulk-hide|appeals/[^/]+/decide)'
+  + '|demo-listings'
+  + '|users/[^/]+/(?:ban|unban|erase'
+  + '|identity-verification|licence-verification))$');
 
 /**
  * Tags to purge after a successful mutation, or [] when the write does
@@ -195,6 +313,21 @@ export function purgeTagsForMutation(method, pathname, known) {
     try { id = decodeURIComponent(match[1]); } catch { id = null; }
     const tags = id && ID_RE.test(id) ? [`listing-${id}`] : [];
     return [...tags, ...listTags];
+  }
+  const adminAction = ADMIN_LISTING_ACTION.exec(pathname);
+  const adminDelete = m === 'DELETE'
+    ? ADMIN_LISTING_DELETE.exec(pathname) : null;
+  if ((adminAction && m === 'POST') || adminDelete) {
+    let id = null;
+    try {
+      id = decodeURIComponent((adminAction ?? adminDelete)[1]);
+    } catch { id = null; }
+    const tags = id && ID_RE.test(id) ? [`listing-${id}`] : [];
+    return [...tags, ...listTags];
+  }
+  if (ADMIN_LISTS_MUTATION.test(pathname)
+      && (m === 'POST' || m === 'PUT' || m === 'DELETE')) {
+    return listTags;
   }
   // S32b entity mutations (create/invite/respond/remove/attach)
   // refresh the entity directory + pages of that country.

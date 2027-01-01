@@ -32,7 +32,7 @@ import * as Haptics from "expo-haptics";
 import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 import { useAuth } from "../AuthContext";
-import api from "../api";
+import { subscribeBadgeSummary } from "../badgeSummaryClient";
 import { colors as tokenColors } from "../theme";
 import { LIQUID_MOTION, hexWithAlpha } from "../motionMath";
 import { useReducedMotion } from "./ui/motion";
@@ -146,10 +146,13 @@ export function standaloneTabKeyOf(activeKey) {
 }
 
 export function unreadOfConversations(data) {
+  // Server shape is {conversations:[{unread_count}]}; the old reader
+  // looked at items/unread only, so the tab badge was always 0.
   const rows = Array.isArray(data) ? data
-    : (isRecord(data) && Array.isArray(data.items) ? data.items : []);
+    : (isRecord(data) && Array.isArray(data.conversations) ? data.conversations
+      : (isRecord(data) && Array.isArray(data.items) ? data.items : []));
   return rows.reduce((sum, c) => {
-    const n = Number(isRecord(c) ? c.unread : NaN);
+    const n = Number(isRecord(c) ? (c.unread_count ?? c.unread) : NaN);
     return sum + (Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0);
   }, 0);
 }
@@ -171,17 +174,14 @@ function useChatUnread() {
   const user = isRecord(auth) ? auth.user : null;
   const [unread, setUnread] = useState(0);
   useEffect(() => {
-    if (!user) { setUnread(0); return undefined; }
-    let cancelled = false;
-    const fetchUnread = async () => {
-      try {
-        const { data } = await api.get("/chat/conversations");
-        if (!cancelled) setUnread(unreadOfConversations(data));
-      } catch (_) {}
-    };
-    fetchUnread();
-    const id = setInterval(fetchUnread, 30000);
-    return () => { cancelled = true; clearInterval(id); };
+    // Shared badge-summary poller (one request shared with the
+    // bell, same 30s cadence, paused in background). The old code
+    // fetched the full conversation list every 30s for this sum.
+    const userKey = user ? String(user.id || user.user_id || user.email || "") : "";
+    if (!userKey) { setUnread(0); return undefined; }
+    return subscribeBadgeSummary(userKey, (summary) => {
+      setUnread(summary ? summary.chatUnread : 0);
+    });
   }, [user]);
   return unread;
 }

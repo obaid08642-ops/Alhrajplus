@@ -95,9 +95,10 @@ import {
   legacyHostOnlyClearCookies, sessionCookies,
 } from './auth-cookies.mjs';
 import {
-  CACHE_TIERS, cacheTagsFor, etagMatches, isPrivateCachePath,
-  localInvalidationKeys, normalizeCacheKey, purgeTagsForMutation,
-  semiStaticCacheKey, semiStaticInvalidationPrefixes, semiStaticPolicy,
+  CACHE_TIERS, cacheTagsFor, etagMatches, isPreciseGeoSearch,
+  isPrivateCachePath, localInvalidationKeys, normalizeCacheKey,
+  purgeTagsForMutation, semiStaticCacheKey,
+  semiStaticInvalidationPrefixes, semiStaticPolicy,
   type SemiStaticPolicy,
 } from './public-cache.mjs';
 import { readReplicaEnabled, replicaEnv } from './read-replica.mjs';
@@ -369,6 +370,15 @@ function withSecurityHeaders(request: Request, env: Env, res: Response): Respons
       const url = new URL(request.url);
       if (isPrivateCachePath(url.pathname)) {
         headers.set('cache-control', 'private, no-store');
+        headers.delete('cache-tag');
+        isPublic = false;
+      } else if (isPreciseGeoSearch(url.pathname, url.searchParams)) {
+        // Precise viewer coordinates: distance_km is computed from
+        // that exact point and the URL is personal location. The
+        // front Workers Cache keys by raw URL, so only downgrading
+        // the response keeps it out of every shared layer; the
+        // viewer's own browser may still reuse it briefly.
+        headers.set('cache-control', 'private, max-age=60');
         headers.delete('cache-tag');
         isPublic = false;
       } else if (!headers.get('cache-tag')) {
@@ -921,7 +931,13 @@ async function handleRequestChecked(
   const acceptLanguage = headerGet(request, 'accept-language') ?? '';
   const accept = headerGet(request, 'accept') ?? '';
   const acceptEncoding = headerGet(request, 'accept-encoding') ?? '';
-  const coalesceKey = cache && cacheKey && acceptLanguage.length <= 512
+  // Coalescing does not need the Cache API: on deploys without
+  // caches.default (or a cold datacenter) identical anonymous search
+  // bursts still collapse to one D1 render. Waiters only ever
+  // receive a shareable public 200 or a 5xx (one origin failure
+  // answers the burst instead of stampeding a sick D1); anything
+  // private/personalized makes the waiter render its own.
+  const coalesceKey = cacheKey && acceptLanguage.length <= 512
     && accept.length <= 512 && acceptEncoding.length <= 256
     ? `${cacheKey}\n${acceptLanguage}\n${accept}\n${acceptEncoding}` : null;
   if (coalesceKey) {
@@ -929,9 +945,13 @@ async function handleRequestChecked(
     if (pending) {
       let shared: SharedResponse | null = null;
       try { shared = await pending; } catch { shared = null; }
-      if (shared && !shared.tooLarge
-          && Number.isInteger(shared.status)
-          && shared.status >= 200 && shared.status <= 599) {
+      const shareable = shared !== null && !shared.tooLarge
+        && Number.isInteger(shared.status)
+        && (shared.status >= 500
+          || (shared.status === 200
+            && cacheableResponse(shared.status, shared.headers) === true
+            && !shared.headers.get('set-cookie')));
+      if (shared && shareable) {
         const headers = copyHeaders(shared.headers,
           new Set([...DROP_RESPONSE_HEADERS, 'set-cookie', 'x-cache']));
         headers.set('x-cache', 'COALESCED');

@@ -919,6 +919,81 @@ async function handleListConversations(
   });
 }
 
+// Badge summary (batch-realtime 2027-01-01): the web bottom bar, the
+// web bell and the mobile tab bar each polled a full list endpoint
+// (conversations with last-message subqueries, notifications list +
+// a second unread-count request) just to render two badge numbers.
+// One authenticated request + ONE SQL statement (three scalar
+// subqueries over existing indexes) now carries both counts and any
+// currently-ringing incoming call, so a single shared client poller
+// replaces three independent pollers without slowing any badge: the
+// fastest previous cadence (15s web) is kept, the bell improves
+// 60s -> 15s. Semantics mirror the list endpoints exactly: chat
+// unread sums max(0, last_seq - last_read_seq) over non-archived,
+// not-left conversations in the ACCOUNT country; notifications count
+// read_at IS NULL in the account country. No caching: a revoked or
+// banned session fails requireActor on every poll, exactly as the
+// list endpoints did.
+const BADGE_RING_WINDOW_MS = 45_000; // CALL_RING_TIMEOUT_MS in chat.mjs
+async function handleBadgeSummary(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'message', '/api/chat/badge-summary');
+  if (!isActor(actor)) return actor.error;
+  const guard = countryGuard(actor, undefined, url);
+  if (guard) return guard;
+  const now = Date.now();
+  const uid = actor.user.id;
+  const cc = actor.user.country_code;
+  const row = firstRow(await actor.db.prepare(
+    'SELECT ' +
+    '(SELECT COALESCE(SUM(MAX(0, c.last_seq - p.last_read_seq)), 0) ' +
+    ' FROM conversation_participants p ' +
+    ' JOIN conversations c ON c.id = p.conversation_id ' +
+    ' WHERE p.user_id = ? AND c.country_code = ? ' +
+    ' AND p.left_at IS NULL AND p.archived_at IS NULL) AS chat_unread, ' +
+    '(SELECT COUNT(*) FROM notifications ' +
+    ' WHERE user_id = ? AND country_code = ? AND read_at IS NULL) ' +
+    'AS notifications_unread, ' +
+    "(SELECT json_object('call_id', id, 'conversation_id', conversation_id, " +
+    "'caller_id', caller_id, 'kind', kind, 'created_at', created_at) " +
+    ' FROM calls WHERE callee_id = ? AND country_code = ? ' +
+    " AND state = 'ringing' AND created_at > ? " +
+    ' ORDER BY created_at DESC LIMIT 1) AS incoming_json',
+  ).bind(uid, cc, uid, cc, uid, cc, now - BADGE_RING_WINDOW_MS).first());
+  const count = (v: unknown): number => {
+    if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0) {
+      fail(500, 'internal_error');
+    }
+    return v as number;
+  };
+  let incoming: Record<string, unknown> | null = null;
+  if (row && typeof row.incoming_json === 'string') {
+    const parsed = parseJsonObject(row.incoming_json, 4096);
+    if (isRow(parsed) && cleanId(parsed.call_id) &&
+        cleanId(parsed.conversation_id) && cleanId(parsed.caller_id) &&
+        (parsed.kind === 'audio' || parsed.kind === 'video') &&
+        cleanTs(parsed.created_at)) {
+      incoming = {
+        call_id: parsed.call_id,
+        conversation_id: parsed.conversation_id,
+        caller_id: parsed.caller_id,
+        kind: parsed.kind,
+        created_at: parsed.created_at,
+      };
+    }
+  } else if (row && row.incoming_json !== null) {
+    fail(500, 'internal_error');
+  }
+  return jsonNoStore({
+    country_code: cc,
+    chat_unread: count(row?.chat_unread),
+    notifications_unread: count(row?.notifications_unread),
+    incoming_call: incoming,
+    server_time: now,
+  });
+}
+
 async function myParticipant(
   actor: Actor, conversationId: string,
 ): Promise<{ last_seq: number } | null> {
@@ -3135,8 +3210,14 @@ async function handleVoice(
       'SELECT seq, call_id, from_user_id, type, payload_json, created_at, country_code FROM call_signals ' +
       'WHERE call_id = ? AND country_code = ? AND seq > ? ORDER BY seq ASC LIMIT 200',
     ).bind(callId, actor.user.country_code, afterSeq).all(), 200);
+    // Batch-realtime: loadMyCall above already loaded + swept this
+    // call row, so carrying its view here is free and lets both
+    // clients drop the second GET /voice/calls/{id} they issued
+    // every 1s poll tick just to read state (2 req/s -> 1 req/s
+    // per call participant, same 1s cadence, no added latency).
     return jsonNoStore({
       call_id: callId,
+      call: callView(call, actor.user.id),
       signals: results
         .filter((r) => r.call_id === callId &&
           r.country_code === actor.user.country_code && cleanSeq(r.seq) &&
@@ -3446,6 +3527,11 @@ async function handlePhase4RouteInner(
     if (rest.length === 2 && rest[0] === 'media') {
       return method === 'GET'
         ? handleChatMedia(request, env, url, rest[1] as string)
+        : methodNotAllowed(['GET']);
+    }
+    if (rest.length === 1 && rest[0] === 'badge-summary') {
+      return method === 'GET'
+        ? handleBadgeSummary(request, env, url)
         : methodNotAllowed(['GET']);
     }
     if (rest.length === 1 && rest[0] === 'conversations') {

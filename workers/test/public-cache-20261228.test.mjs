@@ -44,10 +44,10 @@ test('normalizeCacheKey: order/tracking/country-case collapse to one key', () =>
 test('normalizeCacheKey: header language folds in, conflicts/ambiguity never share', () => {
   assert.equal(
     normalizeCacheKey('https://x.test/api/listings?country=EG', 'ar'),
-    'https://x.test/api/listings?country=EG&lang=ar');
+    'https://x.test/api/listings?country_code=EG&lang=ar');
   assert.equal(
     normalizeCacheKey('https://x.test/api/listings?country=EG&lang=ar', 'ar'),
-    'https://x.test/api/listings?country=EG&lang=ar');
+    'https://x.test/api/listings?country_code=EG&lang=ar');
   // lang param vs header conflict: two possible variants, no sharing.
   assert.equal(
     normalizeCacheKey('https://x.test/api/listings?country=EG&lang=en', 'ar'), null);
@@ -73,7 +73,8 @@ test('private paths are denylisted, public reads are not', () => {
 
 test('cache tags: detail, country lists, taxonomy', () => {
   assert.deepEqual(cacheTagsFor('/api/listings/abc-1', 'EG'), ['listing-abc-1']);
-  assert.deepEqual(cacheTagsFor('/api/listings/abc-1/similar', 'EG'), ['listing-abc-1']);
+  assert.deepEqual(cacheTagsFor('/api/listings/abc-1/similar', 'EG'),
+    ['listing-abc-1', 'listings-EG']);
   assert.deepEqual(cacheTagsFor('/api/listings', 'SA'), ['listings-SA']);
   assert.deepEqual(cacheTagsFor('/api/search/suggest', 'EG'), ['listings-EG']);
   assert.deepEqual(cacheTagsFor('/api/meta/categories', 'EG'), ['taxonomy-EG']);
