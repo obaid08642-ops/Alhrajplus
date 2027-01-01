@@ -1273,13 +1273,15 @@ async function createStory(request: Request, env: Env): Promise<Response> {
   }
   if (value.client_id) {
     const existing = await actor.db
-      .prepare('SELECT id FROM listings WHERE seller_id = ? AND client_id = ? AND deleted_at IS NULL')
-      .bind(actor.user.id, value.client_id)
+      .prepare('SELECT id FROM listings WHERE seller_id = ? AND client_id = ? AND country_code = ? AND deleted_at IS NULL')
+      .bind(actor.user.id, value.client_id, country)
       .first<{ id: string }>();
     if (existing) {
       const row = cleanId(existing.id) === null
-        ? null : await loadListing(actor.db, existing.id);
-      if (!row || row.id !== existing.id) return listingNotFound();
+        ? null : await loadListing(actor.db, existing.id, country);
+      if (!row || row.id !== existing.id ||
+          row.country_code !== country ||
+          row.seller_id !== actor.user.id) return listingNotFound();
       return jsonNoStore({ ...publicListing(row), deduped: true });
     }
   }

@@ -20,6 +20,7 @@ import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { dbForCountry, normalizeArabic } from './logic.mjs';
 import { publicListing } from './listings.mjs';
 import { mediaPublicUrl } from './media.mjs';
+import { isDemoListing } from './demo-guard.ts';
 import {
   LISTING_COLUMNS, dbNotConfigured, isActor,
   listingNotFound, optionalActor, readBody, requireActor,
@@ -437,12 +438,10 @@ export async function dispatchS15Alerts(
   const country = listing.country_code;
   try {
     // Demo listings never alert (same law as saved-search sweep).
-    try {
-      const demo: unknown = await db.prepare(
-        'SELECT is_demo FROM listings WHERE id = ? AND country_code = ?',
-      ).bind(listing.id, country).first();
-      if (isPlainObj(demo) && demo.is_demo === 1) return counts;
-    } catch { /* pre-0020: no demo marking */ }
+    // Shared guard: only a pre-0020 missing column fails open; a
+    // transient read failure fails closed instead of alerting on
+    // a sample.
+    if (await isDemoListing(db, country, listing.id)) return counts;
     const facts = await listingFacts(db, listing);
     if (!facts) return counts;
 
