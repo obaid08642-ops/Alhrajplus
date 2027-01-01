@@ -20,7 +20,7 @@ const clean = (v, max = 300) => (typeof v === "string"
 const listOf = (v, max) => (Array.isArray(v) ? v.slice(0, max).filter(isRecord) : []);
 const numOrNull = (v) => {
     // Arabic-Indic digits typed on an Arabic keyboard must not
-    // silently drop the filter (Number("٦٠") is NaN).
+    // silently drop the filter (Number() of Arabic-Indic digits is NaN).
     const n = Number(toLatinDigits(String(v ?? "")).replace(/,/g, ""));
     return v !== "" && v !== null && v !== undefined && Number.isFinite(n) && n >= 0
         ? Math.round(n) : null;
