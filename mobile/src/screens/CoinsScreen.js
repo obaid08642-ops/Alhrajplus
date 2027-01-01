@@ -172,7 +172,7 @@ export default function CoinsScreen({ navigation }) {
         {!!referral?.code && (
           <Text style={{ color: palette.textMuted, marginTop: 8 }}>
             {t("كود الدعوة")}:{" "}
-            <Text style={{ color: palette.primary, fontWeight: "900" }} testID="referral-code">
+            <Text style={{ color: palette.primaryText, fontWeight: "900" }} testID="referral-code">
               {referral.code}
             </Text>
           </Text>

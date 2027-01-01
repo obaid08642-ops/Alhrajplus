@@ -78,7 +78,7 @@ export default function BanAppealPage() {
     }[st] || st);
 
     return (
-        <main className="max-w-3xl mx-auto px-4 py-8 pb-24" data-testid="ban-appeal-page">
+        <main className="max-w-3xl mx-auto px-4 py-8 pb-6" data-testid="ban-appeal-page">
             <h1 className="font-arabic font-black text-2xl text-[var(--text)] flex items-center gap-2">
                 <LifeBuoy className="w-6 h-6 text-[var(--primary-text)]" />
                 {t("استئناف حظر الحساب")}

@@ -641,7 +641,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     marginBottom: 14,
     minHeight: 60,
     color: themeColors.text,
-    textAlign: "right",
+    textAlign: "auto",
     textAlignVertical: "top"
   },
   modalBtn: {

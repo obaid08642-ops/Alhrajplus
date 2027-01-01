@@ -1408,53 +1408,70 @@ async function sellerAnalytics(request: Request, env: Env, url: URL): Promise<Re
   const since = now - days * 86400_000;
   // Own data only, three real sources: impressions/coalesced events,
   // the view-counter ledger, and contact reveals. No backfilled estimates.
-  const events: { kind: string; count: number; created_at: number }[] = [];
-  const sellerEvents = rowsOf<{ kind: string; count: number; created_at: number }>(
+  // Aggregated per UTC day IN SQL (post-740 perf/correctness audit):
+  // the old code pulled up to 4 x 50,000 raw rows into the Worker
+  // and dailySeries then sliced the merged list at 100,000, so a
+  // busy seller silently lost the NEWEST days (oldest-first LIMIT)
+  // and contacts (pushed last) from totals. Day buckets are at
+  // most 91 rows per source however large the ledgers grow.
+  type DayBucket = { day: string; kind: string; n: number };
+  const DAY_EXPR = "date(created_at / 1000, 'unixepoch')";
+  const sellerEvents = rowsOf<DayBucket>(
     await actor.db.prepare(
-    'SELECT kind, count, created_at FROM seller_events ' +
+    `SELECT ${DAY_EXPR} AS day, kind, SUM(count) AS n FROM seller_events ` +
     'WHERE seller_id = ? AND country_code = ? AND created_at >= ? ' +
-    'ORDER BY created_at ASC LIMIT 50000',
+    "AND kind IN ('impressions', 'views', 'contacts') " +
+    'GROUP BY day, kind LIMIT 1000',
   ).bind(actor.user.id, country, since).all());
-  const viewEvents = rowsOf<{ created_at: number }>(await actor.db.prepare(
-    "SELECT e.created_at AS created_at FROM listing_counter_events e " +
+  const viewEvents = rowsOf<DayBucket>(await actor.db.prepare(
+    "SELECT date(e.created_at / 1000, 'unixepoch') AS day, " +
+    "'views' AS kind, COUNT(*) AS n FROM listing_counter_events e " +
     'JOIN listings l ON l.id = e.listing_id AND l.country_code = e.country_code ' +
     "WHERE e.country_code = ? AND e.kind = 'view' AND l.seller_id = ? " +
-    'AND e.created_at >= ? ORDER BY e.created_at ASC LIMIT 50000',
+    'AND e.created_at >= ? GROUP BY day LIMIT 1000',
   ).bind(country, actor.user.id, since).all());
-  const contactEvents = rowsOf<{ created_at: number }>(await actor.db.prepare(
-    'SELECT r.created_at AS created_at FROM listing_contact_reveals r ' +
+  const contactEvents = rowsOf<DayBucket>(await actor.db.prepare(
+    "SELECT date(r.created_at / 1000, 'unixepoch') AS day, " +
+    "'contacts' AS kind, COUNT(*) AS n FROM listing_contact_reveals r " +
     'JOIN listings l ON l.id = r.listing_id AND l.country_code = r.country_code ' +
-    'WHERE r.country_code = ? AND l.seller_id = ? AND r.created_at >= ? ' +
-    'ORDER BY r.created_at ASC LIMIT 50000',
+    'WHERE r.country_code = ? AND l.seller_id = ? ' +
+    'AND r.created_at >= ? GROUP BY day LIMIT 1000',
   ).bind(country, actor.user.id, since).all());
-  if (!sellerEvents || sellerEvents.some((e) => !isRow(e) ||
-        !cleanText(e.kind, 40) || !cleanInt(e.count, 0, 1000000000) ||
-        !epochMs(e.created_at)) ||
-      !viewEvents || viewEvents.some((e) => !isRow(e) || !epochMs(e.created_at)) ||
-      !contactEvents || contactEvents.some((e) => !isRow(e) || !epochMs(e.created_at))) {
+  const bucketOk = (e: unknown): e is DayBucket => isRow(e) &&
+    typeof e.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.day) &&
+    cleanText(e.kind, 40) && cleanInt(e.n, 0, 1000000000);
+  if (!sellerEvents || sellerEvents.some((e) => !bucketOk(e)) ||
+      !viewEvents || viewEvents.some((e) => !bucketOk(e)) ||
+      !contactEvents || contactEvents.some((e) => !bucketOk(e))) {
     return internalError();
   }
   // S20: real impressions from browse serving (deduped viewer/
   // listing/day). Pre-0065 the table is absent and impressions stay
   // the legacy seller_events sum only -- never estimated.
-  let impressionEvents: { created_at: number }[] | null = [];
+  let impressionEvents: DayBucket[] = [];
   try {
-    impressionEvents = rowsOf<{ created_at: number }>(
+    impressionEvents = rowsOf<DayBucket>(
       await actor.db.prepare(
-        'SELECT created_at FROM listing_impressions ' +
+        `SELECT ${DAY_EXPR} AS day, 'impressions' AS kind, ` +
+        'COUNT(*) AS n FROM listing_impressions ' +
         'WHERE seller_id = ? AND country_code = ? AND created_at >= ? ' +
-        'ORDER BY created_at ASC LIMIT 50000',
-      ).bind(actor.user.id, country, since).all());
+        'GROUP BY day LIMIT 1000',
+      ).bind(actor.user.id, country, since).all()) ?? [];
   } catch { impressionEvents = []; }
-  events.push(...sellerEvents);
-  for (const e of impressionEvents ?? []) {
-    if (isRow(e) && epochMs(e.created_at)) {
-      events.push({ kind: 'impressions', count: 1, created_at: e.created_at });
+  const events: { kind: string; count: number; created_at: number }[] = [];
+  for (const e of [...sellerEvents, ...impressionEvents,
+    ...viewEvents, ...contactEvents]) {
+    if (!bucketOk(e)) continue;
+    // dailySeries caps one event's weight at 1,000,000; split a
+    // larger day bucket so the cap can never undercount a day.
+    let remaining = e.n;
+    const at = Date.parse(`${e.day}T12:00:00Z`);
+    if (!Number.isFinite(at)) return internalError();
+    while (remaining > 0) {
+      const chunk = Math.min(remaining, 1000000);
+      events.push({ kind: e.kind, count: chunk, created_at: at });
+      remaining -= chunk;
     }
-  }
-  for (const e of viewEvents) events.push({ kind: 'views', count: 1, created_at: e.created_at });
-  for (const e of contactEvents) {
-    events.push({ kind: 'contacts', count: 1, created_at: e.created_at });
   }
   const series = dailySeries(events, days, now);
   const totals = {

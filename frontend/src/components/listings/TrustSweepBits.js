@@ -158,7 +158,7 @@ function Modal({ title, onClose, children }) {
     title = safeText(title, 200);
     const trapRef = useFocusTrap(onClose);
     return (
-        <div role="presentation" className="fixed inset-0 z-50 bg-[var(--media-overlay)] flex items-end sm:items-center justify-center p-3"
+        <div role="presentation" className="fixed inset-0 z-[80] bg-[var(--media-overlay)] flex items-end sm:items-center justify-center p-3"
             onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
             <div role="dialog" aria-modal="true" aria-label={title} ref={trapRef} className="shaary-sheet-enter w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl border border-[var(--border)] shadow-2xl p-5 font-arabic">
                 <div className="flex items-center justify-between mb-3">

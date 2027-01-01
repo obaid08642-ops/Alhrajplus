@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { Sparkles, Send, X, Loader2, Bot } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
 import { barePathOf } from "@/lib/barePath";
+import { fabBottomReserveOf } from "@/lib/aiFab";
 import { useI18n, tr } from "@/contexts/I18nContext";
 
 const SESSION_KEY = "hp_ai_session_id";
@@ -48,13 +49,14 @@ function getSessionId() {
     try { return safeSessionId(localStorage.getItem(SESSION_KEY)); } catch { return null; }
 }
 
-// Bottom reserve: floating bottom bar is 72px + 12px offset with a
-// capsule protruding above it on <1024px; desktop has no bar.
 function fabBottomReserve() {
     const w = typeof window !== "undefined" ? window.innerWidth : 360;
-    if (w >= 1024) return 16;
-    // Nav top edge is 108px + safe-area; reserve must include the
-    // safe area or the FAB overlaps the bar on notched phones.
+    const p = typeof window !== "undefined" ? window.location.pathname : "/";
+    const base = fabBottomReserveOf(p, w);
+    if (base !== 132) return base;
+    // Glass-bar routes (<1024px): nav top edge is 108px + safe-area;
+    // reserve must include the safe area or the FAB overlaps the bar
+    // on notched phones (live-browser fix, kept with route reserve).
     let safe = 0;
     try {
         const v = getComputedStyle(document.documentElement)
@@ -63,28 +65,35 @@ function fabBottomReserve() {
     } catch { safe = 0; }
     return 132 + safe;
 }
-// Read initial FAB position. Defaults to bottom-end corner.
-function loadInitialPos() {
+// The close button extends 20px past the FAB's start edge, so the
+// FAB itself keeps a 20px side margin or the close target clips
+// off-screen at the snapped edge.
+const FAB_SIDE_MARGIN = 20;
+// Read initial FAB position. Defaults to the bottom-END corner:
+// end is left in RTL, right in LTR (the restore button already used
+// end-4; the FAB used to default physical-right in both).
+function loadInitialPos(isRTL) {
+    const w = typeof window !== "undefined" ? window.innerWidth : 360;
+    const h = typeof window !== "undefined" ? window.innerHeight : 640;
     try {
         const saved = JSON.parse(localStorage.getItem(POS_KEY) || "null");
-        const w0 = typeof window !== "undefined" ? window.innerWidth : 360;
-        const h0 = typeof window !== "undefined" ? window.innerHeight : 640;
         if (isRecord(saved)
             && typeof saved.x === "number" && Number.isFinite(saved.x)
             && typeof saved.y === "number" && Number.isFinite(saved.y)) {
             return {
-                x: Math.max(6, Math.min(saved.x, w0 - 62)),
-                y: Math.max(70, Math.min(saved.y, h0 - 56 - fabBottomReserve())),
+                x: Math.max(FAB_SIDE_MARGIN, Math.min(saved.x, w - 56 - FAB_SIDE_MARGIN)),
+                y: Math.max(70, Math.min(saved.y, h - 56 - fabBottomReserve())),
             };
         }
     } catch { /* noop */ }
-    const w = typeof window !== "undefined" ? window.innerWidth : 360;
-    const h = typeof window !== "undefined" ? window.innerHeight : 640;
-    return { x: Math.max(6, w - 70), y: Math.max(70, h - 56 - fabBottomReserve()) };
+    return {
+        x: isRTL ? FAB_SIDE_MARGIN : Math.max(FAB_SIDE_MARGIN, w - 56 - FAB_SIDE_MARGIN),
+        y: Math.max(70, h - 56 - fabBottomReserve()),
+    };
 }
 
 export default function AIAssistantWidget() {
-    useI18n();
+    const { isRTL } = useI18n();
     const location = useLocation();
     const [open, setOpen] = useState(false);
     const [messages, setMessages] = useState(() => {
@@ -137,12 +146,13 @@ export default function AIAssistantWidget() {
     // After dismiss, the FAB ONLY renders on profile/settings pages so the user
     // can bring it back. Listen to location changes (the AuthContext etc.).
     const onReels = (() => {
-        const p = typeof location?.pathname === "string" ? location.pathname : "";
-        const bare = barePathOf(p);
+        const bare = barePathOf(typeof location?.pathname === "string" ? location.pathname : "");
+        const p = bare;
         // Own-CTA surfaces: listing sticky bar, post wizard bar, map
-        // controls and reels — the FAB must not cover their actions.
+        // controls, chat composer and reels — the FAB must not cover
+        // their actions (union of live-browser + post-740 audits).
         return bare.startsWith("/reels") || bare.startsWith("/listing/")
-            || bare === "/post" || bare === "/map";
+            || p === "/post" || p === "/chat" || p === "/map";
     })();
     const isProfilePage = (() => {
         const p = typeof location?.pathname === "string" ? location.pathname : "";
@@ -152,14 +162,14 @@ export default function AIAssistantWidget() {
 
     // ----- Smooth dragging via refs + transform (no React state during drag) -----
     const wrapRef = useRef(null);
-    const posRef = useRef(loadInitialPos());
+    const posRef = useRef(loadInitialPos(isRTL));
     const dragRef = useRef({ active: false, pointerId: null, startX: 0, startY: 0, originX: 0, originY: 0, moved: false });
 
     const clampPos = (x, y) => {
         const w = window.innerWidth, h = window.innerHeight;
         const SIZE = 56;
         return {
-            x: Math.max(6, Math.min(safeCoord(x, 6), w - SIZE - 6)),
+            x: Math.max(FAB_SIDE_MARGIN, Math.min(safeCoord(x, FAB_SIDE_MARGIN), w - SIZE - FAB_SIDE_MARGIN)),
             y: Math.max(70, Math.min(safeCoord(y, 70), h - SIZE - fabBottomReserve())),
         };
     };
@@ -173,6 +183,11 @@ export default function AIAssistantWidget() {
     }, []);
 
     useEffect(() => { applyTransform(); }, [applyTransform, hidden, isProfilePage]);
+    useEffect(() => {
+        posRef.current = clampPos(posRef.current.x, posRef.current.y);
+        applyTransform();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [location.pathname]);
 
     // Re-clamp on viewport resize so the FAB never gets stuck off-screen.
     useEffect(() => {
@@ -238,7 +253,7 @@ export default function AIAssistantWidget() {
             try { localStorage.setItem(POS_KEY, JSON.stringify(posRef.current)); } catch { /* noop */ }
             // Snap to nearest side (UX nicety).
             const w = window.innerWidth;
-            const snapped = clampPos(posRef.current.x < w / 2 ? 12 : w - 56 - 12, posRef.current.y);
+            const snapped = clampPos(posRef.current.x < w / 2 ? FAB_SIDE_MARGIN : w - 56 - FAB_SIDE_MARGIN, posRef.current.y);
             posRef.current = snapped;
             applyTransform();
             try { localStorage.setItem(POS_KEY, JSON.stringify(snapped)); } catch { /* noop */ }
@@ -316,7 +331,7 @@ export default function AIAssistantWidget() {
                 type="button"
                 data-testid="ai-fab-restore"
                 onClick={() => setHidden(false)}
-                className="fixed bottom-[calc(124px+env(safe-area-inset-bottom,0px))] end-4 z-40 min-h-[48px] bg-[var(--primary)] text-[var(--on-primary)] px-4 py-2.5 rounded-full shadow-xl flex items-center gap-2 font-arabic font-bold text-sm hover:scale-105 transition-transform"
+                className="fixed bottom-[calc(124px+env(safe-area-inset-bottom,0px))] lg:bottom-6 end-4 z-40 min-h-[48px] bg-[var(--primary)] text-[var(--on-primary)] px-4 py-2.5 rounded-full shadow-xl flex items-center gap-2 font-arabic font-bold text-sm hover:scale-105 transition-transform"
             >
                 <Sparkles className="w-4 h-4" /> {tr("إظهار المساعد الذكي")}
             </button>
@@ -372,7 +387,7 @@ export default function AIAssistantWidget() {
 
             {/* Panel */}
             {open && (
-                <div role="presentation" className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--media-overlay)] backdrop-blur-sm p-2 sm:p-4" onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
+                <div role="presentation" className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-[var(--media-overlay)] backdrop-blur-sm p-2 sm:p-4" onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
                     <div data-testid="ai-assistant-panel" role="dialog" aria-modal="true" aria-labelledby="ai-assistant-title" className="shaary-sheet-enter bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl w-full max-w-md border border-[var(--border)] shadow-2xl flex flex-col max-h-[85vh]">
                         <div className="px-4 py-3 border-b border-[var(--border)] flex items-center gap-3">
                             <div className="w-9 h-9 rounded-full bg-[var(--primary)] flex items-center justify-center text-[var(--on-primary)]">

@@ -1709,15 +1709,27 @@ async function userBan(ctx: Ctx, request: Request, url: URL, uid: string, ban: b
     });
   }
   if (ban) {
-    await ctx.db.prepare(
-      "UPDATE users SET status = 'banned', banned_reason = ?, banned_at = ?, banned_by = ?, updated_at = ? WHERE id = ? AND country_code = ?",
-    ).bind(reason, now, ctx.actor.user.id, now, uid, ctx.country).run();
-    await ctx.db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
-      .bind(now, uid).run();
+    // One batch transaction: status flip + session revocation land
+    // together or not at all. Sequential writes left a banned
+    // account with live sessions (access token up to 1h, refresh
+    // rotation minting fresh ones) whenever the revoke write
+    // failed after the status write had already landed, and the
+    // unchecked changes meant a no-op update still audited a ban.
+    const results = await ctx.db.batch([
+      ctx.db.prepare(
+        "UPDATE users SET status = 'banned', banned_reason = ?, banned_at = ?, banned_by = ?, updated_at = ? WHERE id = ? AND country_code = ?",
+      ).bind(reason, now, ctx.actor.user.id, now, uid, ctx.country),
+      ctx.db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
+        .bind(now, uid),
+    ]);
+    if (!Array.isArray(results) || changesOf(results[0]) !== 1) {
+      return notFoundRow('user_not_found');
+    }
   } else {
-    await ctx.db.prepare(
+    const res = await ctx.db.prepare(
       "UPDATE users SET status = 'active', banned_reason = NULL, banned_at = NULL, banned_by = NULL, updated_at = ? WHERE id = ? AND country_code = ?",
     ).bind(now, uid, ctx.country).run();
+    if (changesOf(res) !== 1) return notFoundRow('user_not_found');
   }
   await audit(ctx, ban ? 'admin.users.ban' : 'admin.users.unban', 'user', uid,
     reason ?? 'admin.users.unban');

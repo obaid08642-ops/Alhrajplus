@@ -111,7 +111,7 @@ const _rtfCache = new Map();
 function _rtf(lang) {
   const key = typeof lang === "string" && lang.length <= 35 ? lang : "ar";
   let f = _rtfCache.get(key);
-  if (!f) { f = new Intl.RelativeTimeFormat(key, { numeric: "auto" }); _rtfCache.set(key, f); }
+  if (!f) { f = new Intl.RelativeTimeFormat(key, { numeric: "auto", numberingSystem: "latn" }); _rtfCache.set(key, f); }
   return f;
 }
 export function relativeTime(iso, lang) {

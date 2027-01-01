@@ -111,7 +111,7 @@ export default function AuctionsPage() {
     }, [openBidFor, items]);
 
     return (
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 pb-24">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 pb-6">
             <PageSEO title={tr("المزادات الحية")} description={tr("مزادات حية على شاري: سيارات وعقارات ومقتنيات، ومزايدة فورية بين البائع والمشتري مباشرة")} path="/auctions" />
             {/* Hero */}
             <div className="bg-[var(--primary-tint-bg)] rounded-3xl p-5 sm:p-8 border border-[var(--accent)]/30 mb-5 relative overflow-hidden">
@@ -365,7 +365,7 @@ function BidDialog({ listing: rawListing, onClose, onPlaced }) {
     };
 
     return (
-        <div role="presentation" className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--media-overlay)] backdrop-blur-sm p-3" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+        <div role="presentation" className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-[var(--media-overlay)] backdrop-blur-sm p-3" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
             <div data-testid="bid-dialog" ref={trapRef} role="dialog" aria-modal="true" aria-label={tr("المزايدة على الإعلان")} className="shaary-sheet-enter bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl w-full max-w-md max-h-[92dvh] overflow-y-auto border border-[var(--border)] shadow-2xl">
                 <div className="flex items-center justify-between p-4 border-b border-[var(--border)]">
                     <h3 className="font-arabic font-black text-lg text-[var(--text)] flex items-center gap-2 min-w-0 truncate"><Gavel className="w-5 h-5 text-[var(--primary-text)]" /> {tr("المزايدة على")} {listing.title}</h3>

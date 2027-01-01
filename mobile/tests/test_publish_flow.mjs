@@ -52,8 +52,11 @@ const postW = read("frontend/src/pages/PostListing.js");
 // Integration 2026-12-23: bcc058b already carries the returnTo guest
 // gate (sanitizeReturnTo + pending action), superseding publish's
 // ?next=/safeNext. The publish intent kept: ?edit=/?video=1 search is
-// preserved inside returnTo.
-assert(postW.includes("/login?returnTo=${encodeURIComponent(`/post${search}`)}"));
+// preserved inside returnTo. Post-741: `here` is the actual pathname
+// (keeps the country prefix, e.g. /eg/post) with "/post" fallback —
+// strictly stronger than the hardcoded `/post${search}`.
+assert(postW.includes("safeStr(window.location.pathname, 200) : \"/post\""));
+assert(postW.includes("/login?returnTo=${encodeURIComponent(`${here}${search}`)}"));
 const authW = read("frontend/src/pages/Auth.js");
 assert(authW.includes("sanitizeReturnTo(searchParams.get(\"returnTo\"))"));
 assert(authW.includes("nav(postAuthDestination(returnTo, result))"));

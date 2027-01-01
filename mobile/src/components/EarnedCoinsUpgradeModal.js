@@ -227,7 +227,7 @@ export default function EarnedCoinsUpgradeModal({ listing, visible, onClose, onD
                     </Text>
                     {!!onOpenCoins && (
                       <TouchableOpacity accessibilityRole="button" onPress={onOpenCoins} style={{ marginTop: 6 }}>
-                        <Text style={{ color: palette.primary, fontWeight: "800" }}>{t("رابط الدعوة")}</Text>
+                        <Text style={{ color: palette.primaryText, fontWeight: "800" }}>{t("رابط الدعوة")}</Text>
                       </TouchableOpacity>
                     )}
                   </View>
@@ -293,5 +293,5 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     flex: 2, borderRadius: 999, paddingVertical: 12, alignItems: "center",
     backgroundColor: palette.warning,
   },
-  confirmText: { color: palette.onMedia, fontWeight: "700", fontSize: 14 },
+  confirmText: { color: palette.onWarning, fontWeight: "700", fontSize: 14 },
 });

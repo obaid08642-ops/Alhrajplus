@@ -359,7 +359,7 @@ export default function AdjacentPage() {
     };
 
     return (
-        <main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-24 font-arabic">
+        <main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-6 font-arabic">
             <h1 className="text-xl font-black text-[var(--text)] mb-1">
                 {tr("الحزم والحجز والإيجار والمقايضة")}
             </h1>

@@ -71,7 +71,7 @@ export default function VerifyEmailPage() {
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-4 py-10">
-            <div className="w-full max-w-md bg-[var(--surface)] rounded-3xl border border-[var(--border)] p-6 sm:p-10 shadow-2xl text-center">
+            <div className="w-full max-w-md bg-[var(--surface)] rounded-[20px] border border-[var(--border)] p-6 sm:p-10 shadow-2xl text-center">
                 {state === "confirm" && (
                     <>
                         <MailCheck className="w-16 h-16 text-[var(--primary-text)] mx-auto mb-4" />

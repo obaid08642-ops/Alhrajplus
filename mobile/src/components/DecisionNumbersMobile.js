@@ -303,7 +303,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     cellEmphasis: { backgroundColor: palette.primaryTintBg, borderColor: palette.primaryTintBg },
     cellLabel: { fontSize: 12, color: palette.textMuted, marginBottom: 2 },
     cellValue: { fontSize: 14, fontWeight: "700", color: palette.text },
-    cellValueEmphasis: { fontSize: 18, color: palette.primaryHover },
+    cellValueEmphasis: { fontSize: 18, color: palette.primaryText },
     cellUnit: { fontSize: 12, fontWeight: "700", color: palette.textMuted },
     flagBox: {
         marginTop: 10, borderRadius: 14, borderWidth: 1,
@@ -314,7 +314,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     flagText: { flex: 1, fontSize: 12, color: palette.text, lineHeight: 17 },
     disclaimer: { marginTop: 10, fontSize: 12, color: palette.textMuted, lineHeight: 16 },
     lineRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
-    lineText: { flex: 1, fontSize: 12, fontWeight: "700", color: palette.primaryHover },
+    lineText: { flex: 1, fontSize: 12, fontWeight: "700", color: palette.primaryText },
     flagCompactRow: { flexDirection: "row", alignItems: "flex-start", gap: 4, marginTop: 2 },
     flagCompactText: { flex: 1, fontSize: 12, fontWeight: "700", color: palette.warning, lineHeight: 12 },
 });

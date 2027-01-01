@@ -83,7 +83,7 @@ export default function StoreImageCropper({ file, spec, title, onCancel, onDone 
     return (
         <div role="dialog" aria-modal="true" aria-label={title}
             data-testid="store-image-cropper"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4">
+            className="fixed inset-0 z-[80] flex items-center justify-center bg-[var(--overlay)] p-4">
             <div className="w-full max-w-lg rounded-[20px] bg-[var(--surface)] border border-[var(--border)] p-5 space-y-4">
                 <h3 className="font-arabic font-black text-base text-[var(--text)]">
                     {title}

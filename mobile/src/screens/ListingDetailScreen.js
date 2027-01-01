@@ -896,12 +896,12 @@ export default function ListingDetailScreen({
                     <TouchableOpacity onPress={togglePauseResume} style={[styles.smallBtn, {
         backgroundColor: listing.status === "paused" ? palette.success : palette.warning
       }]} testID="owner-pause-resume-btn" accessibilityRole="button">
-                        <Text style={styles.smallBtnText}>{listing.status === "paused" ? t("استئناف") : t("إيقاف مؤقت")}</Text>
+                        <Text style={[styles.smallBtnText, { color: listing.status === "paused" ? palette.onSuccess : palette.onWarning }]}>{listing.status === "paused" ? t("استئناف") : t("إيقاف مؤقت")}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={republish} style={[styles.smallBtn, {
         backgroundColor: palette.success
       }]} testID="owner-republish-btn" accessibilityRole="button">
-                        <Text style={styles.smallBtnText}>{t("تجديد")}</Text>
+                        <Text style={[styles.smallBtnText, { color: palette.onSuccess }]}>{t("تجديد")}</Text>
                     </TouchableOpacity>
                     {!isJobListing(listing) && <TouchableOpacity onPress={markSold} style={[styles.smallBtn, {
         backgroundColor: palette.accent
@@ -911,7 +911,7 @@ export default function ListingDetailScreen({
         }]}>{t("تم البيع")}</Text>
                     </TouchableOpacity>}
                     {listing.status === "active" && <TouchableOpacity onPress={() => setShowUpgrade(true)} style={[styles.smallBtn, { backgroundColor: palette.brandBlack }]} testID="owner-upgrade-btn" accessibilityRole="button" accessibilityLabel={t("ترقية الإعلان بالعملات المكتسبة")}>
-                        <Text style={styles.smallBtnText}>{featuredState(listing).featured ? t("إعلان مميز بالعملات المكتسبة") : t("ترقية الإعلان بالعملات المكتسبة")}</Text>
+                        <Text style={[styles.smallBtnText, { color: palette.onMedia }]}>{featuredState(listing).featured ? t("إعلان مميز بالعملات المكتسبة") : t("ترقية الإعلان بالعملات المكتسبة")}</Text>
                     </TouchableOpacity>}
                     <TouchableOpacity onPress={async () => {
         const archived = listing.status === "archived" || listing.is_archived === true;
@@ -930,7 +930,7 @@ export default function ListingDetailScreen({
       }} style={[styles.smallBtn, {
         backgroundColor: palette.textMuted
       }]} testID="owner-archive-btn" accessibilityRole="button">
-                        <Text style={styles.smallBtnText}>{listing.status === "archived" || listing.is_archived === true ? t("استعادة من الأرشيف") : t("أرشفة")}</Text>
+                        <Text style={[styles.smallBtnText, { color: palette.surface }]}>{listing.status === "archived" || listing.is_archived === true ? t("استعادة من الأرشيف") : t("أرشفة")}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={async () => {
         showFeedback(t("تأكيد"), t("نسخ الإعلان كإعلان جديد؟ سيمر النسخ بالمراجعة قبل النشر."), [{
@@ -949,7 +949,7 @@ export default function ListingDetailScreen({
       }} style={[styles.smallBtn, {
         backgroundColor: palette.textMuted
       }]} testID="owner-copy-btn" accessibilityRole="button">
-                        <Text style={styles.smallBtnText}>{t("نسخ الإعلان")}</Text>
+                        <Text style={[styles.smallBtnText, { color: palette.surface }]}>{t("نسخ الإعلان")}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={() => {
         // S17 three explicit choices; cancel sends NOTHING.
@@ -985,7 +985,7 @@ export default function ListingDetailScreen({
       }} style={[styles.smallBtn, {
         backgroundColor: palette.danger
       }]} testID="owner-delete-btn" accessibilityRole="button">
-                        <Text style={styles.smallBtnText}>{t("حذف")}</Text>
+                        <Text style={[styles.smallBtnText, { color: palette.onDanger }]}>{t("حذف")}</Text>
                     </TouchableOpacity>
                 </ScrollView>}
 
@@ -1239,7 +1239,7 @@ export default function ListingDetailScreen({
                 <PublicRepliesMobile listing={listing} navigation={navigation} focusQuestionId={recOf(recOf(route).params)?.questionId} onLayout={(e) => setQuestionsY(e.nativeEvent.layout.y)} />
                 <SellerRatingsMobile listing={listing} navigation={navigation} />
                 <Text style={styles.sectionTitle} onLayout={(e) => setCommentsY(e.nativeEvent.layout.y)}>{t("التعليقات")}{(Number.isInteger(commentsTotal) ? commentsTotal : comments.length) ? ` (${Number.isInteger(commentsTotal) ? commentsTotal : comments.length})` : ""}</Text>
-                {user ? <>{replyTo && <View style={styles.replyBanner}><Text numberOfLines={1} style={styles.replyBannerText}>{t("رد على")}: {replyTo.author?.name || t("مستخدم")}</Text><TouchableOpacity onPress={() => setReplyTo(null)} accessibilityRole="button"><Text style={styles.replyCancel}>{t("إلغاء")}</Text></TouchableOpacity></View>}<View style={styles.commentComposer}><TextInput value={commentText} onChangeText={(v) => setCommentText(textOf(v, 2000))} maxLength={1000} placeholder={replyTo ? t("اكتب ردك...") : t("اكتب تعليقًا عامًا...")} placeholderTextColor={palette.textMuted} style={styles.commentInput} multiline /><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()} style={[styles.commentSubmit, (commentBusy || !commentText.trim()) && { opacity: 0.5 }]} testID="mobile-comment-submit" accessibilityRole="button"><Text style={styles.commentSubmitText}>{commentBusy ? t("جارٍ النشر...") : t("نشر")}</Text></TouchableOpacity></View>{commentError ? <View style={styles.commentError} accessibilityLiveRegion="polite"><Text style={styles.commentErrorText}>{commentError}</Text><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()} accessibilityRole="button"><Text style={styles.commentRetry}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : null}</> : <TouchableOpacity onPress={() => gateGuest("comment")} style={styles.commentLogin} testID="mobile-comment-login-btn" accessibilityRole="button"><Text style={styles.commentLoginText}>{t("سجل الدخول لكتابة تعليق")}</Text></TouchableOpacity>}
+                {user ? <>{replyTo && <View style={styles.replyBanner}><Text numberOfLines={1} style={styles.replyBannerText}>{t("رد على")}: {replyTo.author?.name || t("مستخدم")}</Text><TouchableOpacity onPress={() => setReplyTo(null)} accessibilityRole="button"><Text style={styles.replyCancel}>{t("إلغاء")}</Text></TouchableOpacity></View>}<View style={styles.commentComposer}><TextInput value={commentText} onChangeText={(v) => setCommentText(textOf(v, 2000))} maxLength={1000} placeholder={replyTo ? t("اكتب ردك...") : t("اكتب تعليقًا عامًا...")} accessibilityLabel={replyTo ? t("اكتب ردك...") : t("اكتب تعليقًا عامًا...")} placeholderTextColor={palette.textMuted} style={styles.commentInput} multiline /><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()} style={[styles.commentSubmit, (commentBusy || !commentText.trim()) && { opacity: 0.5 }]} testID="mobile-comment-submit" accessibilityRole="button"><Text style={styles.commentSubmitText}>{commentBusy ? t("جارٍ النشر...") : t("نشر")}</Text></TouchableOpacity></View>{commentError ? <View style={styles.commentError} accessibilityLiveRegion="polite"><Text style={styles.commentErrorText}>{commentError}</Text><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()} accessibilityRole="button"><Text style={styles.commentRetry}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : null}</> : <TouchableOpacity onPress={() => gateGuest("comment")} style={styles.commentLogin} testID="mobile-comment-login-btn" accessibilityRole="button"><Text style={styles.commentLoginText}>{t("سجل الدخول لكتابة تعليق")}</Text></TouchableOpacity>}
                 {comments.length === 0 ? <Text style={styles.emptyComments}>{t("لا توجد تعليقات بعد")}</Text> : rowsOf(comments).map(comment => { const parent = comment.parent_id ? rowsOf(comments).find(c => c.id === comment.parent_id) : null; return <View key={comment.id} style={[comment.parent_id ? styles.commentReply : styles.commentCard, recOf(recOf(route).params)?.commentId === comment.id && styles.commentFocused]}>{comment.parent_id ? <Text style={styles.commentDate}>{t("رد على")} {parent?.author?.name || t("تعليق سابق")}</Text> : null}<View style={styles.commentMeta}><Text style={styles.commentAuthor}>{comment.author?.name || t("مستخدم")}</Text>{comment.author?.verified && <CheckCircle2 size={16} color={palette.primary} />}<Text style={styles.commentDate}>{dateTextOf(comment.created_at)}</Text></View><Text style={styles.commentBody}>{comment.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(comment)} style={styles.commentAction} accessibilityRole="button"><Reply size={16} color={palette.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === comment.user_id ? <TouchableOpacity onPress={() => deleteComment(comment)} style={styles.commentAction} accessibilityRole="button"><Trash2 size={16} color={palette.danger} /><Text style={[styles.commentActionText, { color: palette.danger }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(comment)} style={styles.commentAction} accessibilityRole="button"><Flag size={16} color={palette.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}</View>; })}
                 {Number.isInteger(commentsTotal) && comments.length < commentsTotal && <TouchableOpacity onPress={loadMoreComments} disabled={commentsBusy} style={styles.moreBtn} testID="comments-load-more" accessibilityRole="button"><Text style={styles.moreBtnText}>{commentsBusy ? t("جارٍ التحميل...") : `${t("تحميل المزيد من التعليقات")} (${comments.length}/${commentsTotal})`}</Text></TouchableOpacity>}
             </View>
@@ -1520,7 +1520,7 @@ const makeStyles = (palette) => StyleSheet.create({
     borderRadius: safeRadius.full
   },
   smallBtnText: {
-    color: palette.onMedia,
+    color: palette.onPrimary,
     fontWeight: "900",
     fontSize: 12
   },
@@ -1545,7 +1545,7 @@ const makeStyles = (palette) => StyleSheet.create({
     elevation: 6
   },
   contactSellerText: {
-    color: palette.onMedia,
+    color: palette.onPrimary,
     fontWeight: "900",
     fontSize: 16
   },
@@ -1554,7 +1554,7 @@ const makeStyles = (palette) => StyleSheet.create({
     fontFamily: font.headingFamily,
     fontWeight: "700",
     color: palette.text,
-    textAlign: "right"
+    textAlign: "auto"
   },
   engagementRow: {
     flexDirection: "row",
@@ -1575,26 +1575,26 @@ const makeStyles = (palette) => StyleSheet.create({
   engagementBtnActive: { backgroundColor: palette.primaryTintBg },
   engagementText: { color: palette.textMuted, fontWeight: "700", fontSize: 12 },
   commentComposer: { flexDirection: "row", alignItems: "flex-end", gap: 8, marginBottom: 12 },
-  commentInput: { flex: 1, minHeight: 48, maxHeight: 110, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: palette.surfaceElevated, color: palette.text, textAlign: "right" },
+  commentInput: { flex: 1, minHeight: 48, maxHeight: 110, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: palette.surfaceElevated, color: palette.text, textAlign: "auto" },
   commentSubmit: { backgroundColor: palette.primary, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
   commentSubmitText: { color: palette.primaryFg, fontWeight: "700", fontSize: 12 },
   commentLogin: { backgroundColor: palette.surfaceElevated, borderRadius: 14, padding: 12, alignItems: "center", marginBottom: 12 },
-  commentLoginText: { color: palette.primary, fontWeight: "700", fontSize: 14 },
-  emptyComments: { color: palette.textMuted, fontSize: 14, marginBottom: 14, textAlign: "right" },
+  commentLoginText: { color: palette.primaryText, fontWeight: "700", fontSize: 14 },
+  emptyComments: { color: palette.textMuted, fontSize: 14, marginBottom: 14, textAlign: "auto" },
   commentCard: { backgroundColor: palette.surfaceElevated, borderRadius: 14, padding: 12, marginBottom: 8 },
   commentMeta: { flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 5 },
   commentAuthor: { color: palette.text, fontWeight: "700", fontSize: 12 },
   commentDate: { color: palette.textMuted, fontSize: 12, marginStart: "auto" },
-  commentBody: { color: palette.text, fontSize: 14, lineHeight: 20, textAlign: "right" },
+  commentBody: { color: palette.text, fontSize: 14, lineHeight: 20, textAlign: "auto" },
   replyBanner: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 8, backgroundColor: palette.primaryTintBg },
-  replyBannerText: { color: palette.text, fontSize: 12, flex: 1, textAlign: "right" },
-  replyCancel: { color: palette.primary, fontWeight: "700", fontSize: 12 },
+  replyBannerText: { color: palette.text, fontSize: 12, flex: 1, textAlign: "auto" },
+  replyCancel: { color: palette.primaryText, fontWeight: "700", fontSize: 12 },
   commentError: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, borderRadius: 10, padding: 9, marginBottom: 10, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.danger },
-  commentErrorText: { color: palette.danger, fontSize: 12, flex: 1, textAlign: "right" },
+  commentErrorText: { color: palette.danger, fontSize: 12, flex: 1, textAlign: "auto" },
   commentRetry: { color: palette.danger, fontWeight: "700", fontSize: 12 },
   commentActions: { flexDirection: "row", gap: 14, marginTop: 9, justifyContent: "flex-start" },
   commentAction: { flexDirection: "row", alignItems: "center", gap: 4 },
-  commentActionText: { color: palette.primary, fontWeight: "700", fontSize: 12 },
+  commentActionText: { color: palette.primaryText, fontWeight: "700", fontSize: 12 },
   commentReply: { marginTop: 8, marginStart: 14, paddingStart: 10, paddingTop: 9, borderStartWidth: 2, borderStartColor: palette.primary, backgroundColor: palette.surface, borderRadius: 10 },
   commentFocused: { borderWidth: 2, borderColor: palette.primary },
   typeBadge: {
@@ -1662,7 +1662,7 @@ const makeStyles = (palette) => StyleSheet.create({
   price: {
     fontSize: 26,
     fontWeight: "900",
-    color: palette.primary
+    color: palette.primaryText
   },
   currency: {
     fontSize: 14,
@@ -1689,12 +1689,12 @@ const makeStyles = (palette) => StyleSheet.create({
     fontWeight: "900",
     fontSize: 14,
     color: palette.text,
-    textAlign: "right"
+    textAlign: "auto"
   },
   badgeSub: {
     fontSize: 12,
     color: palette.textMuted,
-    textAlign: "right"
+    textAlign: "auto"
   },
   sectionTitle: {
     marginTop: 18,
@@ -1702,13 +1702,13 @@ const makeStyles = (palette) => StyleSheet.create({
     fontSize: 16,
     fontWeight: "800",
     color: palette.text,
-    textAlign: "right"
+    textAlign: "auto"
   },
   desc: {
     color: palette.text,
     fontSize: 14,
     lineHeight: 22,
-    textAlign: "right"
+    textAlign: "auto"
   },
   sellerCard: {
     flexDirection: "row",
@@ -1736,12 +1736,12 @@ const makeStyles = (palette) => StyleSheet.create({
   sellerName: {
     fontWeight: "800",
     color: palette.text,
-    textAlign: "right"
+    textAlign: "auto"
   },
   sellerCity: {
     color: palette.textMuted,
     fontSize: 12,
-    textAlign: "right"
+    textAlign: "auto"
   },
   cta: {
     padding: 14,
@@ -1771,7 +1771,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   shareIcon: {
     fontSize: 16,
-    color: palette.primary,
+    color: palette.primaryText,
     fontWeight: "900"
   },
   shareText: {
@@ -1888,7 +1888,7 @@ const makeStyles = (palette) => StyleSheet.create({
     borderColor: palette.border
   },
   followBtnText: {
-    color: palette.onMedia,
+    color: palette.onPrimary,
     fontWeight: "900",
     fontSize: 12
   },
@@ -1906,7 +1906,7 @@ const makeStyles = (palette) => StyleSheet.create({
     backgroundColor: palette.surface
   },
   openMapsText: {
-    color: palette.primary,
+    color: palette.primaryText,
     fontWeight: "800",
     fontSize: 14
   },
@@ -1925,14 +1925,14 @@ const makeStyles = (palette) => StyleSheet.create({
     fontSize: 16,
     fontWeight: "900",
     color: palette.text,
-    textAlign: "right"
+    textAlign: "auto"
   },
   priceModalSub: {
     fontSize: 12,
     color: palette.textMuted,
     marginTop: 4,
     marginBottom: 12,
-    textAlign: "right"
+    textAlign: "auto"
   },
   priceModalInputWrap: {
     flexDirection: "row",
@@ -1953,7 +1953,7 @@ const makeStyles = (palette) => StyleSheet.create({
   priceModalCurrency: {
     fontSize: 12,
     fontWeight: "800",
-    color: palette.primary
+    color: palette.primaryText
   },
   priceModalBtn: {
     flex: 1,
@@ -1975,7 +1975,7 @@ const makeStyles = (palette) => StyleSheet.create({
     fontSize: 14
   },
   priceModalBtnTextOk: {
-    color: palette.onMedia,
+    color: palette.onPrimary,
     fontWeight: "900",
     fontSize: 14
   }

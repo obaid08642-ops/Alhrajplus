@@ -1542,13 +1542,24 @@ async function handleContact(request: Request, env: Env, url: URL): Promise<Resp
     return errorJson(429, 'contact_rate_limited', 'contact_rate_limited');
   }
   const id = crypto.randomUUID();
+  // Atomic cap: the count predicates are re-checked inside the
+  // INSERT, so concurrent guest posts that all passed the read-side
+  // check above cannot all mint rows past the 5/hour IP+email caps
+  // (the OTP/contact race class). A race loser gets the same 429.
   const contactInserted = await db.prepare(
     'INSERT INTO contact_messages (id, country_code, user_id, name, email, ' +
     'email_hash, subject, category, message, status, ip_hash, created_at, updated_at) ' +
-    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)",
+    "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ? " +
+    'WHERE (SELECT COUNT(*) FROM contact_messages ' +
+    'WHERE ip_hash = ? AND created_at >= ?) < 5 ' +
+    'AND (SELECT COUNT(*) FROM contact_messages ' +
+    'WHERE email_hash = ? AND created_at >= ?) < 5',
   ).bind(id, country, actor?.user.id ?? null, name, email, emailHash, subject,
-    category, message, ip, now, now).run();
-  if (changesOf(contactInserted) === 0) return internalError();
+    category, message, ip, now, now, ip, now - 3600_000,
+    emailHash, now - 3600_000).run();
+  if (changesOf(contactInserted) === 0) {
+    return errorJson(429, 'contact_rate_limited', 'contact_rate_limited');
+  }
   return jsonNoStore({ success: true, id, country_code: country, status: 'open' });
 }
 
@@ -2791,16 +2802,26 @@ async function handleCreateWaitlist(request: Request, env: Env, url: URL): Promi
   const id = crypto.randomUUID();
   // Guest capability: raw delete token shown once, only its hash stored.
   const deleteToken = actor === null ? crypto.randomUUID() + crypto.randomUUID() : null;
+  // Atomic caps, same race class as contact above: IP 10/hour and
+  // the account's 50 open entries are re-checked inside the INSERT
+  // so concurrent creates cannot mint past either durable cap.
   const wlInserted = await db.prepare(
     'INSERT INTO waitlist_entries (id, country_code, user_id, email_hash, ' +
     'delete_token_hash, category, city, keywords_json, keywords_key, ' +
     "max_price_minor, status, ip_hash, created_at, updated_at) " +
-    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)",
+    "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ? " +
+    'WHERE (SELECT COUNT(*) FROM waitlist_entries ' +
+    'WHERE ip_hash = ? AND created_at >= ?) < 10 ' +
+    'AND (? IS NULL OR (SELECT COUNT(*) FROM waitlist_entries ' +
+    "WHERE country_code = ? AND user_id = ? AND status = 'open') < 50)",
   ).bind(id, country, actor?.user.id ?? null, emailHash,
     deleteToken === null ? null : await sha256Hex(deleteToken),
     category, city, JSON.stringify(keywords), keywordsKey, maxPriceMinor,
-    ip, now, now).run();
-  if (changesOf(wlInserted) === 0) return internalError();
+    ip, now, now, ip, now - 3600_000,
+    actor?.user.id ?? null, country, actor?.user.id ?? null).run();
+  if (changesOf(wlInserted) === 0) {
+    return errorJson(429, 'waitlist_rate_limited', 'waitlist_rate_limited');
+  }
   const row = await db.prepare(
     `SELECT ${WAITLIST_COLUMNS} FROM waitlist_entries WHERE id = ?`,
   ).bind(id).first<WaitlistRow>();

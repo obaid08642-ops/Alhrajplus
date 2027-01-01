@@ -314,7 +314,7 @@ export default function ProfilePage() {
     };
 
     if (loading === true && sessionState === "checking") return (
-        <div data-testid="profile-loading-skeleton" className="max-w-5xl mx-auto px-[14px] sm:px-6 py-6 pb-24" role="status" aria-label={t("loading")}>
+        <div data-testid="profile-loading-skeleton" className="max-w-5xl mx-auto px-[14px] sm:px-6 py-6 pb-6" role="status" aria-label={t("loading")}>
             <div className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] mb-6"><Skeleton variant="list" lines={2} /></div>
             <div className="bg-[var(--surface)] rounded-[20px] border border-[var(--border)] overflow-hidden"><Skeleton variant="list" lines={5} /></div>
         </div>
@@ -325,7 +325,7 @@ export default function ProfilePage() {
     // Guest profile = mobile ProfileScreen guest view (parity decision):
     // welcome + login/register instead of redirecting to /login.
     if (!user) return (
-        <div data-testid="profile-guest" className="max-w-5xl mx-auto px-3 sm:px-6 py-4 pb-24">
+        <div data-testid="profile-guest" className="max-w-5xl mx-auto px-3 sm:px-6 py-4 pb-6">
             <div className="bg-[var(--surface)] rounded-[20px] p-5 sm:p-8 border border-[var(--border)] text-center">
                 <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto rounded-full bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center">
                     <User className="w-8 h-8 sm:w-9 sm:h-9" />
@@ -347,7 +347,7 @@ export default function ProfilePage() {
     );
 
     return (
-        <div className="max-w-5xl mx-auto px-3 sm:px-6 py-4 pb-24">
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 py-4 pb-6">
             <div className="bg-[var(--surface)] rounded-[20px] p-5 sm:p-8 border border-[var(--border)] mb-6">
                 <div className="flex items-center gap-4">
                     {user.avatar_url ? (

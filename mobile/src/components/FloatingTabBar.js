@@ -87,6 +87,10 @@ export function tabBarColorsOf(palette, isDark) {
     border: tabBarColorOf(p.border),
     bg: tabBarColorOf(p.bg),
     activeColor: tabBarColorOf(p.navActive),
+    // Label sits on the active pill tint: navActive (#C24E00) is
+    // 4.33:1 there in light, primaryText (#B34700) is 4.97:1; the
+    // icon keeps the owner-approved navActive orange.
+    activeLabelColor: tabBarColorOf(p.primaryText),
     activeBg: tabBarColorOf(p.navActiveBg),
     inactiveColor: tabBarColorOf(p.navInactive),
     lime: tabBarColorOf(p.lime),
@@ -463,7 +467,7 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
                 onPressIn={() => setPressedKey(tab.name)}
                 onPressOut={() => setPressedKey(null)}
                 activeOpacity={0.7}
-                style={styles.tabBtn}
+                style={[styles.tabBtn, compact && { minHeight: 48 }]}
                 testID={`${testPrefix}-${tab.name}`}
                 accessibilityRole="tab"
                 accessibilityLabel={tab.label}
@@ -494,7 +498,7 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
                 <Animated.Text
                   style={[styles.tabLabel, {
                     opacity: labelOpacity,
-                    color: focused ? colors.activeColor : colors.inactiveColor,
+                    color: focused ? (colors.activeLabelColor || colors.activeColor) : colors.inactiveColor,
                     fontWeight: focused ? "700" : "400",
                   }]}
                   numberOfLines={1}
@@ -534,6 +538,7 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
         onRequestClose={() => setSheetOpen(false)}>
         <View style={styles.sheetBackdrop}>
           <TouchableOpacity
+            accessibilityRole="button"
             style={[styles.sheetBackdropTap,
               { backgroundColor: colors.mediaOverlay }]}
             activeOpacity={1}

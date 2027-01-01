@@ -142,7 +142,7 @@ export default function MyReportsPage() {
     if (!user && sessionState === "unknown") return <SessionUnknownCard />;
 
     return (
-        <main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-28" data-testid="my-reports">
+        <main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-6" data-testid="my-reports">
             <div className="flex items-center justify-between gap-3 mb-5">
                 <div className="flex items-center gap-3 min-w-0">
                     <div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary-text)] flex items-center justify-center shrink-0">

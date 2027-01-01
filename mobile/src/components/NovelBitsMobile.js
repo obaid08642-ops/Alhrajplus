@@ -368,6 +368,6 @@ const makeStyles_s = (palette) => StyleSheet.create({
     numWrap: { flex: 1, gap: 4, minWidth: 90 },
     thumb: { width: 44, height: 44, borderRadius: 8 },
     dropLabel: {
-        fontSize: 12, fontWeight: "700", color: palette.primary,
+        fontSize: 12, fontWeight: "700", color: palette.primaryText,
     },
 });

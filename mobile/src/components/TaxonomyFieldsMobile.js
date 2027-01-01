@@ -1078,6 +1078,6 @@ const makeStyles_s = (palette) => StyleSheet.create({
   },
   chipActive: { backgroundColor: palette.primary, borderColor: palette.primary },
   chipText: { color: palette.text, fontSize: 16, fontWeight: "700" },
-  chipTextActive: { color: palette.onMedia },
+  chipTextActive: { color: palette.onPrimary },
   errorText: { color: palette.danger, fontSize: 16, marginTop: 6 },
 });

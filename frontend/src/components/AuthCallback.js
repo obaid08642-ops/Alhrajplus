@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { tr } from "@/contexts/I18nContext";
+import { tr, useI18n } from "@/contexts/I18nContext";
 import { Icon } from "../components/ui";
 import { tokenStore, plantSessionCookies } from "@/lib/api";
 import { consumeOAuthPendingDestination } from "@/lib/oauthPending";
@@ -41,6 +41,7 @@ const safeDestination = (v) => (typeof v === "string"
 
 export default function AuthCallback() {
     const nav = useNavigate();
+    const { isRTL } = useI18n();
     const { refresh, startMfaChallenge } = useAuth();
     const [searchParams] = useSearchParams();
     const processed = useRef(false);
@@ -163,8 +164,8 @@ export default function AuthCallback() {
 
     if (status === "error") {
         return (
-            <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-4" data-testid="auth-callback-error">
-                <div className="max-w-md w-full text-center bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-6">
+            <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-4" dir={isRTL ? "rtl" : "ltr"} data-testid="auth-callback-error">
+                <div className="max-w-md w-full text-center bg-[var(--surface)] border border-[var(--border)] rounded-[20px] p-6">
                     <Icon name="triangleAlert" className="w-12 h-12 mx-auto mb-3 text-[var(--warning)]" />
                     <h1 className="font-arabic font-bold text-xl text-[var(--text)] mb-2">
                         {tr("تعذر إتمام تسجيل الدخول")}
@@ -185,7 +186,7 @@ export default function AuthCallback() {
     }
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-[var(--bg)]" data-testid="auth-callback-loading">
+        <div className="min-h-screen flex items-center justify-center bg-[var(--bg)]" dir={isRTL ? "rtl" : "ltr"} data-testid="auth-callback-loading">
             <div className="text-center">
                 <div className="w-16 h-16 mx-auto mb-4 rounded-full border-4 border-[var(--primary)] border-t-transparent animate-spin"></div>
                 <p className="font-arabic font-bold text-[var(--text)]">{tr("جاري إتمام تسجيل الدخول...")}</p>

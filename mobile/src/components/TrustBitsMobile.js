@@ -896,7 +896,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     checklistHead: { flexDirection: "row", alignItems: "center", gap: 6 },
     checklistTitle: { fontSize: 14, fontWeight: "700", color: safeGet(colors, "text") },
     checklistRow: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingVertical: 8, minHeight: 48 },
-    checklistBox: { fontSize: 16, color: safeGet(colors, "primary") },
+    checklistBox: { fontSize: 16, color: palette.primaryText },
     checklistActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
     checklistBtn: {
         borderWidth: 1, borderColor: safeGet(colors, "border") || palette.surfaceSunken,
@@ -1017,7 +1017,7 @@ export function SafeMeetingChecklistMobile(props) { const { palette } = useTheme
                 <TouchableOpacity testID="safe-meeting-share" onPress={share}
                     accessibilityRole="button" accessibilityLabel={tr("مشاركة تفاصيل اللقاء")}
                     style={[s.checklistBtn, { backgroundColor: safeGet(colors, "primary") }]}>
-                    <Text style={[s.checklistBtnText, { color: palette.onMedia }]}>{tr("مشاركة تفاصيل اللقاء")}</Text>
+                    <Text style={s.checklistBtnText}>{tr("مشاركة تفاصيل اللقاء")}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity testID="safe-meeting-reset"
                     onPress={() => persist([])}

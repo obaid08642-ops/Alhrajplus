@@ -83,6 +83,6 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderColor: palette.primaryTintBg,
     backgroundColor: palette.warningBg,
   },
-  text: { fontSize: 12, color: palette.textMuted, lineHeight: 16, textAlign: "right" },
-  link: { color: palette.warning, fontSize: 12, fontWeight: "700", textDecorationLine: "underline", marginTop: 4, textAlign: "right" },
+  text: { fontSize: 12, color: palette.textMuted, lineHeight: 16, textAlign: "auto" },
+  link: { color: palette.warning, fontSize: 12, fontWeight: "700", textDecorationLine: "underline", marginTop: 4, textAlign: "auto" },
 });

@@ -70,7 +70,10 @@ describe("stories states", () => {
 
 describe("bottom bar / AI FAB overlap", () => {
     test("layout reserves bar space only when the bar mounts", () => {
-        expect(app).toContain("hideNav ? \"\" : \"pb-[calc(124px+env(safe-area-inset-bottom,0px))]");
+        // Post-740: reserve is route-aware (post/listing carry their
+        // own sticky bar instead of the glass bar).
+        expect(app).toContain("const bottomReserve = hideNav ? \"\"");
+        expect(app).toContain("pb-[calc(124px+env(safe-area-inset-bottom,0px))] lg:pb-0");
     });
     test("FAB clamp and default share the bar reserve; hidden on reels", () => {
         expect(fab).toContain("fabBottomReserve");

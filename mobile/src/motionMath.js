@@ -162,6 +162,17 @@ export function hexWithAlpha(color, alpha) {
     return `#${m[1]}${aa}`;
 }
 
+/** Bottom clearance scroll content / toasts need so the floating
+ *  glass bar never covers the last row: bar 72 + margin 12 + the
+ *  add capsule protruding 24 above it + 16 breathing room, plus the
+ *  device bottom safe-area inset (34 on notched iPhones — the old
+ *  fixed 124/130 paddings hid the last row there). */
+export function tabBarClearanceOf(bottomInset) {
+    const inset = typeof bottomInset === "number" && Number.isFinite(bottomInset)
+        ? Math.max(0, Math.min(bottomInset, 200)) : 0;
+    return 124 + inset;
+}
+
 /** Hold-to-confirm progress 0..1 from elapsed ms. */
 export function holdProgressOf(elapsedMs, holdMs = LIQUID_MOTION.holdMs) {
     const total = Number.isFinite(holdMs) && holdMs > 0 ? holdMs : LIQUID_MOTION.holdMs;

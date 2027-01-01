@@ -1,7 +1,7 @@
 import "react-native-gesture-handler";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { OWN_HOSTS, DEEP_LINK_PREFIXES } from "./src/siteConfig";
-import { parseDeepLink, stripCountryPrefix, isPublicLinkSection, isPublicLinkScreen } from "./src/deepLink";
+import { parseDeepLink, stripCountryPrefix, isPublicLinkSection, isPublicLinkScreen, withMainUnderlay } from "./src/deepLink";
 import { installLatinDigitsPolicy } from "./src/latinDigits";
 
 installLatinDigitsPolicy();
@@ -35,7 +35,8 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, Appearance, View, I18nManager, Text, AppState, TouchableOpacity } from "react-native";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { tabBarClearanceOf } from "./src/motionMath";
 import * as Linking from "expo-linking";
 import FloatingTabBar from "./src/components/FloatingTabBar";
 import AIAssistantFab from "./src/components/AIAssistantFab";
@@ -183,6 +184,7 @@ function PushPrimingBridge() {
 }
 
 function Navigation() {
+    const insets = useSafeAreaInsets();
     const { palette } = useThemeMode();
     const { user, loading, sessionState, refresh, mfaChallenge } = useAuth();
     const { setCountry: setBrowseCountry } = useCountry();
@@ -286,7 +288,7 @@ function Navigation() {
                 if (parsed.country && isPublicLinkScreen(parsed.screen)) {
                     try { setBrowseCountry(parsed.country, { source: "link" }); } catch (_) {}
                 }
-                return { routes: [{ name: parsed.screen, params: parsed.params }] };
+                return withMainUnderlay({ routes: [{ name: parsed.screen, params: parsed.params }] });
             }
             if (parsed.reason === "country_conflict" || parsed.reason === "country_unsupported") {
                 return undefined;
@@ -303,7 +305,7 @@ function Navigation() {
                 }
                 if (route) route.params = { ...(route.params || {}), country };
             }
-            return state;
+            return withMainUnderlay(state);
         },
         config: {
             screens: {
@@ -386,8 +388,10 @@ function Navigation() {
 
     if (loading) {
         return (
-            <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: palette.bg }}>
-                <ActivityIndicator size="large" color={palette.primary} />
+            <View style={{ flex: 1, justifyContent: "center", alignItems: "center", gap: 14, backgroundColor: palette.bg }}
+                accessibilityRole="progressbar" accessibilityLabel={t("جاري التحميل...")}>
+                <ActivityIndicator size="large" color={palette.primaryText} />
+                <Text style={{ fontSize: 16, fontWeight: "700", color: palette.textMuted }}>{t("جاري التحميل...")}</Text>
             </View>
         );
     }
@@ -401,7 +405,7 @@ function Navigation() {
             <Stack.Navigator
                 screenOptions={({ navigation }) => ({
                     headerStyle: { backgroundColor: palette.surface, height: 52 },
-                    headerTitleStyle: { fontWeight: "800", color: palette.text, fontSize: 15 },
+                    headerTitleStyle: { fontWeight: "800", color: palette.text, fontSize: 16 },
                     headerTintColor: palette.navActive,
                     headerShadowVisible: false,
                     headerTitleAlign: "center",
@@ -505,15 +509,15 @@ function Navigation() {
                 useNavigation (which would crash since it's outside any navigator). */}
             <AIAssistantFab navRef={navRef} />
             {sessionState === "unverified" && (
-                <View testID="session-unverified-banner" style={{ position: "absolute", bottom: 84, left: 16, right: 16, backgroundColor: palette.warningBg, borderRadius: 16, padding: 12, flexDirection: "row", alignItems: "center", gap: 10 }}>
-                    <Text style={{ flex: 1, fontSize: 13, fontWeight: "700", color: palette.warning, textAlign: "auto" }}>
+                <View testID="session-unverified-banner" style={{ position: "absolute", bottom: tabBarClearanceOf(insets.bottom), start: 16, end: 16, backgroundColor: palette.warningBg, borderRadius: 16, padding: 12, flexDirection: "row", alignItems: "center", gap: 10 }}>
+                    <Text style={{ flex: 1, fontSize: 14, fontWeight: "700", color: palette.warning, textAlign: "auto" }}>
                         {t("تعذر التحقق من جلستك بسبب الاتصال. حسابك ما زال مسجلًا على هذا الجهاز.")}
                     </Text>
                     <Text
                         testID="session-unverified-retry"
                         accessibilityRole="button"
                         onPress={() => { try { refresh(); } catch (_) {} }}
-                        style={{ fontSize: 13, fontWeight: "700", color: palette.warning, paddingVertical: 14, paddingHorizontal: 8, minHeight: 44 }}
+                        style={{ fontSize: 14, fontWeight: "700", color: palette.warning, paddingVertical: 14, paddingHorizontal: 8, minHeight: 44 }}
                     >
                         {t("إعادة المحاولة")}
                     </Text>

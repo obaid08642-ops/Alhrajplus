@@ -110,7 +110,7 @@ export default function CoinsPage() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-3 sm:px-6 py-4 pb-24" data-testid="coins-page">
+    <div className="max-w-3xl mx-auto px-3 sm:px-6 py-4 pb-6" data-testid="coins-page">
       <h1 className="font-arabic font-black text-xl text-[var(--text)] mb-1">{tr("العملات المكتسبة والدعوات")}</h1>
       <p className="text-xs leading-5 text-[var(--text-muted)] font-arabic-body mb-5">{tr("عملات مكتسبة فقط بالإحالة والدعوة — لا شراء ولا شحن ولا محفظة نقدية.")}</p>
 

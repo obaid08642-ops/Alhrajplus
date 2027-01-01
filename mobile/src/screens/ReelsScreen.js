@@ -681,7 +681,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   poster: { position: "absolute", top: 0, left: 0 },
   reportMenu: { position: "absolute", end: 56, bottom: 0, width: 180, borderRadius: 16, backgroundColor: palette.mediaOverlay, padding: 6, gap: 2 },
   reportItem: { minHeight: 44, justifyContent: "center", paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10 },
-  reportItemText: { color: palette.onMedia, fontSize: 12, fontWeight: "700", textAlign: "right" },
+  reportItemText: { color: palette.onMedia, fontSize: 12, fontWeight: "700", textAlign: "auto" },
   wrap: {
     flex: 1,
     backgroundColor: palette.brandBlack
@@ -845,7 +845,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     fontWeight: "900",
     fontSize: 18,
     lineHeight: 23,
-    textAlign: "right",
+    textAlign: "auto",
     textShadowColor: palette.mediaOverlay,
     textShadowRadius: 8
   },
@@ -854,7 +854,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     fontWeight: "900",
     fontSize: 22,
     lineHeight: 28,
-    textAlign: "right",
+    textAlign: "auto",
     textShadowColor: palette.mediaOverlay,
     textShadowRadius: 6
   },
@@ -865,7 +865,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     color: palette.onMedia,
     fontSize: 12,
     lineHeight: 18,
-    textAlign: "right"
+    textAlign: "auto"
   },
   cta: {
     flex: 1,

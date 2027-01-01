@@ -168,7 +168,11 @@ export default function BottomNav() {
     const onChat = pathname.startsWith("/chat") && chatActive;
     const onListing = /^\/(?:(?:sa|ae|kw|qa|bh|om|eg)\/)?listing\/[^/]+/.test(pathname);
     const onAuction = /^\/auctions?\/[^/]+/.test(pathname);
-    if (onReels || onChat || onListing || onAuction || aiOpen || keyboardOpen) return null;
+    // Posting carries its own sticky next/publish bar (and is a
+    // stack screen without the tab bar on mobile): the glass bar
+    // sat on top of that bar at sm-lg widths (post-740 audit).
+    const onPost = bareForTabs === "/post";
+    if (onReels || onChat || onListing || onAuction || onPost || aiOpen || keyboardOpen) return null;
 
     const barePath = barePathOf(pathname);
     const isActive = (to) => (to === "/" ? barePath === "/" : barePath.startsWith(to));
@@ -265,7 +269,7 @@ export default function BottomNav() {
                         </span>
                     )}
                 </div>
-                <span className="shaary-nav-label font-arabic text-[12px] font-bold leading-tight" style={{ color: active ? "var(--nav-active)" : "var(--nav-inactive-fg)" }}>
+                <span className="shaary-nav-label font-arabic text-[12px] font-bold leading-tight" style={{ color: active ? "var(--primary-text)" : "var(--nav-inactive-fg)" }}>
                     {label}
                 </span>
             </Link>

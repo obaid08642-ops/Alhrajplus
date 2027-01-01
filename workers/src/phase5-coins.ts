@@ -1803,6 +1803,10 @@ async function spendOnListing(
       // makes this debit land zero rows instead of over-stacking).
       'AND EXISTS (SELECT 1 FROM listings WHERE id = ? ' +
       'AND country_code = ? AND seller_id = ? ' +
+      // Sample gate inside the debit itself, not only the earlier
+      // read: a listing marked demo between check and batch must
+      // not be upgraded with earned coins.
+      'AND COALESCE(is_demo, 0) = 0 ' +
       "AND status = 'active' AND deleted_at IS NULL " +
       'AND (expires_at IS NULL OR expires_at > ?) ' +
       'AND COALESCE(boosted_until, 0) <= ?) ' +

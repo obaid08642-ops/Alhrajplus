@@ -689,7 +689,7 @@ export default function LocationPicker(props) {
             accessibilityRole="button"
             accessibilityLabel={cascadeToggleText}
             accessibilityState={{ expanded: cascadeOpen }}>
-            <Text style={{ fontSize: 14, fontWeight: "700", color: palette.primary, paddingVertical: 14 }}
+            <Text style={{ fontSize: 14, fontWeight: "700", color: palette.primaryText, paddingVertical: 14 }}
               accessibilityRole="text" accessibilityLabel={cascadeToggleText}>
               {cascadeToggleText}
             </Text>
@@ -742,7 +742,7 @@ export default function LocationPicker(props) {
       {detail ? (
         <Text testID="location-detail" accessibilityRole="text"
           accessibilityLabel={strOf(safeGet(detail, "name"), 300)}
-          style={{ fontSize: 12, color: palette.textMuted, marginBottom: 10, textAlign: "right" }}>
+          style={{ fontSize: 12, color: palette.textMuted, marginBottom: 10, textAlign: "auto" }}>
           {strOf(safeGet(detail, "name"), 300)}
           {safeGet(detail, "level") ? ` · ${labelFor(t, country, strOf(safeGet(detail, "level"), 32))}` : ""}
         </Text>
@@ -795,7 +795,7 @@ export default function LocationPicker(props) {
                     style={styles.option}
                     testID={`location-opt-${cleanItem.id}`}
                   >
-                    <Text style={[styles.optionText, isCur && { color: palette.primary, fontWeight: "800" }]}
+                    <Text style={[styles.optionText, isCur && { color: palette.primaryText, fontWeight: "800" }]}
                       accessibilityRole="text"
                       accessibilityLabel={cleanItem.name}>
                       {cleanItem.name}
@@ -818,7 +818,7 @@ export default function LocationPicker(props) {
                       accessibilityLabel={t("إعادة المحاولة")}
                       onPress={() => openLevel && fetchChildren(openLevel, query)}
                       style={styles.retryBtn}>
-                      <Text style={{ color: palette.primary, fontWeight: "700", fontSize: 14 }}>{t("إعادة المحاولة")}</Text>
+                      <Text style={{ color: palette.primaryText, fontWeight: "700", fontSize: 14 }}>{t("إعادة المحاولة")}</Text>
                     </TouchableOpacity>
                   </View>
                 ) : (
@@ -836,7 +836,7 @@ export default function LocationPicker(props) {
 
 const makeStyles = (palette) => StyleSheet.create({
   row: { marginBottom: 10 },
-  label: { fontSize: 14, fontWeight: "700", color: palette.text, marginBottom: 6, textAlign: "right" },
+  label: { fontSize: 14, fontWeight: "700", color: palette.text, marginBottom: 6, textAlign: "auto" },
   closeBtn: { width: 44, height: 44, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: palette.surfaceCard },
   retryBtn: { minHeight: 48, alignSelf: "center", justifyContent: "center", paddingHorizontal: 16, marginTop: 8 },
   chipRow: { flexDirection: "row", alignItems: "center", gap: 8 },
@@ -847,7 +847,7 @@ const makeStyles = (palette) => StyleSheet.create({
     borderWidth: 1, borderColor: palette.border,
   },
   chipDisabled: { opacity: 0.45 },
-  chipText: { flex: 1, fontSize: 14, color: palette.text, textAlign: "right" },
+  chipText: { flex: 1, fontSize: 14, color: palette.text, textAlign: "auto" },
   clearBtn: {
     width: 44, height: 44, alignItems: "center", justifyContent: "center",
     backgroundColor: palette.surfaceCard, borderRadius: 14,
@@ -866,12 +866,12 @@ const makeStyles = (palette) => StyleSheet.create({
     paddingHorizontal: 14, minHeight: 52, marginBottom: 10,
     borderWidth: 1, borderColor: palette.border,
   },
-  searchInput: { flex: 1, fontSize: 16, minHeight: 48, color: palette.text, paddingVertical: 0, textAlign: "right" },
+  searchInput: { flex: 1, fontSize: 16, minHeight: 48, color: palette.text, paddingVertical: 0, textAlign: "auto" },
   option: {
     flexDirection: "row", justifyContent: "space-between", alignItems: "center",
     minHeight: 52, paddingHorizontal: 6,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palette.border,
   },
-  optionText: { fontSize: 16, color: palette.text, flex: 1, textAlign: "right" },
+  optionText: { fontSize: 16, color: palette.text, flex: 1, textAlign: "auto" },
   empty: { textAlign: "center", color: palette.textMuted, paddingTop: 32 },
 });
