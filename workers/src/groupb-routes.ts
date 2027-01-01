@@ -694,7 +694,10 @@ async function reconfirmDueRoute(
     request, env, 'personal', '/api/listings/reconfirm-due', url);
   if ('error' in actor) return actor.error;
   const limit = intParam(url, 'limit', 50, 1, 100);
-  if (limit === 'invalid') return validationError(['limit']);
+  const offset = intParam(url, 'offset', 0, 0, 100000);
+  if (limit === 'invalid' || offset === 'invalid') {
+    return validationError(['limit_offset']);
+  }
   const country = actor.user.country_code;
   const now = Date.now();
   const staleBefore = now - RECONFIRM_AFTER_DAYS * DAY_MS;
@@ -716,8 +719,8 @@ async function reconfirmDueRoute(
   const results = allResults(await actor.db.prepare(
     `SELECT ${COLUMNS} ${FROM}WHERE ${duePredicate} ` +
     'ORDER BY COALESCE(l.availability_confirmed_at, l.created_at) ASC, ' +
-    'l.id ASC LIMIT ?',
-  ).bind(...binds, limit).all());
+    'l.id ASC LIMIT ? OFFSET ?',
+  ).bind(...binds, limit, offset).all());
   const items = cleanListingRows(results, country)
     .filter((row) => row.seller_id === actor.user.id)
     .flatMap((row) => {
@@ -738,8 +741,10 @@ async function reconfirmDueRoute(
       currency_code: row.currency_code, category: row.category_slug,
     }];
   });
+  const dueTotal = safeCount(countRow) ?? items.length;
   return jsonNoStore({
-    items, total: safeCount(countRow) ?? items.length,
+    items, total: dueTotal, limit, offset,
+    has_more: offset + items.length < dueTotal,
     country_code: country,
     reconfirm_after_days: RECONFIRM_AFTER_DAYS,
     grace_days: RECONFIRM_GRACE_DAYS,

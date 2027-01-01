@@ -33,8 +33,13 @@ assert.ok(read("App.js").includes('refunds: "سياسة المجانية وعد�
 const more = read("src/screens/MoreScreens.js");
 assert.ok(more.includes('key: "refunds"'), "settings refunds row missing");
 assert.ok(more.includes("refunds: {"), "STATIC_FALLBACK refunds missing");
-assert.ok(more.includes('slug === "refunds"'),
-  "refunds policy must render the pinned local copy, not the server body");
+// Privacy-policies slice (2027-01-01): the server copy is fixed and
+// complete for every slug, so refunds must fetch the full policy like
+// the others — the old local pin only truncated it to a summary.
+assert.ok(!more.includes('slug === "refunds"'),
+  "refunds policy must fetch the complete server text, not a pinned summary");
+assert.ok(more.includes("static-page-retry"),
+  "static page load failure must offer a retry, not a silent summary");
 
 // 2) No-payments law in the API error contract: 402 is an unavailable
 //    action, never a payment-authorization prompt or provider flow.

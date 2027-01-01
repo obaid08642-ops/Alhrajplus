@@ -17,6 +17,7 @@ import { json, jsonNoStore, errorJson } from './http.ts';
 import { mfaGateResponse } from './mfa-gate.ts';
 import { resolveTelegramBotIdentity, normalizeTelegramBotUsername } from './telegram-username.mjs';
 import { cookieValue, sameSiteHosts } from './auth-cookies.mjs';
+import { isDbUnavailableError, serviceBusyResponse } from './service-busy.mjs';
 import {
   OTP_CHANNELS,
   OTP_TTL_MS,
@@ -49,6 +50,8 @@ interface OtpBody {
   platform?: unknown;
   nonce?: unknown;
   poll_token?: unknown;
+  email?: unknown;
+  secret?: unknown;
 }
 
 interface ChallengeDbRow {
@@ -122,6 +125,13 @@ function signingKeyOk(v: string | undefined): v is string {
 }
 function internalError(): Response {
   return errorJson(500, 'internal_error', 'internal_error');
+}
+// D1 capacity/availability failure (daily rows-read limit, lock,
+// throttle) is a temporary busy state, never a credential verdict
+// and never a raw 500: 503 + Retry-After + localized message, no
+// internal detail (service-busy.mjs is the shared classifier).
+function busyOrInternal(err: unknown): Response {
+  return isDbUnavailableError(err) ? serviceBusyResponse() : internalError();
 }
 
 // Duplicate top-level JSON keys: JSON.parse silently keeps the last value,
@@ -360,8 +370,8 @@ async function sendOtpCode(
 export async function handleOtpRequest(request: Request, env: Env): Promise<Response> {
   try {
     return await handleOtpRequestInner(request, env);
-  } catch {
-    return internalError();
+  } catch (err) {
+    return busyOrInternal(err);
   }
 }
 
@@ -478,17 +488,27 @@ async function handleOtpRequestInner(request: Request, env: Env): Promise<Respon
   // cannot be proven, do not send: invalidate the fresh challenge
   // (best effort) and fail closed instead of leaving two live codes.
   let superseded: number | null = null;
+  let supersedeErr: unknown = null;
   try {
     superseded = metaChanges(await env.DB.prepare(
       'UPDATE otp_challenges SET consumed_at = ? WHERE channel = ? AND destination = ? AND purpose = ? AND consumed_at IS NULL AND id <> ?',
     ).bind(nowMs, channel, destination, purpose, challenge.id).run());
-  } catch { superseded = null; }
+  } catch (err) { superseded = null; supersedeErr = err; }
   if (superseded === null) {
+    // The fresh code was never sent. On a D1 outage, DELETE its row
+    // so the unsent challenge does not burn the resend cooldown /
+    // hourly slot either; other failures keep the consumed row as
+    // the abuse record.
     try {
-      await env.DB.prepare('UPDATE otp_challenges SET consumed_at = ? WHERE id = ?')
-        .bind(Date.now(), challenge.id).run();
+      if (isDbUnavailableError(supersedeErr)) {
+        await env.DB.prepare('DELETE FROM otp_challenges WHERE id = ?')
+          .bind(challenge.id).run();
+      } else {
+        await env.DB.prepare('UPDATE otp_challenges SET consumed_at = ? WHERE id = ?')
+          .bind(Date.now(), challenge.id).run();
+      }
     } catch { /* best effort; the code was never sent */ }
-    return internalError();
+    return busyOrInternal(supersedeErr);
   }
 
   const sent = await sendOtpCode(channel, destination, challenge.code, env);
@@ -621,8 +641,11 @@ async function findUserForIdentity(
 export async function handleOtpVerify(request: Request, env: Env): Promise<Response> {
   try {
     return await handleOtpVerifyInner(request, env);
-  } catch {
-    return internalError();
+  } catch (err) {
+    // A D1 outage here burned nothing: the challenge read/attempt
+    // increment either never landed, or completeIdentityLogin
+    // restored the consumed challenge before rethrowing.
+    return busyOrInternal(err);
   }
 }
 
@@ -717,7 +740,7 @@ async function handleOtpVerifyInner(request: Request, env: Env): Promise<Respons
     });
   }
 
-  return completeIdentityLogin({
+  return await completeIdentityLogin({
     request, env, channel, destination, country, language,
     platform: body.platform === 'web' || body.platform === 'android' ||
         body.platform === 'ios' ? body.platform : null,
@@ -729,6 +752,14 @@ async function handleOtpVerifyInner(request: Request, env: Env): Promise<Respons
       const changes = metaChanges(consumed);
       return changes === null ? 'error' : changes === 1 ? 'ok' : 'lost';
     },
+    // D1 outage after the consume must not burn the code: put the
+    // exact challenge back (only the row this request consumed).
+    restore: async () => {
+      await db
+        .prepare('UPDATE otp_challenges SET consumed_at = NULL WHERE id = ? AND consumed_at = ?')
+        .bind(row.id, nowMs)
+        .run();
+    },
   });
 }
 
@@ -737,11 +768,49 @@ async function handleOtpVerifyInner(request: Request, env: Env): Promise<Respons
 // single-use consume, account creation, identity link, MFA gate and
 // session issuance. Extracted verbatim from OTP verify (Lane A audit
 // 2026-12-29) so both flows enforce identical invariants.
-async function completeIdentityLogin(args: {
+type CompleteIdentityLoginArgs = {
   request: Request; env: Env; channel: OtpChannel; destination: string;
   country: string; platform: string | null; language?: string | null;
   consume: () => Promise<'ok' | 'lost' | 'error'>;
-}): Promise<Response> {
+  restore?: () => Promise<void>;
+};
+
+// Outage wrapper: if D1 fails AFTER the single-use consume landed
+// (identity/session writes), restore the OTP challenge / Telegram
+// nonce before the busy error propagates, so a capacity outage
+// never burns the user's one-time credential. A >=500 response
+// after consume (unprovable writes) restores too; a 4xx verdict
+// (blocked account, MFA challenge) keeps the consume, as before.
+async function completeIdentityLogin(
+  args: CompleteIdentityLoginArgs,
+): Promise<Response> {
+  let consumed = false;
+  const wrapped: CompleteIdentityLoginArgs = {
+    ...args,
+    consume: async () => {
+      const verdict = await args.consume();
+      if (verdict === 'ok') consumed = true;
+      return verdict;
+    },
+  };
+  const restore = async () => {
+    if (!consumed || !args.restore) return;
+    consumed = false;
+    try { await args.restore(); } catch { /* best effort on a sick DB */ }
+  };
+  try {
+    const res = await completeIdentityLoginInner(wrapped);
+    if (res.status >= 500) await restore();
+    return res;
+  } catch (err) {
+    if (isDbUnavailableError(err)) await restore();
+    throw err;
+  }
+}
+
+async function completeIdentityLoginInner(
+  args: CompleteIdentityLoginArgs,
+): Promise<Response> {
   const { request, env, channel, destination, country, consume } = args;
   const platformArg = args.platform;
   const db = env.DB as D1Database;
@@ -960,6 +1029,242 @@ async function completeIdentityLogin(args: {
 }
 
 
+// ---------------------------------------------------------------------------
+// Staging-only test sign-in (2026-01-01, slice D1-c).
+//
+// Staging intentionally has NO provider secrets (providers all
+// false), so no authenticated journey could ever be proven there.
+// This is the single alternative, designed so production cannot
+// enable it by accident or by planting the same variables there:
+//
+//   1. ENVIRONMENT must be exactly 'staging' (wrangler [env.staging]
+//      vars). Production ('production'), dev, unset, or any other
+//      value = the route does not exist (404), whatever else is set.
+//   2. STAGING_TEST_LOGIN_ENABLED must be exactly 'true'.
+//      Absent/anything else = disabled by default (404).
+//   3. The ONE test account is named by owner-planted staging-only
+//      env values (email + country + a >=32-char secret). No value
+//      lives in code, git, or chat; rotating/disabling is an env
+//      change on the staging script only.
+//   4. The account is provisioned in the STAGING database on first
+//      use with role 'user' -- never admin/moderator. If a row with
+//      that email already exists with any other role, another
+//      country, or a non-active status, sign-in is refused: this
+//      path can never mint a privileged or cross-country session.
+//   5. Wrong email/secret is one generic 401 (no enumeration of
+//      which half failed); the secret is compared by hash in
+//      constant time and is never logged or echoed. The router
+//      burst-caps the route (rate-limit.ts auth-staging-login).
+//   6. Sessions are ordinary sessions (same JWT/session-row shape,
+//      same cookie handling for web, same revocation), so the
+//      authenticated journey proven on staging is the real one.
+//
+// Runbook (owner steps, names only): docs/STAGING-TEST-LOGIN-AR.md
+// ---------------------------------------------------------------------------
+export interface StagingTestLoginConfig {
+  email: string;
+  secret: string;
+  country: string;
+}
+
+export function stagingTestLoginConfig(env: Env): StagingTestLoginConfig | null {
+  // Hard environment guard first: production can never pass, even
+  // with every variable planted there by mistake.
+  if (env.ENVIRONMENT !== 'staging') return null;
+  if (env.STAGING_TEST_LOGIN_ENABLED !== 'true') return null;
+  const email = cleanDestination('email', env.STAGING_TEST_LOGIN_EMAIL);
+  const secret = env.STAGING_TEST_LOGIN_SECRET;
+  const country = parseSupportedCountry(env.STAGING_TEST_LOGIN_COUNTRY);
+  if (!email || !country) return null;
+  if (!present(secret) || secret.length < 32 || secret.length > 512 ||
+      /[\s\u0000-\u001f\u007f]/.test(secret)) return null;
+  if (!dbOk(env.DB) || !signingKeyOk(env.SESSION_SIGNING_KEY)) return null;
+  return { email, secret, country };
+}
+
+export function stagingTestLoginEnabled(env: Env): boolean {
+  return stagingTestLoginConfig(env) !== null;
+}
+
+export async function handleStagingTestLogin(
+  request: Request, env: Env,
+): Promise<Response> {
+  const config = stagingTestLoginConfig(env);
+  // Disabled / wrong environment: indistinguishable from an
+  // unbuilt route. Nothing about the mechanism is revealed.
+  if (!config) return errorJson(404, 'not_found', 'not_found');
+  try {
+    return await handleStagingTestLoginInner(request, env, config);
+  } catch (err) {
+    return busyOrInternal(err);
+  }
+}
+
+async function handleStagingTestLoginInner(
+  request: Request, env: Env, config: StagingTestLoginConfig,
+): Promise<Response> {
+  const body = await readBody(request);
+  if (!body) return errorJson(400, 'invalid_body', 'invalid_body');
+  if (body.platform !== undefined && body.platform !== 'web' &&
+      body.platform !== 'android' && body.platform !== 'ios') {
+    return errorJson(400, 'invalid_platform', 'invalid_platform');
+  }
+  const givenEmail = cleanDestination('email', body.email ?? body.identifier);
+  const givenSecret = typeof body.secret === 'string' ? body.secret : '';
+  // Constant-time comparison over hashes of BOTH halves, always
+  // evaluated: wrong email and wrong secret are the same generic
+  // 401 and the same work.
+  const [givenEmailHash, wantEmailHash, givenSecretHash, wantSecretHash] =
+    await Promise.all([
+      sha256Hex('staging-test-email:' + (givenEmail ?? '')),
+      sha256Hex('staging-test-email:' + config.email),
+      sha256Hex('staging-test-secret:' + givenSecret),
+      sha256Hex('staging-test-secret:' + config.secret),
+    ]);
+  const emailOk = constantTimeEqual(givenEmailHash, wantEmailHash);
+  const secretOk = constantTimeEqual(givenSecretHash, wantSecretHash);
+  if (!emailOk || !secretOk) {
+    return errorJson(401, 'invalid_credentials', 'invalid_credentials');
+  }
+
+  const db = env.DB as D1Database;
+  const nowMs = Date.now();
+  const rawUser: unknown = await db
+    .prepare(`SELECT ${USER_COLUMNS}, deleted_at FROM users WHERE email = ?`)
+    .bind(config.email)
+    .first<UserDbRow & { deleted_at: number | null }>();
+  let user: UserDbRow | null = null;
+  if (rawUser !== null && rawUser !== undefined) {
+    // Existing row: only the plain active test user in the
+    // configured country may sign in. An admin/moderator row, a
+    // banned/deleted row, or a different country is refused --
+    // never upgraded, never switched (country isolation).
+    const clean = isRow(rawUser) && rawUser.deleted_at === null
+      ? cleanUserRow(rawUser) : null;
+    if (!clean || clean.email !== config.email ||
+        clean.role !== 'user' || clean.country_code !== config.country) {
+      return errorJson(403, 'staging_test_login_forbidden',
+        'staging_test_login_forbidden');
+    }
+    user = clean;
+  } else {
+    // First use provisions the test account in the staging DB.
+    // Country must be seeded there (same guard as OTP signup).
+    const seeded: unknown = await db
+      .prepare('SELECT code FROM countries WHERE code = ? AND is_active = 1')
+      .bind(config.country)
+      .first<{ code: string }>();
+    if (!isRow(seeded) || seeded.code !== config.country) {
+      return errorJson(503, 'country_not_configured', 'country_not_configured',
+        { country: config.country });
+    }
+    const newUser: UserDbRow = {
+      id: crypto.randomUUID(),
+      country_code: config.country,
+      display_name: 'حساب اختبار Staging',
+      email: config.email,
+      phone_e164: null,
+      role: 'user',
+      status: 'active',
+    };
+    try {
+      const inserted = metaChanges(await db
+        .prepare(
+          `INSERT INTO users
+             (id, country_code, display_name, email, phone_e164, locale, role,
+              status, email_verified_at, phone_verified_at, last_seen_at,
+              created_at, updated_at)
+           VALUES (?, ?, ?, ?, NULL, 'ar', 'user', 'active', ?, NULL, ?, ?, ?)`,
+        )
+        .bind(newUser.id, newUser.country_code, newUser.display_name,
+          newUser.email, nowMs, nowMs, nowMs, nowMs)
+        .run());
+      if (inserted !== 1) throw new Error('staging_test_user_insert_not_applied');
+      user = newUser;
+    } catch (err) {
+      if (isDbUnavailableError(err)) throw err;
+      // Unique-email race: re-read the winner and apply the same
+      // role/country/status guard as an existing row.
+      const raced: unknown = await db
+        .prepare(`SELECT ${USER_COLUMNS}, deleted_at FROM users WHERE email = ?`)
+        .bind(config.email)
+        .first<UserDbRow & { deleted_at: number | null }>();
+      const clean = isRow(raced) && raced.deleted_at === null
+        ? cleanUserRow(raced) : null;
+      if (!clean || clean.email !== config.email ||
+          clean.role !== 'user' || clean.country_code !== config.country) {
+        return errorJson(403, 'staging_test_login_forbidden',
+          'staging_test_login_forbidden');
+      }
+      user = clean;
+    }
+  }
+
+  const touched = metaChanges(await db
+    .prepare('UPDATE users SET last_seen_at = ?, updated_at = ? WHERE id = ?')
+    .bind(nowMs, nowMs, user.id)
+    .run());
+  if (touched !== 1) return internalError();
+
+  const signingKey = env.SESSION_SIGNING_KEY as string;
+  const sessionId = crypto.randomUUID();
+  const accessToken = await signSessionJwt(
+    { sub: user.id, country: user.country_code, role: user.role, sid: sessionId, type: 'access' },
+    signingKey,
+    { nowMs, ttlSeconds: SESSION_ACCESS_TTL_SECONDS },
+  );
+  const refreshToken = await signSessionJwt(
+    { sub: user.id, country: user.country_code, role: user.role, sid: sessionId, type: 'refresh' },
+    signingKey,
+    { nowMs, ttlSeconds: SESSION_REFRESH_TTL_SECONDS },
+  );
+  const platform = body.platform === 'web' || body.platform === 'android' ||
+      body.platform === 'ios' ? body.platform : null;
+  const sessionInserted = metaChanges(await db
+    .prepare(
+      `INSERT INTO sessions
+         (id, user_id, token_hash, refresh_hash, device_label, platform,
+          ip_hash, created_at, last_used_at, expires_at, revoked_at)
+       VALUES (?, ?, ?, ?, 'staging-test-login', ?, ?, ?, ?, ?, NULL)`,
+    )
+    .bind(
+      sessionId,
+      user.id,
+      await sha256Hex(accessToken),
+      await sha256Hex(refreshToken),
+      platform,
+      await ipHash(request, env),
+      nowMs,
+      nowMs,
+      nowMs + SESSION_REFRESH_TTL_SECONDS * 1000,
+    )
+    .run());
+  if (sessionInserted !== 1) return internalError();
+  // Audit trail without PII/secret: who (test user id) and where.
+  try {
+    console.error(JSON.stringify({
+      event: 'staging_test_login', user_id: user.id,
+      country: user.country_code,
+    }));
+  } catch { /* logging is best-effort */ }
+  return jsonNoStore({
+    user: {
+      id: user.id,
+      country_code: user.country_code,
+      display_name: user.display_name,
+      email: user.email,
+      phone_e164: user.phone_e164,
+      role: user.role,
+      status: user.status,
+    },
+    access_token: accessToken,
+    refresh_token: refreshToken,
+    token_type: 'Bearer',
+    expires_in: SESSION_ACCESS_TTL_SECONDS,
+    staging_test_login: true,
+  });
+}
+
 // Telegram bot-first OTP bootstrap: the user opens the bot and presses
 // Start; Telegram POSTs the update here and the bot replies with the
 // numeric chat id the client then sends as the OTP identifier. Without
@@ -1126,8 +1431,8 @@ export async function handleTelegramLoginStart(
         'set-cookie': telegramPollCookie(request, pollToken),
       },
     });
-  } catch {
-    return internalError();
+  } catch (err) {
+    return busyOrInternal(err);
   }
 }
 
@@ -1185,7 +1490,7 @@ export async function handleTelegramLoginStatus(
     }
     const destination = cleanDestination('telegram', nonceRow.chat_id);
     if (!destination) return errorJson(400, 'invalid_nonce', 'invalid_nonce');
-    return completeIdentityLogin({
+    return await completeIdentityLogin({
       request, env, channel: 'telegram', destination,
       country: nonceRow.country_code as string, language,
       platform: body.platform === 'web' || body.platform === 'android' ||
@@ -1198,9 +1503,15 @@ export async function handleTelegramLoginStatus(
         const changes = metaChanges(consumed);
         return changes === null ? 'error' : changes === 1 ? 'ok' : 'lost';
       },
+      restore: async () => {
+        await db.prepare(
+          "UPDATE telegram_login_nonces SET status = 'approved', consumed_at = NULL " +
+          "WHERE id = ? AND status = 'consumed'",
+        ).bind(nonceRow.id).run();
+      },
     });
-  } catch {
-    return internalError();
+  } catch (err) {
+    return busyOrInternal(err);
   }
 }
 
@@ -1289,6 +1600,7 @@ export async function handleTelegramWebhook(
     const startParam = text.startsWith('/start ')
       ? text.slice('/start '.length).trim() : '';
     let approved = false;
+    let dbBusy = false;
     if (isPrivateSender && chatId && TELEGRAM_NONCE_RE.test(startParam) && dbOk(env.DB)) {
       try {
         const updated = metaChanges(await env.DB.prepare(
@@ -1296,15 +1608,21 @@ export async function handleTelegramWebhook(
           "WHERE nonce_hash = ? AND status = 'pending' AND expires_at > ?",
         ).bind(chatId, Date.now(), await sha256Hex(startParam), Date.now()).run());
         approved = updated === 1;
-      } catch { approved = false; }
+      } catch (err) {
+        approved = false;
+        dbBusy = isDbUnavailableError(err);
+      }
     }
     // Always 200 for an authenticated update Telegram should not retry.
     if (isPrivateSender && chatId && (text === '/start' || text.startsWith('/start ') || text === '')) {
       const reply = approved
         ? 'Shaary: sign-in approved. Return to Shaary to continue.'
-        : 'Shaary sign-in: open Shaary and tap the Telegram sign-in ' +
-          'button, then press Start here. Never share sign-in codes ' +
-          'with anyone.';
+        : dbBusy
+          ? 'Shaary: الخدمة مشغولة مؤقتًا. حاول مرة أخرى بعد قليل. ' +
+            '(The service is temporarily busy; try again in a few minutes.)'
+          : 'Shaary sign-in: open Shaary and tap the Telegram sign-in ' +
+            'button, then press Start here. Never share sign-in codes ' +
+            'with anyone.';
       try {
         await fetch(
           'https://api.telegram.org/bot' + env.TELEGRAM_BOT_TOKEN + '/sendMessage',

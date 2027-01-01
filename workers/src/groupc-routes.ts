@@ -23,7 +23,7 @@
 import { applyAdminMfaDowngrade } from './admin-gate.ts';
 import { isMissingDemoColumn } from './demo-guard.ts';
 import type { Env } from './env.ts';
-import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
+import { json, jsonNoStore, errorJson, methodNotAllowed, d1LimitOrInternal } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
 import {
   authRequiredBody,
@@ -54,6 +54,7 @@ import {
   carModels,
   carReportView,
   carTrims,
+  catalogParentValue,
   catalogPayload,
   catalogPayloadFromRows,
   dailySeries,
@@ -194,10 +195,15 @@ function resolveRequestCountry(request: Request, url: URL, env: Env): CountryRes
   return { country: resolved.country, explicit: resolved.source === 'explicit' };
 }
 
-function publicCacheHeaders(country: string, explicit: boolean): Record<string, string> {
-  return explicit
-    ? { 'cache-control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=300, stale-if-error=3600', 'x-country-code': country }
-    : { 'cache-control': 'private, max-age=60', 'x-country-code': country };
+function publicCacheHeaders(
+  country: string, explicit: boolean, tier: 'listings' | 'taxonomy' = 'listings',
+): Record<string, string> {
+  if (!explicit) {
+    return { 'cache-control': 'private, max-age=60', 'x-country-code': country };
+  }
+  return tier === 'taxonomy'
+    ? { 'cache-control': 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=86400', 'x-country-code': country }
+    : { 'cache-control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=300, stale-if-error=3600', 'x-country-code': country };
 }
 
 // Duplicate top-level JSON keys: JSON.parse silently keeps the last
@@ -610,21 +616,15 @@ async function prepareBulkRows(
   const externalIds = preview.rows.map((r) => r.external_id).filter(Boolean);
   const existingByExternal = new Map<string, { id: string; status: string; slug: string | null }>();
   if (externalIds.length) {
-    // Chunked under D1's 100-bind cap: a 200-row bulk feed + seller
-    // + country binds threw on production D1.
-    const results: { id: string; status: string; slug: string | null; bulk_external_id: string }[] = [];
-    for (let i = 0; i < externalIds.length; i += 90) {
-      const chunk = externalIds.slice(i, i + 90);
-      const placeholders = chunk.map(() => '?').join(', ');
-      const chunkRows = rowsOf<{ id: string; status: string; slug: string | null; bulk_external_id: string }>(
-        await actor.db.prepare(
-          'SELECT id, status, slug, bulk_external_id FROM listings WHERE seller_id = ? ' +
-          `AND country_code = ? AND deleted_at IS NULL AND bulk_external_id IN (${placeholders})`,
-        ).bind(actor.user.id, country, ...chunk).all());
-      if (!chunkRows) return { error: internalError() };
-      results.push(...chunkRows);
-    }
-    if (results.some((r) => !isRow(r) || !cleanId(r.id) ||
+    // json_each: a 200-row bulk feed bound 202 parameters > D1 cap,
+    // so full-size imports always failed preview/commit.
+    const results = rowsOf<{ id: string; status: string; slug: string | null; bulk_external_id: string }>(
+      await actor.db.prepare(
+        'SELECT id, status, slug, bulk_external_id FROM listings WHERE seller_id = ? ' +
+        'AND country_code = ? AND deleted_at IS NULL ' +
+        'AND bulk_external_id IN (SELECT value FROM json_each(?))',
+      ).bind(actor.user.id, country, JSON.stringify(externalIds)).all());
+    if (!results || results.some((r) => !isRow(r) || !cleanId(r.id) ||
         !cleanText(r.status, 40) || !cleanText(r.bulk_external_id, 80))) {
       return { error: internalError() };
     }
@@ -1026,6 +1026,11 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
   const country = actor.user.country_code;
   const now = Date.now();
   const soon = now + 3 * 86400_000;
+  // Action lists page by growing limit (default 5, max 50): the
+  // counts in the section titles must never strand items 6+.
+  const rawListLimit = Number(url.searchParams.get('list_limit') ?? 5);
+  const listLimit = Number.isInteger(rawListLimit) && rawListLimit > 0
+    ? Math.min(rawListLimit, 50) : 5;
   const agg = await actor.db.prepare(
     'SELECT COUNT(*) AS total, ' +
     "SUM(CASE WHEN status = 'active' AND (expires_at IS NULL OR expires_at > ?) THEN 1 ELSE 0 END) AS active, " +
@@ -1066,7 +1071,8 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
     '(SELECT COUNT(*) FROM media_assets m WHERE m.listing_id = l.id ' +
     "AND m.country_code = l.country_code AND m.status = 'ready' AND m.deleted_at IS NULL) AS media_count " +
     'FROM listings l WHERE l.seller_id = ? AND l.country_code = ? ' +
-    "AND l.status IN ('active', 'pending_review', 'paused') AND l.deleted_at IS NULL LIMIT 1000",
+    "AND l.status IN ('active', 'pending_review', 'paused') AND l.deleted_at IS NULL " +
+    'ORDER BY l.sort_at DESC, l.id ASC LIMIT 1000',
   ).bind(actor.user.id, country).all());
   if (!qualityRows || qualityRows.some((r) => !isRow(r) ||
       !cleanText(r.title, 500) || !cleanText(r.description, 5000) ||
@@ -1077,6 +1083,12 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
       !cleanInt(r.media_count, 0, 1000000))) {
     return internalError();
   }
+  const qualityEligible = await actor.db.prepare(
+    'SELECT COUNT(*) AS n FROM listings WHERE seller_id = ? ' +
+    'AND country_code = ? ' +
+    "AND status IN ('active', 'pending_review', 'paused') " +
+    'AND deleted_at IS NULL',
+  ).bind(actor.user.id, country).first<{ n: number }>();
   const qualityDetails = qualityRows.map((r) => listingQuality(r));
   const scores = qualityDetails.map((q) => q.score);
   const tipCounts = new Map<string, number>();
@@ -1093,24 +1105,24 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
     await actor.db.prepare(
     'SELECT id, title, expires_at FROM listings WHERE seller_id = ? AND country_code = ? ' +
     "AND status = 'active' AND deleted_at IS NULL AND expires_at IS NOT NULL " +
-    'AND expires_at > ? AND expires_at <= ? ORDER BY expires_at ASC, id ASC LIMIT 5',
-  ).bind(actor.user.id, country, now, soon).all());
+    'AND expires_at > ? AND expires_at <= ? ORDER BY expires_at ASC, id ASC LIMIT ?',
+  ).bind(actor.user.id, country, now, soon, listLimit).all());
   const reconfirm = rowsOf<{
     id: string; title: string; expires_at: number | null; sort_at: number;
   }>(await actor.db.prepare(
     'SELECT id, title, expires_at, sort_at FROM listings WHERE seller_id = ? ' +
     "AND country_code = ? AND status = 'active' AND deleted_at IS NULL " +
     'AND (expires_at IS NULL OR expires_at > ?) AND sort_at < ? ' +
-    'ORDER BY sort_at ASC, id ASC LIMIT 5',
-  ).bind(actor.user.id, country, now, now - 86400_000).all());
+    'ORDER BY sort_at ASC, id ASC LIMIT ?',
+  ).bind(actor.user.id, country, now, now - 86400_000, listLimit).all());
   const rejected = rowsOf<{
     id: string; title: string; moderation_reason: string | null;
     moderated_at: number | null;
   }>(await actor.db.prepare(
     'SELECT id, title, moderation_reason, moderated_at FROM listings ' +
     'WHERE seller_id = ? AND country_code = ? AND deleted_at IS NULL ' +
-    "AND status = 'rejected' ORDER BY moderated_at DESC, created_at DESC LIMIT 5",
-  ).bind(actor.user.id, country).all());
+    "AND status = 'rejected' ORDER BY moderated_at DESC, created_at DESC LIMIT ?",
+  ).bind(actor.user.id, country, listLimit).all());
   if (!expiring || expiring.some((r) => !isRow(r) || !cleanId(r.id) ||
         !cleanText(r.title, 500) || !epochMs(r.expires_at)) ||
       !reconfirm || reconfirm.some((r) => !isRow(r) || !cleanId(r.id) ||
@@ -1214,9 +1226,9 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
     "SELECT 'comment' AS kind, c.id AS id, c.listing_id AS listing_id, " +
     'l.title AS title, c.body AS body, c.created_at AS created_at ' +
     awaitingWhereC +
-    ' ORDER BY created_at ASC, id ASC LIMIT 5',
+    ' ORDER BY created_at ASC, id ASC LIMIT ?',
   ).bind(country, actor.user.id, actor.user.id,
-    country, actor.user.id, actor.user.id, actor.user.id).all());
+    country, actor.user.id, actor.user.id, actor.user.id, listLimit).all());
   if (!awaitingRows || awaitingRows.some((r) => !isRow(r) ||
       (r.kind !== 'question' && r.kind !== 'comment') ||
       !cleanId(r.id) || !cleanId(r.listing_id) ||
@@ -1272,7 +1284,7 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
     'AND m.deleted_at IS NULL) AS media_count ' +
     'FROM listings l WHERE l.seller_id = ? AND l.country_code = ? ' +
     "AND l.status = 'active' AND l.deleted_at IS NULL " +
-    'ORDER BY l.created_at ASC, l.id ASC LIMIT 50',
+    'ORDER BY l.created_at ASC, l.id ASC LIMIT 200',
   ).bind(actor.user.id, country).all());
   const needsAttention = (attentionRows ?? [])
     .filter((r) => isRow(r) && cleanId(r.id) && cleanText(r.title, 500))
@@ -1282,7 +1294,7 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
         views: r.view_count, quality_score: qualityById.get(r.id),
         media_count: r.media_count }, now),
       views: cleanInt(r.view_count, 0, 1000000000) ? r.view_count : 0 }))
-    .filter((r) => r.reasons.length > 0).slice(0, 5);
+    .filter((r) => r.reasons.length > 0).slice(0, listLimit);
   const profileRow = await actor.db.prepare(
     'SELECT avatar_media_id, profile_json FROM users WHERE id = ?',
   ).bind(actor.user.id).first<{
@@ -1325,7 +1337,8 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
           ? Math.round((scores.reduce((s, v) => s + v, 0) / scores.length) * 10) / 10
           : null,
         scored: scores.length,
-        unscored: 0,
+        unscored: Math.max(0,
+          (qualityEligible?.n ?? scores.length) - scores.length),
         basis: 'listing_completeness',
         top_tips: topTips,
       },
@@ -1370,6 +1383,7 @@ async function sellerDashboard(request: Request, env: Env, url: URL): Promise<Re
     reports_on_my_listings: reports,
     profile_completeness: completeness,
     appeals: { pending: appealsPending ?? 0, available: appealsPending !== null },
+    list_limit: listLimit,
     action_lists: {
       expiring_soon: expiring.map((r) => ({
         id: r.id, title: r.title,
@@ -1466,6 +1480,20 @@ async function sellerAnalytics(request: Request, env: Env, url: URL): Promise<Re
         'GROUP BY day LIMIT 1000',
       ).bind(actor.user.id, country, since).all()) ?? [];
   } catch { impressionEvents = []; }
+  // Aggregate counter (migration 0083): browse flushes one upsert
+  // per listing/day instead of one row per viewer; readers sum
+  // both tables. Day-granular at the window edge.
+  try {
+    const sinceDay = new Date(since).toISOString().slice(0, 10);
+    const counterEvents = rowsOf<DayBucket>(
+      await actor.db.prepare(
+        "SELECT day, 'impressions' AS kind, SUM(impressions) AS n " +
+        'FROM listing_impression_daily ' +
+        'WHERE seller_id = ? AND country_code = ? AND day >= ? ' +
+        'GROUP BY day LIMIT 1000',
+      ).bind(actor.user.id, country, sinceDay).all()) ?? [];
+    impressionEvents = [...impressionEvents, ...counterEvents];
+  } catch { /* pre-0083 */ }
   const events: { kind: string; count: number; created_at: number }[] = [];
   for (const e of [...sellerEvents, ...impressionEvents,
     ...viewEvents, ...contactEvents]) {
@@ -1642,22 +1670,15 @@ async function sellerResponseTime(
   const convoIds = convos.map((c) => c.id);
   let samples: number[] = [];
   if (convoIds.length) {
-    // Chunked under D1's 100-bind cap: 200 conversations (and up to
-    // 200 counterparts, bound twice for blocks) threw on production
-    // D1, so busy sellers' response-time badge 500ed.
-    const participants: { conversation_id: string; user_id: string }[] = [];
-    for (let i = 0; i < convoIds.length; i += 90) {
-      const chunk = convoIds.slice(i, i + 90);
-      const placeholders = chunk.map(() => '?').join(', ');
-      const chunkRows = rowsOf<{ conversation_id: string; user_id: string }>(
-        await db.prepare(
-        'SELECT conversation_id, user_id FROM conversation_participants ' +
-        `WHERE conversation_id IN (${placeholders})`,
-      ).bind(...chunk).all());
-      if (!chunkRows) return internalError();
-      participants.push(...chunkRows);
-    }
-    if (participants.some((pt) => !isRow(pt) ||
+    // json_each throughout this handler: the conversation scan caps
+    // at 200, so per-id binds exceeded D1's 100-parameter cap for
+    // any seller with >99 conversations (response-time 500'd).
+    const participants = rowsOf<{ conversation_id: string; user_id: string }>(
+      await db.prepare(
+      'SELECT conversation_id, user_id FROM conversation_participants ' +
+      'WHERE conversation_id IN (SELECT value FROM json_each(?))',
+    ).bind(JSON.stringify(convoIds)).all());
+    if (!participants || participants.some((pt) => !isRow(pt) ||
         !cleanId(pt.conversation_id) || !cleanId(pt.user_id))) {
       return internalError();
     }
@@ -1666,36 +1687,28 @@ async function sellerResponseTime(
     )];
     const excluded = new Set<string>();
     if (counterpartIds.length) {
-      for (let i = 0; i < counterpartIds.length; i += 90) {
-        const chunk = counterpartIds.slice(i, i + 90);
-        const ph = chunk.map(() => '?').join(', ');
-        const bad = rowsOf<{ id: string }>(await db.prepare(
-          'SELECT id FROM users WHERE id IN (' + ph + ') AND ' +
-          "(status <> 'active' OR deleted_at IS NOT NULL OR country_code <> ?)",
-        ).bind(...chunk, country).all());
-        if (!bad || bad.some((r) => !isRow(r) || !cleanId(r.id))) {
-          return internalError();
-        }
-        for (const row of bad) excluded.add(row.id);
+      const bad = rowsOf<{ id: string }>(await db.prepare(
+        'SELECT id FROM users WHERE id IN (SELECT value FROM json_each(?)) AND ' +
+        "(status <> 'active' OR deleted_at IS NOT NULL OR country_code <> ?)",
+      ).bind(JSON.stringify(counterpartIds), country).all());
+      if (!bad || bad.some((r) => !isRow(r) || !cleanId(r.id))) {
+        return internalError();
       }
-      // Counterparts bind twice (both block directions) + 3 scalars.
-      for (let i = 0; i < counterpartIds.length; i += 45) {
-        const chunk = counterpartIds.slice(i, i + 45);
-        const ph = chunk.map(() => '?').join(', ');
-        const blocks = rowsOf<{ blocker_id: string; blocked_id: string }>(
-          await db.prepare(
-          'SELECT blocker_id, blocked_id FROM blocks WHERE country_code = ? AND ' +
-          '((blocker_id = ? AND blocked_id IN (' + ph + ')) OR ' +
-          '(blocked_id = ? AND blocker_id IN (' + ph + ')))',
-        ).bind(country, sellerId, ...chunk, sellerId, ...chunk)
-          .all());
-        if (!blocks || blocks.some((r) => !isRow(r) || !cleanId(r.blocker_id) ||
-            !cleanId(r.blocked_id))) {
-          return internalError();
-        }
-        for (const row of blocks) {
-          excluded.add(row.blocker_id === sellerId ? row.blocked_id : row.blocker_id);
-        }
+      for (const row of bad) excluded.add(row.id);
+      const blocks = rowsOf<{ blocker_id: string; blocked_id: string }>(
+        await db.prepare(
+        'SELECT blocker_id, blocked_id FROM blocks WHERE country_code = ? AND ' +
+        '((blocker_id = ? AND blocked_id IN (SELECT value FROM json_each(?))) OR ' +
+        '(blocked_id = ? AND blocker_id IN (SELECT value FROM json_each(?))))',
+      ).bind(country, sellerId, JSON.stringify(counterpartIds),
+        sellerId, JSON.stringify(counterpartIds))
+        .all());
+      if (!blocks || blocks.some((r) => !isRow(r) || !cleanId(r.blocker_id) ||
+          !cleanId(r.blocked_id))) {
+        return internalError();
+      }
+      for (const row of blocks) {
+        excluded.add(row.blocker_id === sellerId ? row.blocked_id : row.blocker_id);
       }
     }
     const byConvo = new Map<string, string[]>();
@@ -1711,25 +1724,17 @@ async function sellerResponseTime(
     const keptIds = [...byConvo.keys()];
     if (keptIds.length) {
       // Oldest-first scan: truncation can only lose a sample, never
-      // shorten one (legacy batch-2 rule). Chunked under the bind
-      // cap, then re-capped to the same global oldest 5000.
-      const messageRows: {
+      // shorten one (legacy batch-2 rule). json_each keeps keptIds
+      // to one bind; LIMIT 5000 is the global oldest cap.
+      const messageRows = rowsOf<{
         conversation_id: string; sender_id: string; created_at: number;
-      }[] = [];
-      for (let i = 0; i < keptIds.length; i += 90) {
-        const chunk = keptIds.slice(i, i + 90);
-        const ph = chunk.map(() => '?').join(', ');
-        const chunkRows = rowsOf<{
-          conversation_id: string; sender_id: string; created_at: number;
-        }>(await db.prepare(
-          'SELECT conversation_id, sender_id, created_at FROM messages ' +
-          `WHERE country_code = ? AND conversation_id IN (${ph}) ` +
-          'AND deleted_for_all_at IS NULL ORDER BY created_at ASC, id ASC LIMIT 5000',
-        ).bind(country, ...chunk).all());
-        if (!chunkRows) return internalError();
-        messageRows.push(...chunkRows);
-      }
-      if (messageRows.some((m) => !isRow(m) ||
+      }>(await db.prepare(
+        'SELECT conversation_id, sender_id, created_at FROM messages ' +
+        'WHERE country_code = ? AND conversation_id IN ' +
+        '(SELECT value FROM json_each(?)) ' +
+        'AND deleted_for_all_at IS NULL ORDER BY created_at ASC, id ASC LIMIT 5000',
+      ).bind(country, JSON.stringify(keptIds)).all());
+      if (!messageRows || messageRows.some((m) => !isRow(m) ||
           !cleanId(m.conversation_id) || !cleanId(m.sender_id) ||
           !epochMs(m.created_at))) {
         return internalError();
@@ -1979,13 +1984,21 @@ async function catalogFromDb(
     const setKeys = optionSetKeysForCatalog(name, brand, model);
     if (!setKeys.length) return null;
     const placeholders = setKeys.map(() => '?').join(', ');
+    // Parent-scope in SQL, not JS (D1 read budget 2027-01-01): the
+    // payload builder keeps only this parent_value for cars/phones
+    // cascades, so reading the whole set first burned 1,021-11,355
+    // rows per picker click (and LIMIT 5000 truncated phone
+    // variants). Generic catalogs are not parent-scoped (null).
+    const parent = catalogParentValue(name, brand, model);
     const { results } = await db.prepare(
       'SELECT country_code, set_key, subcategory_key, parent_value, ' +
       'value_key, label_ar, label_en, labels_json, sort_order, ' +
       'is_active FROM taxonomy_options ' +
       `WHERE country_code IN (?, '*') AND set_key IN (${placeholders}) ` +
+      (parent === null ? '' : 'AND parent_value = ? ') +
       'ORDER BY sort_order ASC, value_key ASC LIMIT 5000',
-    ).bind(country, ...setKeys).all<Record<string, unknown>>();
+    ).bind(country, ...setKeys, ...(parent === null ? [] : [parent]))
+      .all<Record<string, unknown>>();
     const rowsBySet: Record<string, Record<string, unknown>[]> = {};
     for (const row of Array.isArray(results) ? results : []) {
       const setKey = typeof row.set_key === 'string' ? row.set_key : '';
@@ -2034,7 +2047,7 @@ async function metaCatalog(
     { ...payload, country_code: resolved.country },
     200,
     resolved.explicit
-      ? { 'cache-control': 'public, max-age=300, s-maxage=300, stale-while-revalidate=600, stale-if-error=3600', 'x-country-code': resolved.country }
+      ? { 'cache-control': 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=86400', 'x-country-code': resolved.country }
       : { 'cache-control': 'private, max-age=300', 'x-country-code': resolved.country },
   );
 }
@@ -2048,7 +2061,7 @@ async function metaBrandModel(
   if (brand === 'invalid') return errorJson(400, 'param_too_long', 'param_too_long');
   if (!brand) return errorJson(400, 'brand_required', 'brand_required');
   const headers = resolved.explicit
-    ? { 'cache-control': 'public, max-age=300, s-maxage=300, stale-while-revalidate=600, stale-if-error=3600', 'x-country-code': resolved.country }
+    ? { 'cache-control': 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=86400', 'x-country-code': resolved.country }
     : { 'cache-control': 'private, max-age=300', 'x-country-code': resolved.country };
   const langRaw = url.searchParams.get('lang') ?? 'ar';
   const lang = ['ar', 'en', 'ur', 'hi', 'bn', 'fr'].includes(langRaw)
@@ -2117,7 +2130,7 @@ function metaLegacyMap(request: Request, env: Env, url: URL): Response {
     // Body is country-independent but x-country-code is not: public
     // only when the country is explicit in the URL (cache-key law).
     'cache-control': resolved.explicit
-      ? 'public, max-age=300, s-maxage=300, stale-while-revalidate=600, stale-if-error=3600'
+      ? 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=86400'
       : 'private, max-age=300',
     'x-country-code': resolved.country,
   });
@@ -2146,28 +2159,72 @@ function validLocationRow(r: unknown): boolean {
 async function loadLocationPath(
   db: D1Database, country: string, locId: string,
 ): Promise<LocationRow[] | null> {
-  const results = rowsOf<LocationRow>(await db.prepare(
-    `SELECT ${LOCATION_COLUMNS} FROM locations WHERE country_code = ? LIMIT 20000`,
-  ).bind(country).all());
-  if (!results || results.some((r) => !validLocationRow(r))) {
-    throw new Error('location_row_malformed');
-  }
-  const byId = new Map(results.map((r) => [r.id, r]));
-  const node = byId.get(locId);
-  if (!node || node.is_active !== 1) return null;
+  // Walk parents by primary key (D1 read budget 2027-01-01): the
+  // old shape read every location row of the country (10,892 rows
+  // across 7 countries) to build one breadcrumb. Depth is a
+  // handful of levels; the cap + seen set keep a corrupt cycle
+  // fail-closed, and a missing/foreign/inactive ancestor still
+  // means no partial breadcrumb. Only chain rows are validated
+  // now -- one malformed row elsewhere in the country no longer
+  // 500s every location page.
   const path: LocationRow[] = [];
   const seen = new Set<string>();
-  let current: LocationRow | undefined = node;
-  while (current) {
-    if (seen.has(current.id)) return null; // corrupt cycle: fail closed
-    seen.add(current.id);
-    if (current.is_active !== 1 || current.country_code !== country) return null;
-    path.unshift(current);
-    if (!current.parent_id) break;
-    current = byId.get(current.parent_id);
-    if (!current) return null; // broken chain: no partial breadcrumb
+  let currentId: string | null = locId;
+  while (currentId) {
+    if (seen.has(currentId) || path.length >= 32) return null;
+    seen.add(currentId);
+    const row: LocationRow | null = await db.prepare(
+      `SELECT ${LOCATION_COLUMNS} FROM locations ` +
+      'WHERE id = ? AND country_code = ?',
+    ).bind(currentId, country).first<LocationRow>();
+    if (!row) return null; // missing/foreign/broken chain
+    if (!validLocationRow(row)) {
+      throw new Error('location_row_malformed');
+    }
+    if (row.id !== currentId || row.country_code !== country ||
+        row.is_active !== 1) return null;
+    path.unshift(row);
+    currentId = row.parent_id;
   }
-  return path;
+  return path.length ? path : null;
+}
+
+// Locate scans the country location set for the nearest node; with
+// no geo index that is a full-country rows-read per GPS fix. Cache
+// the validated slim rows per country in-isolate for one hour
+// (bounded total rows); admin location edits surface within the
+// hour, and the picker answer is a prefill, never an authority.
+const locateRowsCache = new Map<string,
+  { storedAt: number; rows: LocationRow[] }>();
+const LOCATE_CACHE_TTL_MS = 3600_000;
+const LOCATE_CACHE_MAX_ROWS = 60000;
+async function loadLocateRows(
+  db: D1Database, country: string,
+): Promise<LocationRow[] | null> {
+  const hit = locateRowsCache.get(country);
+  if (hit && Date.now() - hit.storedAt <= LOCATE_CACHE_TTL_MS) {
+    return hit.rows;
+  }
+  const results = rowsOf<LocationRow>(await db.prepare(
+    `SELECT ${LOCATION_COLUMNS} FROM locations WHERE country_code = ? ` +
+    'AND is_active = 1 AND lat IS NOT NULL AND lng IS NOT NULL ' +
+    'AND NOT (lat = 0 AND lng = 0) LIMIT 20000',
+  ).bind(country).all());
+  if (!results || results.some((r) => !validLocationRow(r) ||
+      r.lat === null || r.lng === null)) {
+    return null;
+  }
+  const rows = filterCountryRows(results, country) as LocationRow[];
+  locateRowsCache.delete(country);
+  locateRowsCache.set(country, { storedAt: Date.now(), rows });
+  let total = 0;
+  for (const e of locateRowsCache.values()) total += e.rows.length;
+  while (total > LOCATE_CACHE_MAX_ROWS && locateRowsCache.size > 1) {
+    const oldest = locateRowsCache.keys().next().value as string;
+    total -= locateRowsCache.get(oldest)?.rows.length ?? 0;
+    locateRowsCache.delete(oldest);
+  }
+  return rows;
 }
 
 function locationLang(url: URL): string | null {
@@ -2190,7 +2247,7 @@ async function locationGet(
   const node = path[path.length - 1]!;
   return json(
     locationView(node, path.map((r) => r.id), lang),
-    200, publicCacheHeaders(resolved.country, resolved.explicit),
+    200, publicCacheHeaders(resolved.country, resolved.explicit, 'taxonomy'),
   );
 }
 
@@ -2207,7 +2264,7 @@ async function locationPath(
   if (!path) return locationNotFound();
   return json(
     path.map((row, i) => locationView(row, path.slice(0, i + 1).map((r) => r.id), lang)),
-    200, publicCacheHeaders(resolved.country, resolved.explicit),
+    200, publicCacheHeaders(resolved.country, resolved.explicit, 'taxonomy'),
   );
 }
 
@@ -2219,18 +2276,11 @@ async function locationLocate(request: Request, env: Env, url: URL): Promise<Res
   const db = dbForCountry(env, resolved.country);
   if (!dbOk(db)) return dbNotConfigured();
   const { lat, lng, lang } = parsed.value;
-  const results = rowsOf<LocationRow>(await db.prepare(
-    `SELECT ${LOCATION_COLUMNS} FROM locations WHERE country_code = ? ` +
-    'AND is_active = 1 AND lat IS NOT NULL AND lng IS NOT NULL ' +
-    'AND NOT (lat = 0 AND lng = 0) LIMIT 20000',
-  ).bind(resolved.country).all());
-  if (!results || results.some((r) => !validLocationRow(r) ||
-      r.lat === null || r.lng === null)) {
-    return internalError();
-  }
+  const results = await loadLocateRows(db, resolved.country);
+  if (!results) return internalError();
   let nearest: LocationRow | null = null;
   let nearestKm = Infinity;
-  for (const row of filterCountryRows(results, resolved.country) as LocationRow[]) {
+  for (const row of results) {
     if (row.lat === null || row.lng === null) continue;
     const km = haversineKm(lat, lng, row.lat, row.lng);
     if (km < nearestKm) { nearestKm = km; nearest = row; }
@@ -2404,31 +2454,98 @@ async function searchMultiLocation(
   // Resolve every place inside the one country (id/slug/name), then
   // expand to descendants so a city search includes its districts.
   // An unknown/foreign place is a 400, never a silent widening.
+  // Point queries only (D1 budget): candidates by id/slug/name via
+  // json_each IN lists (indexes in migration 0083), never the whole
+  // country set. Arabic name matching is normalized in JS, so the
+  // candidate list carries every spelling variant of the normalized
+  // place (alef/hamza, yaa/maksura, haa/ta-marbuta, waw/hamza);
+  // a place too ambiguous to expand falls back to a LIKE pattern
+  // with wildcards at the ambiguous positions, still JS-verified.
+  const exactKeys = new Set<string>();
+  const nameVariants = new Set<string>();
+  const likePatterns: string[] = [];
+  const VARIANT_CHARS: Record<string, string[]> = {
+    '\u0627': ['\u0627', '\u0623', '\u0625', '\u0622'],
+    '\u064a': ['\u064a', '\u0649', '\u0626'],
+    '\u0647': ['\u0647', '\u0629'],
+    '\u0648': ['\u0648', '\u0624'],
+  };
+  for (const place of parsed.places) {
+    const norm = normalizeArabic(place).trim();
+    exactKeys.add(place);
+    exactKeys.add(norm);
+    exactKeys.add(place.toLowerCase());
+    nameVariants.add(place);
+    nameVariants.add(norm);
+    let variants = [''];
+    let overflow = false;
+    for (const ch of norm) {
+      const options = VARIANT_CHARS[ch] ?? [ch];
+      if (variants.length * options.length > 512) {
+        overflow = true;
+        break;
+      }
+      variants = variants.flatMap((v) => options.map((o) => v + o));
+    }
+    if (overflow) {
+      likePatterns.push([...norm].map((ch) =>
+        VARIANT_CHARS[ch] ? '_'
+          : ch.replace(/[\\%_]/g, '\\$&')).join(''));
+    } else {
+      for (const v of variants) nameVariants.add(v);
+    }
+  }
+  const likeSql = likePatterns.length
+    ? ` OR (${likePatterns.map(() => "name_ar LIKE ? ESCAPE '\\'")
+      .join(' OR ')})`
+    : '';
   const locations = rowsOf<{
     id: string; parent_id: string | null; slug: string;
     name_ar: string; name_en: string | null;
   }>(await db.prepare(
     'SELECT id, parent_id, slug, name_ar, name_en FROM locations ' +
-    'WHERE country_code = ? AND is_active = 1 LIMIT 20000',
-  ).bind(country).all());
+    'WHERE country_code = ? AND is_active = 1 AND (' +
+    'id IN (SELECT value FROM json_each(?)) ' +
+    'OR slug IN (SELECT value FROM json_each(?)) ' +
+    'OR name_ar IN (SELECT value FROM json_each(?)) ' +
+    'OR lower(name_en) IN (SELECT value FROM json_each(?))' +
+    likeSql + ') LIMIT 5000',
+  ).bind(country, JSON.stringify([...exactKeys]),
+    JSON.stringify([...exactKeys]), JSON.stringify([...nameVariants]),
+    JSON.stringify([...exactKeys].map((k) => k.toLowerCase())),
+    ...likePatterns).all());
   if (!locations || locations.some((l) => !isRow(l) || !cleanId(l.id) ||
       !(l.parent_id === null || cleanId(l.parent_id)) ||
       !cleanText(l.slug, 120) || !cleanText(l.name_ar, 200) ||
       !cleanNullableText(l.name_en, 200))) {
     return internalError();
   }
-  const byKey = new Map<string, string>();
-  for (const loc of locations) {
-    byKey.set(loc.id, loc.id);
-    byKey.set(loc.slug, loc.id);
-    byKey.set(normalizeArabic(loc.name_ar).trim(), loc.id);
-    if (loc.name_en) byKey.set(loc.name_en.toLowerCase(), loc.id);
+  // Deterministic priority id > slug > normalized name > English
+  // name (the old full-load map was last-row-wins in unspecified
+  // order for collisions); duplicate keys keep the smallest id.
+  const sorted = [...locations].sort((a, b) =>
+    String(a.id).localeCompare(String(b.id)));
+  const byId = new Map<string, string>();
+  const bySlug = new Map<string, string>();
+  const byNormName = new Map<string, string>();
+  const byNameEn = new Map<string, string>();
+  for (const loc of sorted) {
+    if (!byId.has(loc.id)) byId.set(loc.id, loc.id);
+    if (!bySlug.has(loc.slug)) bySlug.set(loc.slug, loc.id);
+    const normName = normalizeArabic(loc.name_ar).trim();
+    if (!byNormName.has(normName)) byNormName.set(normName, loc.id);
+    if (loc.name_en && !byNameEn.has(loc.name_en.toLowerCase())) {
+      byNameEn.set(loc.name_en.toLowerCase(), loc.id);
+    }
   }
+  const lookup = (key: string): string | undefined =>
+    byId.get(key) ?? bySlug.get(key) ?? byNormName.get(key)
+    ?? byNameEn.get(key);
   const rootIds: string[] = [];
   for (const place of parsed.places) {
-    const id = byKey.get(place) ??
-      byKey.get(normalizeArabic(place).trim()) ??
-      byKey.get(place.toLowerCase());
+    const id = lookup(place) ??
+      lookup(normalizeArabic(place).trim()) ??
+      lookup(place.toLowerCase());
     if (!id) {
       return errorJson(400, 'location_not_in_country', 'location_not_in_country', {
         location: place,
@@ -2465,10 +2582,12 @@ async function searchMultiLocation(
   // also fixes district places, which city_id alone never matched.
   const rootMarks = rootIds.map(() => '?').join(', ');
   const binds: unknown[] = [country, ...rootIds, country, country, Date.now()];
+  // UNION (not UNION ALL): a corrupt parent cycle terminates
+  // instead of recursing until D1 kills the statement.
   let sql = 'WITH RECURSIVE loctree(id) AS (' +
     'SELECT id FROM locations WHERE country_code = ? ' +
     `AND is_active = 1 AND id IN (${rootMarks}) ` +
-    'UNION ALL SELECT c.id FROM locations c ' +
+    'UNION SELECT c.id FROM locations c ' +
     'JOIN loctree ON c.parent_id = loctree.id ' +
     'WHERE c.country_code = ? AND c.is_active = 1) ' +
     `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id `;
@@ -2492,7 +2611,7 @@ async function searchMultiLocation(
   if (categoryId) {
     // Parent category includes descendants (S14 category tree).
     sql += 'AND l.category_id IN (WITH RECURSIVE tree(id) AS ' +
-      '(SELECT ? UNION ALL SELECT c.id FROM categories c ' +
+      '(SELECT ? UNION SELECT c.id FROM categories c ' +
       'JOIN tree ON c.parent_id = tree.id WHERE c.country_code = ?) ' +
       'SELECT id FROM tree) ';
     binds.push(categoryId, country);
@@ -2925,7 +3044,7 @@ async function shortVideos(request: Request, env: Env, url: URL): Promise<Respon
   if (categoryId) {
     sql += 'AND l.category_id IN (WITH RECURSIVE sub(id) AS (' +
       'SELECT id FROM categories WHERE id = ? AND country_code = ? ' +
-      'UNION ALL SELECT c.id FROM categories c JOIN sub ON c.parent_id = sub.id ' +
+      'UNION SELECT c.id FROM categories c JOIN sub ON c.parent_id = sub.id ' +
       'WHERE c.country_code = ?) SELECT id FROM sub) ';
     binds.push(categoryId, country, country);
   }
@@ -3140,8 +3259,8 @@ export async function handleGroupCRoute(
   // handler (leaking internals or breaking JSON encoding upstream).
   try {
     return await dispatchGroupCRoute(request, env, url);
-  } catch {
-    return internalError();
+  } catch (err) {
+    return d1LimitOrInternal(err);
   }
 }
 

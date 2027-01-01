@@ -846,6 +846,13 @@ async function handleListConversations(
     fail(400, 'archived_invalid');
   }
   const includeArchived = archivedRaw === '1';
+  // Deep-link single-conversation lookup (?convo=<id>): a missed-call
+  // or offer notification can name a thread that is archived or past
+  // the first page of the inbox; without this the clients searched
+  // only the loaded list and silently opened nothing. Participant +
+  // country fences below still apply, so a foreign id is just empty.
+  const convoRaw = singleParam(url, 'convo', 'convo_invalid');
+  if (convoRaw !== null && !cleanId(convoRaw)) fail(400, 'convo_invalid');
   const results = rowsOf(await actor.db.prepare(
     'SELECT c.id, c.country_code, c.listing_id, c.last_seq, c.last_message_at, ' +
     'c.safety_warnings_json, p.last_read_seq, p.last_delivered_seq, ' +
@@ -865,10 +872,12 @@ async function handleListConversations(
     'LEFT JOIN users u ON u.id = o.user_id ' +
     'LEFT JOIN listings l ON l.id = c.listing_id AND l.country_code = c.country_code ' +
     'WHERE c.country_code = ? AND p.left_at IS NULL ' +
-    (includeArchived ? '' : 'AND p.archived_at IS NULL ') +
+    (convoRaw !== null ? 'AND c.id = ? '
+      : includeArchived ? '' : 'AND p.archived_at IS NULL ') +
     'ORDER BY (p.pinned_at IS NOT NULL) DESC, c.last_message_at DESC, c.created_at DESC ' +
     'LIMIT ?',
-  ).bind(actor.user.id, actor.user.id, actor.user.country_code, limit).all(), limit);
+  ).bind(actor.user.id, actor.user.id, actor.user.country_code,
+    ...(convoRaw !== null ? [convoRaw] : []), limit).all(), limit);
   const now = Date.now();
   const conversations: Record<string, unknown>[] = [];
   for (const r of results) {
@@ -907,6 +916,81 @@ async function handleListConversations(
   return jsonNoStore({
     country_code: actor.user.country_code,
     conversations,
+  });
+}
+
+// Badge summary (batch-realtime 2027-01-01): the web bottom bar, the
+// web bell and the mobile tab bar each polled a full list endpoint
+// (conversations with last-message subqueries, notifications list +
+// a second unread-count request) just to render two badge numbers.
+// One authenticated request + ONE SQL statement (three scalar
+// subqueries over existing indexes) now carries both counts and any
+// currently-ringing incoming call, so a single shared client poller
+// replaces three independent pollers without slowing any badge: the
+// fastest previous cadence (15s web) is kept, the bell improves
+// 60s -> 15s. Semantics mirror the list endpoints exactly: chat
+// unread sums max(0, last_seq - last_read_seq) over non-archived,
+// not-left conversations in the ACCOUNT country; notifications count
+// read_at IS NULL in the account country. No caching: a revoked or
+// banned session fails requireActor on every poll, exactly as the
+// list endpoints did.
+const BADGE_RING_WINDOW_MS = 45_000; // CALL_RING_TIMEOUT_MS in chat.mjs
+async function handleBadgeSummary(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
+  const actor = await requireActor(request, env, 'message', '/api/chat/badge-summary');
+  if (!isActor(actor)) return actor.error;
+  const guard = countryGuard(actor, undefined, url);
+  if (guard) return guard;
+  const now = Date.now();
+  const uid = actor.user.id;
+  const cc = actor.user.country_code;
+  const row = firstRow(await actor.db.prepare(
+    'SELECT ' +
+    '(SELECT COALESCE(SUM(MAX(0, c.last_seq - p.last_read_seq)), 0) ' +
+    ' FROM conversation_participants p ' +
+    ' JOIN conversations c ON c.id = p.conversation_id ' +
+    ' WHERE p.user_id = ? AND c.country_code = ? ' +
+    ' AND p.left_at IS NULL AND p.archived_at IS NULL) AS chat_unread, ' +
+    '(SELECT COUNT(*) FROM notifications ' +
+    ' WHERE user_id = ? AND country_code = ? AND read_at IS NULL) ' +
+    'AS notifications_unread, ' +
+    "(SELECT json_object('call_id', id, 'conversation_id', conversation_id, " +
+    "'caller_id', caller_id, 'kind', kind, 'created_at', created_at) " +
+    ' FROM calls WHERE callee_id = ? AND country_code = ? ' +
+    " AND state = 'ringing' AND created_at > ? " +
+    ' ORDER BY created_at DESC LIMIT 1) AS incoming_json',
+  ).bind(uid, cc, uid, cc, uid, cc, now - BADGE_RING_WINDOW_MS).first());
+  const count = (v: unknown): number => {
+    if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0) {
+      fail(500, 'internal_error');
+    }
+    return v as number;
+  };
+  let incoming: Record<string, unknown> | null = null;
+  if (row && typeof row.incoming_json === 'string') {
+    const parsed = parseJsonObject(row.incoming_json, 4096);
+    if (isRow(parsed) && cleanId(parsed.call_id) &&
+        cleanId(parsed.conversation_id) && cleanId(parsed.caller_id) &&
+        (parsed.kind === 'audio' || parsed.kind === 'video') &&
+        cleanTs(parsed.created_at)) {
+      incoming = {
+        call_id: parsed.call_id,
+        conversation_id: parsed.conversation_id,
+        caller_id: parsed.caller_id,
+        kind: parsed.kind,
+        created_at: parsed.created_at,
+      };
+    }
+  } else if (row && row.incoming_json !== null) {
+    fail(500, 'internal_error');
+  }
+  return jsonNoStore({
+    country_code: cc,
+    chat_unread: count(row?.chat_unread),
+    notifications_unread: count(row?.notifications_unread),
+    incoming_call: incoming,
+    server_time: now,
   });
 }
 
@@ -2211,6 +2295,14 @@ async function handleAuctionsActive(
   // Post-737 web audit: offset paging (auctions past the first
   // page were unreachable from the web list).
   const offset = intQuery(url, 'offset', 0, 0, 100000, 'offset_invalid', true);
+  // Deep-link single-auction lookup (?listing_id=<id>): the
+  // openBidFor tap names one auction that may sit past the first
+  // page; clients fetch its card directly instead of silently
+  // opening nothing. Country fence below still applies.
+  const listingRaw = singleParam(url, 'listing_id', 'listing_id_invalid');
+  if (listingRaw !== null && !cleanId(listingRaw)) {
+    fail(400, 'listing_id_invalid');
+  }
   const results = rowsOf(await db.prepare(
     'SELECT a.*, l.title AS listing_title, l.slug AS listing_slug, ' +
     'l.price_minor AS listing_price_minor, city.name_ar AS city_name, ' +
@@ -2224,8 +2316,10 @@ async function handleAuctionsActive(
     'AND city.country_code = l.country_code ' +
     "WHERE a.country_code = ? AND a.status IN ('live', 'scheduled') " +
     "AND a.ends_at > ? AND l.deleted_at IS NULL AND l.status = 'active' " +
+    (listingRaw !== null ? 'AND a.listing_id = ? ' : '') +
     'ORDER BY a.ends_at ASC, a.id ASC LIMIT ? OFFSET ?',
-  ).bind(resolved.country, now, limit, offset).all(), limit);
+  ).bind(resolved.country, now,
+    ...(listingRaw !== null ? [listingRaw] : []), limit, offset).all(), limit);
   const items = results
     .filter((r) => auctionRowOk(r, resolved.country) &&
       cleanTextOrNull(r.listing_title, 500))
@@ -2555,11 +2649,17 @@ async function handleAuctionLifecycle(
         "WHERE id = ? AND country_code = ? AND bid_count = 0 " +
         "AND status IN ('live', 'scheduled')",
       ).bind(now, auction.id, country),
+      // Guarded on the cancel claim above: batch statements all
+      // execute even when the first matches 0 rows (a bid landed
+      // first), and expectChanges only throws AFTER commit — the
+      // listing used to expire under a still-live auction.
       actor.db.prepare(
         "UPDATE listings SET status = 'expired', price_type = 'fixed', " +
         'updated_at = ? WHERE id = ? AND country_code = ? ' +
-        "AND status IN ('active', 'paused', 'pending_review')",
-      ).bind(now, listingId, country),
+        "AND status IN ('active', 'paused', 'pending_review') " +
+        'AND EXISTS (SELECT 1 FROM auctions WHERE id = ? ' +
+        "AND country_code = ? AND status = 'cancelled' AND updated_at = ?)",
+      ).bind(now, listingId, country, auction.id, country, now),
     ]);
     if (!Array.isArray(batch)) fail(500, 'internal_error');
     expectChanges(batch[0], [1]);
@@ -2652,20 +2752,21 @@ async function handleAuctionLifecycle(
       return errorJson(403, 'outcome_not_yours', 'outcome_not_yours');
     }
     for (const subject of subjects) {
-      const existing = firstRow(await actor.db.prepare(
-        'SELECT id FROM audit_log WHERE actor_id = ? AND country_code = ? ' +
-        'AND action = ? AND target_type = ? AND target_id = ?',
-      ).bind(subject.userId, country, subject.action, 'auction',
-        auction.id).first());
-      if (existing) continue;
+      // Atomic NOT EXISTS: check-then-insert let two concurrent
+      // outcome reports double-count one no-show toward the
+      // 3-in-90-days bidding hold.
       await actor.db.prepare(
         'INSERT INTO audit_log (id, country_code, actor_id, actor_kind, ' +
         'action, target_type, target_id, details_json, created_at) ' +
-        "VALUES (?, ?, ?, 'system', ?, 'auction', ?, ?, ?)",
+        "SELECT ?, ?, ?, 'system', ?, 'auction', ?, ?, ? WHERE NOT EXISTS (" +
+        'SELECT 1 FROM audit_log WHERE actor_id = ? AND country_code = ? ' +
+        'AND action = ? AND target_type = ? AND target_id = ?)',
       ).bind(crypto.randomUUID(), country, subject.userId, subject.action,
         auction.id,
         JSON.stringify({ listing_id: listingId,
-          reported_by: actor.user.id }), now).run();
+          reported_by: actor.user.id }), now,
+        subject.userId, country, subject.action, 'auction',
+        auction.id).run();
     }
     return jsonNoStore({ ok: true, outcome });
   }
@@ -3109,8 +3210,14 @@ async function handleVoice(
       'SELECT seq, call_id, from_user_id, type, payload_json, created_at, country_code FROM call_signals ' +
       'WHERE call_id = ? AND country_code = ? AND seq > ? ORDER BY seq ASC LIMIT 200',
     ).bind(callId, actor.user.country_code, afterSeq).all(), 200);
+    // Batch-realtime: loadMyCall above already loaded + swept this
+    // call row, so carrying its view here is free and lets both
+    // clients drop the second GET /voice/calls/{id} they issued
+    // every 1s poll tick just to read state (2 req/s -> 1 req/s
+    // per call participant, same 1s cadence, no added latency).
     return jsonNoStore({
       call_id: callId,
+      call: callView(call, actor.user.id),
       signals: results
         .filter((r) => r.call_id === callId &&
           r.country_code === actor.user.country_code && cleanSeq(r.seq) &&
@@ -3420,6 +3527,11 @@ async function handlePhase4RouteInner(
     if (rest.length === 2 && rest[0] === 'media') {
       return method === 'GET'
         ? handleChatMedia(request, env, url, rest[1] as string)
+        : methodNotAllowed(['GET']);
+    }
+    if (rest.length === 1 && rest[0] === 'badge-summary') {
+      return method === 'GET'
+        ? handleBadgeSummary(request, env, url)
         : methodNotAllowed(['GET']);
     }
     if (rest.length === 1 && rest[0] === 'conversations') {

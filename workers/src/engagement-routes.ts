@@ -667,24 +667,18 @@ async function checkMarksBatch(
   if (ids === null || !ids.every((id) => cleanId(id))) {
     return errorJson(400, 'ids_invalid', 'ids_invalid');
   }
-  // Chunked under D1's 100-bind cap: a full 100-id batch plus
-  // user/country binds threw on production D1 (favorites/hidden
-  // hearts broke exactly on a full page).
-  const results: { listing_id: string }[] = [];
-  for (let i = 0; i < ids.length; i += 90) {
-    const chunk = ids.slice(i, i + 90);
-    const placeholders = chunk.map(() => '?').join(', ');
-    const all = await actor.db
-      .prepare(
-        `SELECT listing_id FROM ${table} WHERE user_id = ? AND country_code = ? ` +
-          `AND listing_id IN (${placeholders})`,
-      )
-      .bind(actor.user.id, actor.user.country_code, ...chunk)
-      .all<{ listing_id: string }>();
-    const chunkRows = rowsOf<{ listing_id: string }>(all);
-    if (chunkRows === null) return internalError();
-    results.push(...chunkRows);
-  }
+  // json_each: parseIdBatch allows 100 ids; per-id binds plus
+  // user+country = 102 > D1's 100-parameter cap, so a full batch
+  // always failed. One JSON bind carries the whole list.
+  const all = await actor.db
+    .prepare(
+      `SELECT listing_id FROM ${table} WHERE user_id = ? AND country_code = ? ` +
+        'AND listing_id IN (SELECT value FROM json_each(?))',
+    )
+    .bind(actor.user.id, actor.user.country_code, JSON.stringify(ids))
+    .all<{ listing_id: string }>();
+  const results = rowsOf<{ listing_id: string }>(all);
+  if (results === null) return internalError();
   const marked = new Set(
     results.filter((r) => isRow(r) && cleanId(r.listing_id)).map((r) => r.listing_id));
   // Foreign/missing ids answer false, same as unmarked (no existence oracle).
@@ -1834,20 +1828,15 @@ async function overlayAlertsEnabled(
         ? row.filters.subcategory_id : null,
     ]).filter((v): v is string => typeof v === 'string' && !!v))];
     if (catIds.length) {
-      // Chunked under D1's 100-bind cap (50 saved searches can name
-      // 100 category/subcategory ids, plus the country bind).
-      const catRows: Record<string, unknown>[] = [];
-      for (let i = 0; i < catIds.length; i += 90) {
-        const chunk = catIds.slice(i, i + 90);
-        const cats = await db.prepare(
-          'SELECT id, slug, name_ar FROM categories ' +
-          `WHERE country_code = ? AND id IN (${chunk.map(() => '?').join(',')})`,
-        ).bind(rows[0]!.country_code, ...chunk)
-          .all<Record<string, unknown>>();
-        catRows.push(...(cats?.results ?? []));
-      }
+      // json_each: 50 saved searches x (category+subcategory) + country
+      // = 101 binds > D1 cap; names silently vanished at the max.
+      const cats = await db.prepare(
+        'SELECT id, slug, name_ar FROM categories ' +
+        'WHERE country_code = ? AND id IN (SELECT value FROM json_each(?))',
+      ).bind(rows[0]!.country_code, JSON.stringify(catIds))
+        .all<Record<string, unknown>>();
       const byCat = new Map<string, Record<string, unknown>>();
-      for (const c of catRows) {
+      for (const c of cats?.results ?? []) {
         if (isRow(c) && typeof c.id === 'string') byCat.set(c.id, c);
       }
       for (const row of rows) {
@@ -1873,8 +1862,8 @@ async function overlayAlertsEnabled(
     if (cityIds.length) {
       const cities = await db.prepare(
         'SELECT id, name_ar FROM locations ' +
-        `WHERE country_code = ? AND id IN (${cityIds.map(() => '?').join(',')})`,
-      ).bind(rows[0]!.country_code, ...cityIds)
+        'WHERE country_code = ? AND id IN (SELECT value FROM json_each(?))',
+      ).bind(rows[0]!.country_code, JSON.stringify(cityIds))
         .all<Record<string, unknown>>();
       const byCity = new Map<string, string>();
       for (const c of cities?.results ?? []) {
@@ -2904,7 +2893,10 @@ async function trendingSearches(
       limit,
     },
     200,
-    publicCacheHeaders(country, explicit),
+    // Meta tier (300s edge): a 7-day GROUP BY over search_events is
+    // the priciest search read and its answer moves slowly; listing
+    // writes do not change it, so no purge tag (see public-cache).
+    publicCacheHeaders(country, explicit, 'meta'),
   );
 }
 
