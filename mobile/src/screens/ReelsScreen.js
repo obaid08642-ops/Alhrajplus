@@ -144,7 +144,11 @@ export default function ReelsScreen() { const { palette } = useThemeMode(); cons
       .then(({ data }) => {
         if (!alive) return;
         const rows = itemsOf(data);
-        setCategories(rows.filter((c) => idOf(field(c, "id"))).slice(0, 50)
+        // Drop the DB "all" row: chipRow prepends its own
+        // كل الفئات chip, so keeping it duplicated the label and
+        // selecting it filtered by the all-row id (empty feed).
+        setCategories(rows.filter((c) => idOf(field(c, "id"))
+          && textOf(field(c, "key"), 64) !== "all").slice(0, 50)
           .map((c) => ({ id: idOf(field(c, "id")), name: textOf(field(c, "name_ar") || field(c, "name"), 60) })));
       }).catch(() => { if (alive) setCategories([]); });
     api.get("/locations/children", { params: { ...(cc ? { country: cc } : {}), level: "adm2", limit: 200 } })
@@ -521,7 +525,7 @@ function ReelItem(props) { const { palette } = useThemeMode(); const styles = ma
       const base = textOf(SITE_URL, 500).replace(/\/+$/, "");
       // S17 canonical country/slug share URL.
       let url = itemCc && itemSlug
-        ? `${base}/${itemCc}/listings/${encodeURIComponent(itemSlug)}`
+        ? `${base}/${itemCc}/listing/${encodeURIComponent(itemSlug)}`
         : `${base}/listing/${encodeURIComponent(itemId)}`;
       try {
         const { data } = await api.get(`/listings/${encodeURIComponent(itemId)}/share-pack`, { params: itemCc ? { country_code: itemCc.toUpperCase() } : {} });
@@ -674,7 +678,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   chipTextActive: { color: palette.onMedia },
   poster: { position: "absolute", top: 0, left: 0 },
   reportMenu: { position: "absolute", end: 56, bottom: 0, width: 180, borderRadius: 16, backgroundColor: palette.mediaOverlay, padding: 6, gap: 2 },
-  reportItem: { paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10 },
+  reportItem: { minHeight: 44, justifyContent: "center", paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10 },
   reportItemText: { color: palette.onMedia, fontSize: 12, fontWeight: "700", textAlign: "right" },
   wrap: {
     flex: 1,

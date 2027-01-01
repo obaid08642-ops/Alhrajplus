@@ -175,7 +175,7 @@ test('share-pack canonical carries country; og image honest null', () => {
       city_name_ar: 'الرياض', category_name_ar: 'سياكل',
     },
   });
-  assert.equal(pack.canonical_url, 'https://example.invalid/sa/listings/bike-1');
+  assert.equal(pack.canonical_url, 'https://example.invalid/sa/listing/bike-1');
   assert.equal(pack.og['og:url'], pack.canonical_url);
   assert.equal(pack.og['og:image'], null);
   assert.equal(pack.og['product:price:amount'], '1500.50');
@@ -388,7 +388,7 @@ test('share-pack + neighbors same city/category/country only', async () => {
   let res = await handleRequest(req('/api/listings/l-eg-mid/share-pack?country=EG'), env);
   assert.equal(res.status, 200);
   const pack = await res.json();
-  assert.equal(pack.canonical_url, 'https://example.invalid/eg/listings/l-eg-mid');
+  assert.equal(pack.canonical_url, 'https://example.invalid/eg/listing/l-eg-mid');
   assert.equal(pack.og['og:description'].includes('القاهرة'), true);
   res = await handleRequest(req('/api/listings/l-eg-mid/share-pack?country=SA'), env);
   assert.equal(res.status, 404);

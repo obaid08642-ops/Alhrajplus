@@ -584,7 +584,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     body: { fontSize: 14, color: palette.text, lineHeight: 19 },
     metaRow: { flexDirection: "row", alignItems: "center", gap: 6 },
     chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-    chip: {
+    chip: { minHeight: 44, justifyContent: "center",
         paddingHorizontal: 12, paddingVertical: 7,
         borderRadius: safeRadius.full, borderWidth: 1,
         borderColor: palette.border,
@@ -595,7 +595,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     },
     chipText: { fontSize: 12, fontWeight: "700", color: palette.text },
     chipTextActive: { color: palette.primaryFg },
-    btn: {
+    btn: { minHeight: 44, justifyContent: "center",
         paddingHorizontal: 14, paddingVertical: 8,
         borderRadius: safeRadius.full, borderWidth: 1,
         borderColor: palette.border,

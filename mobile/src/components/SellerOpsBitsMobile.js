@@ -526,16 +526,16 @@ const makeStyles_s = (palette) => StyleSheet.create({
     appealStatus: { fontSize: 12, fontWeight: "700", color: palette.primaryHover },
     errorText: { fontSize: 12, color: palette.danger },
     doneText: { fontSize: 12, fontWeight: "700", color: palette.success },
-    primaryBtn: {
+    primaryBtn: { minHeight: 44, justifyContent: "center",
         backgroundColor: palette.primaryHover, borderRadius: 12,
         paddingHorizontal: 12, paddingVertical: 8, alignSelf: "flex-start",
     },
-    successBtn: {
+    successBtn: { minHeight: 44, justifyContent: "center",
         backgroundColor: palette.success, borderRadius: 12,
         paddingHorizontal: 12, paddingVertical: 8,
     },
     primaryBtnText: { color: palette.onMedia, fontSize: 12, fontWeight: "700" },
-    ghostBtn: {
+    ghostBtn: { minHeight: 44, justifyContent: "center",
         borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface,
         borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8,
     },

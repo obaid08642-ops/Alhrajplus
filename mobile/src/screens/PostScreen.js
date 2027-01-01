@@ -1533,7 +1533,17 @@ const s = makeStyles(palette);
     && (!["jobs", "services"].includes(form.category)
       || Boolean(form.custom_fields?.post_type));
   const wizardNext = () => {
-    if (wizardStep === 1 && !classificationComplete) return;
+    if (wizardStep === 1 && !classificationComplete) {
+      // Was a silent no-op (web reopens the category grid): name
+      // the missing decision instead of a dead button.
+      showFeedback(t("أكمل اختيار الفئة أولًا"),
+        !form.category ? t("اختر الفئة للمتابعة")
+          : ["jobs", "services"].includes(form.category)
+            && !form.custom_fields?.post_type
+            ? t("اختر نوع الإعلان للمتابعة")
+            : t("اختر الفئة الفرعية للمتابعة"));
+      return;
+    }
     setWizardStep(v => Math.min(5, v + 1));
     scrollRef.current?.scrollTo({ y: 0, animated: true });
   };
@@ -1568,7 +1578,11 @@ const s = makeStyles(palette);
                   <TouchableOpacity key={key} testID={`post-step-${key}`}
                     accessibilityRole="button"
                     accessibilityState={{ selected: i === wizardStep }}
-                    onPress={() => { if (i <= wizardStep || classificationComplete) setWizardStep(i); }}
+                    onPress={() => {
+                      if (i <= wizardStep || classificationComplete) setWizardStep(i);
+                      else showFeedback(t("أكمل اختيار الفئة أولًا"),
+                        t("اختر الفئة للمتابعة"));
+                    }}
                     style={{ flex: 1, minHeight: 44, justifyContent: "center" }}>
                     <View style={{ height: 5, borderRadius: 3,
                       backgroundColor: i <= wizardStep ? palette.primary : palette.border }} />
@@ -2803,7 +2817,7 @@ function Step2({
             </View>}
             </View>}
 
-            {wizardStep === 5 && <TouchableOpacity testID="post-readiness-more-toggle"
+            {wizardStep === 5 && <><TouchableOpacity testID="post-readiness-more-toggle"
                 accessibilityState={{ expanded: readinessMoreOpen }}
                 onPress={() => setReadinessMoreOpen(v => !v)}
                 style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 10 }} accessibilityRole="button">
@@ -3174,7 +3188,7 @@ const makeStyles = (palette) => StyleSheet.create({
     fontSize: 16,
     color: palette.textMuted
   },
-  guestBtn: {
+  guestBtn: { minHeight: 44, justifyContent: "center",
     backgroundColor: palette.primary,
     paddingHorizontal: 24,
     paddingVertical: 10,
@@ -3599,7 +3613,7 @@ const makeStyles = (palette) => StyleSheet.create({
     fontWeight: "800",
     marginBottom: 2
   },
-  radioRow: {
+  radioRow: { minHeight: 44, justifyContent: "center",
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
@@ -3932,7 +3946,7 @@ const makeStyles = (palette) => StyleSheet.create({
   conflictTitle: { fontSize: 14, fontWeight: "700", color: palette.text },
   conflictSub: { fontSize: 12, color: palette.textMuted, marginTop: 4, lineHeight: 16 },
   conflictRow: { flexDirection: "row", gap: 8, marginTop: 10 },
-  conflictBtn: { flex: 1, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.warning, borderRadius: 12, padding: 10, alignItems: "center" },
+  conflictBtn: { minHeight: 44, justifyContent: "center", flex: 1, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.warning, borderRadius: 12, padding: 10, alignItems: "center" },
   conflictBtnText: { fontSize: 12, fontWeight: "700", color: palette.text, textAlign: "center" },
   mediaEntryRow: { flexDirection: "row", gap: 10, marginTop: 12 },
   mediaJobsBox: { marginTop: 10, gap: 6 },

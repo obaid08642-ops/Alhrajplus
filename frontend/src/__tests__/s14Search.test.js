@@ -86,7 +86,11 @@ describe("S14 mobile search", () => {
     ]) expect(mobileSearch).toContain(field);
   });
   test("browse prices are minor units; clear re-searches empty set", () => {
-    expect(mobileSearch).toContain("Math.round(moneyOf(filters.priceMin) * 100)");
+    // Country-aware exponent (post-738): KWD/BHD/OMR minor is x1000,
+    // not x100 -- the old *100 assertion was the documented s14Search
+    // failure on ae7071b7; mobile code was already correct.
+    expect(mobileSearch).toContain("majorToMinor(moneyOf(filters.priceMin), country?.code)");
+    expect(mobileSearch).toContain("majorToMinor(moneyOf(filters.priceMax), country?.code)");
     expect(mobileSearch).toContain("runSearch(q, EMPTY_FILTERS)");
   });
   test("saved list reads {items} and shows filters", () => {

@@ -608,6 +608,6 @@ const makeStyles_s = (palette) => StyleSheet.create({
     btn: { backgroundColor: primaryColor, borderRadius: 12, paddingVertical: 12, alignItems: "center" },
     btnText: { color: palette.onMedia, fontWeight: "800" },
     disabled: { opacity: 0.5 },
-    unhideBtn: { marginTop: 4, padding: 8, borderRadius: 9, backgroundColor: surfaceColor, alignItems: "center" },
+    unhideBtn: { minHeight: 44, justifyContent: "center", marginTop: 4, padding: 8, borderRadius: 9, backgroundColor: surfaceColor, alignItems: "center" },
     unhideText: { color: primaryColor, fontWeight: "700", fontSize: 12 },
 });

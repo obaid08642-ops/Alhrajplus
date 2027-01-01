@@ -17,6 +17,7 @@ import MyListingPickerMobile from "../components/MyListingPickerMobile";
 import * as DocumentPicker from "expo-document-picker";
 import { useThemeMode } from "../ThemeContext";
 import { toLatinDigits } from "../latinDigits";
+import { SITE_URL } from "../siteConfig";
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
 }
@@ -93,11 +94,15 @@ const safeColors = plainCopyOf(colors);
 const shadowCard = recordOf(field(shadow, "card"));
 
 
-export function ReauditGapsScreen() { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
+export function ReauditGapsScreen(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);
     const t = useSafeT();
     const country = textOf(field(safeHookValue(useCountry), "country"), 20);
     const user = safeUserOf(field(safeHookValue(useAuth), "user"));
     const userId = idOf(field(user, "id"));
+    const routeParams = plainCopyOf(field(plainCopyOf(props), "route")?.params);
+    const inviteCollectionId = idOf(field(routeParams, "collectionId"));
+    const inviteToken = textOf(field(routeParams, "collectionInvite"), 128).trim();
+    const [inviteDone, setInviteDone] = useState(false);
     const aliveRef = useRef(true);
     const loadSeqRef = useRef(0);
     const busyRef = useRef(new Set());
@@ -232,15 +237,29 @@ export function ReauditGapsScreen() { const { palette } = useThemeMode(); const 
             load();
         } catch (e) { fail(e); }
     };
-    const joinCollection = async (id) => {
+    const joinCollection = async (id, token) => {
         setError("");
         try {
             const collectionId = idOf(id);
             const targetListingId = idOf(listingId);
-            if (!collectionId || !targetListingId) { if (aliveRef.current) setError(t("اختر إعلانًا أولاً")); return; } // empty-id: no fetch
-            await api.post(`/collections/${encodeURIComponent(collectionId)}/join`, {});
-            await api.post(`/collections/${encodeURIComponent(collectionId)}/items`, { listing_id: targetListingId });
+            if (!collectionId) return; // empty-id: no fetch
+            // Bare-id join is closed server-side (S15): a non-member
+            // needs the owner's invite token. The in-list join row
+            // (already a member) sends none; the invite-link banner
+            // sends the token from the link. Adding a listing is a
+            // separate optional step, not a join prerequisite.
+            const invite = textOf(token, 128).trim();
+            await api.post(`/collections/${encodeURIComponent(collectionId)}/join`,
+                invite ? { invite_token: invite } : {});
+            if (targetListingId) {
+                await api.post(`/collections/${encodeURIComponent(collectionId)}/items`, { listing_id: targetListingId });
+            }
+            if (invite && aliveRef.current) {
+                setInviteDone(true);
+                setNotice(t("تم الانضمام إلى المجموعة"));
+            }
             load();
+            openCollection(collectionId);
         } catch (e) { fail(e); }
     };
     const openCollection = async (id) => {
@@ -374,6 +393,22 @@ export function ReauditGapsScreen() { const { palette } = useThemeMode(); const 
         <ScrollView style={s.wrap} contentContainerStyle={s.content}>
             {!!error && <Text accessibilityLiveRegion="polite" style={s.error}>{textOf(error, 500)}</Text>}
             {!!notice && <Text accessibilityLiveRegion="polite" style={s.notice}>{textOf(notice, 1000)}</Text>}
+            {inviteCollectionId && !inviteDone ? (
+                <View style={[s.section, shadowCard]} testID="collection-invite-banner">
+                    <Text style={s.title}>{t("دعوة إلى مجموعة مشتركة")}</Text>
+                    <Text style={s.body}>{user
+                        ? t("اضغط الانضمام لقبول الدعوة؛ فتح الرابط وحده لا يضيفك إلى المجموعة")
+                        : t("سجّل الدخول أولًا ثم افتح رابط الدعوة مرة أخرى للانضمام")}</Text>
+                    {user ? (
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("الانضمام إلى المجموعة")}
+                            style={s.btn} testID="collection-invite-join"
+                            onPress={() => once("collection-invite-join",
+                                () => joinCollection(inviteCollectionId, inviteToken))}>
+                            <Text style={s.btnText}>{t("الانضمام إلى المجموعة")}</Text>
+                        </TouchableOpacity>
+                    ) : null}
+                </View>
+            ) : null}
             {user ? (
                 <View style={[s.section, shadowCard]} testID="bulk-import">
                     <Text style={s.title}>{t("استيراد إعلانات جماعي للمعارض")}</Text>
@@ -485,7 +520,7 @@ export function ReauditGapsScreen() { const { palette } = useThemeMode(); const 
                                     onPress={() => once("collection-invite", inviteCollection)}>
                                     <Text style={s.btnText}>{t("رابط دعوة")}</Text>
                                 </TouchableOpacity>
-                                {!!invitePath && <Text selectable style={s.body} testID="collection-invite-path">{invitePath}</Text>}
+                                {!!invitePath && <Text selectable style={s.body} testID="collection-invite-path">{`${SITE_URL}${invitePath}`}</Text>}
                                 {(Array.isArray(field(plainCopyOf(collectionDetail), "member_ids")) ? field(plainCopyOf(collectionDetail), "member_ids") : []).map((mid) => (
                                     <View key={mid} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                                         <Text selectable style={[s.muted, { flex: 1 }]}>{mid}</Text>
@@ -637,10 +672,10 @@ const makeStyles_s = (palette) => StyleSheet.create({
     error: { fontSize: 14, color: palette.danger },
     notice: { fontSize: 14, color: palette.success },
     disabled: { opacity: 0.5 },
-    input: {
+    input: { minHeight: 44, justifyContent: "center",
         borderWidth: 1, borderColor: palette.border, borderRadius: 12,
         paddingHorizontal: 12, paddingVertical: 10, color: palette.text,
     },
-    btn: { backgroundColor: palette.primary, borderRadius: 12, paddingVertical: 12, alignItems: "center" },
+    btn: { minHeight: 44, justifyContent: "center", backgroundColor: palette.primary, borderRadius: 12, paddingVertical: 12, alignItems: "center" },
     btnText: { color: palette.onMedia, fontWeight: "800" },
 });

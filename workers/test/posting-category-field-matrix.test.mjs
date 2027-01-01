@@ -206,3 +206,49 @@ test('missing contract field appended; country fields fenced', () => {
   assert.ok(!sa.includes('ownership_document_eg'),
     'Egypt field never leaks to Saudi schema');
 });
+
+test('append missing variant by identity, not key count (boats brand)', () => {
+  // DB schema predating the boats brand variant: one brand row.
+  const out = applyTaxonomyScope(
+    [{ key: 'brand', type: 'catalog', label_ar: 'الماركة' }],
+    'cars', '', 'SA');
+  const brands = out.filter((f) => f.key === 'brand');
+  assert.equal(brands.length, 2);
+  assert.ok(brands.some((f) => (f.subcategories || []).includes('boats')),
+    'boats keep their own brand variant');
+  assert.equal(brands.filter((f) =>
+    (f.subcategories || []).includes('cars_used')).length, 1,
+    'car brand is not duplicated');
+  const boatBrand = brands.find((f) =>
+    (f.subcategories || []).includes('boats'));
+  assert.equal(boatBrand.label_ar, 'الماركة',
+    'appended field carries its Arabic label, not the key');
+  // Generic matrix: dropping the last variant of every duplicated
+  // key in every category, the scope applier restores exactly the
+  // contract variant scopes (multiset), never a duplicate of the
+  // first variant. Denominator: all 21 categories.
+  let checked = 0;
+  for (const [catKey, cat] of categories) {
+    const stale = staleFields(cat);
+    const counts = {};
+    for (const f of stale) counts[f.key] = (counts[f.key] || 0) + 1;
+    const dropped = new Set();
+    const trimmed = [];
+    for (let i = stale.length - 1; i >= 0; i -= 1) {
+      const f = stale[i];
+      if (counts[f.key] > 1 && !dropped.has(f.key)) {
+        dropped.add(f.key); continue;
+      }
+      trimmed.unshift(f);
+    }
+    const restored = applyTaxonomyScope(trimmed, catKey, '', 'SA');
+    const scopeOf = (rows) => rows
+      .map((f) => `${f.key}|${(f.subcategories || []).join(',')}`)
+      .sort();
+    const want = scopeOf(cat.fields.filter((f) =>
+      !f.countries || f.countries.includes('SA')));
+    assert.deepEqual(scopeOf(restored), want, catKey);
+    checked += 1;
+  }
+  assert.equal(checked, 21);
+});

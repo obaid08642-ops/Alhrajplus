@@ -47,8 +47,9 @@ def build():
             # Labels + country scope let workers append a contract
             # field the stale DB schema predates, without leaking
             # country-specific fields to other countries.
-            row["label_ar"] = f.get("label_ar") or f["key"]
-            row["label_en"] = f.get("label_en") or f["key"]
+            labels = f.get("labels") or {}
+            row["label_ar"] = f.get("label_ar") or labels.get("ar") or f["key"]
+            row["label_en"] = f.get("label_en") or labels.get("en") or f["key"]
             if f.get("countries"):
                 row["countries"] = list(f["countries"])
             rows.append(row)
@@ -110,6 +111,7 @@ export function applyTaxonomyScope(fields, categoryKey, subcategoryKey, country)
     byKey.get(row.key).push(row);
   }
   const seen = new Map();
+  const matchedRows = new Set();
   const out = [];
   for (const field of list) {
     if (!isObj(field) || typeof field.key !== "string") continue;
@@ -127,6 +129,7 @@ export function applyTaxonomyScope(fields, categoryKey, subcategoryKey, country)
       out.push(field);
       continue;
     }
+    matchedRows.add(row);
     if (row.countries && row.countries.length && country
         && !row.countries.includes(country)) continue;
     const next = { ...field, required: row.required === true };
@@ -147,19 +150,15 @@ export function applyTaxonomyScope(fields, categoryKey, subcategoryKey, country)
   // taxonomy.py after the last reseed, e.g. boats brand/model).
   // Country-scoped fields append only in their own countries;
   // select/catalog options are enriched by the caller.
-  const counts = new Map();
-  for (const field of out) {
-    counts.set(field.key, (counts.get(field.key) || 0) + 1);
-  }
-  const wantByKey = new Map();
+  // Append by contract-row identity, never by key count: duplicate
+  // keys exist per subcategory group (cars brand = car variant +
+  // boats variant), and counting by key re-appended the FIRST
+  // variant when the DB predated the second -- boats lost their
+  // brand field and cars gained a duplicate brand row.
   for (const row of rows) {
-    wantByKey.set(row.key, (wantByKey.get(row.key) || 0) + 1);
-  }
-  for (const row of rows) {
-    if ((counts.get(row.key) || 0) >= wantByKey.get(row.key)) continue;
+    if (matchedRows.has(row)) continue;
     if (row.countries && row.countries.length
         && (!country || !row.countries.includes(country))) continue;
-    counts.set(row.key, (counts.get(row.key) || 0) + 1);
     const next = {
       key: row.key, label_ar: row.label_ar, label_en: row.label_en,
       options_detail: [], options: [], required: row.required === true,

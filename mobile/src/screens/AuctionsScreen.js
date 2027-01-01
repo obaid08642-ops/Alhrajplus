@@ -642,7 +642,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     fontWeight: "500",
     fontSize: 12
   },
-  createBtn: {
+  createBtn: { minHeight: 44, justifyContent: "center",
     backgroundColor: palette.primary,
     borderRadius: 999,
     paddingHorizontal: 14,
@@ -763,7 +763,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     color: palette.textMuted,
     fontWeight: "600"
   },
-  bidBtn: {
+  bidBtn: { minHeight: 44, justifyContent: "center",
     backgroundColor: palette.primary,
     borderRadius: 999,
     paddingHorizontal: 12,

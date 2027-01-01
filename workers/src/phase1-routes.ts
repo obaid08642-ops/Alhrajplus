@@ -32,7 +32,8 @@ import {
 import { mfaGateResponse, mfaGateBody, handleMfaLoginVerify } from './mfa-gate.ts';
 import { adminMfaRequired } from './admin-gate.ts';
 import {
-  verifyOtpChallenge, maskDestination, PASSWORD_POLICY, generateOtpCode,
+  verifyOtpChallenge, maskDestination, PASSWORD_POLICY,
+  createOtpChallenge,
 } from './auth.mjs';
 import { cookieValue, ACCESS_COOKIE } from './auth-cookies.mjs';
 
@@ -887,12 +888,30 @@ async function rateCount(env: Env, kind: string, keyHash: string, windowMs: numb
   ).bind(kind, keyHash, Date.now() - windowMs).first());
   return countOf(row);
 }
-async function rateRecord(env: Env, kind: string, keyHash: string, country: string | null): Promise<void> {
+async function rateRecord(env: Env, kind: string, keyHash: string, country: string | null): Promise<string> {
+  const id = crypto.randomUUID();
   requireChanges(await env.DB!.prepare(
     'INSERT INTO auth_rate_events (id,kind,key_hash,country_code,created_at) VALUES (?,?,?,?,?)',
-  ).bind(crypto.randomUUID(), kind, keyHash,
+  ).bind(id, kind, keyHash,
     country !== null && exactCountry(country) === country ? country : null,
     Date.now()).run(), 1);
+  return id;
+}
+// Record-then-count (auth-security audit 2027-01-01): the old
+// count-then-record order let N concurrent requests all read a
+// count below the cap and all proceed (parallel password guesses
+// past the 5-failure lockout, parallel registrations past the
+// hourly IP cap, parallel forgot/resend mail). Recording the
+// attempt FIRST means every concurrent caller is already counted
+// before it can act; the count it then reads includes itself, so
+// the cap is `> limit` here where it was `>= limit` before.
+async function rateReserve(
+  env: Env, kind: string, keyHash: string, country: string | null,
+  windowMs: number, limit: number,
+): Promise<{ id: string; over: boolean }> {
+  const id = await rateRecord(env, kind, keyHash, country);
+  const n = await rateCount(env, kind, keyHash, windowMs);
+  return { id, over: n > limit };
 }
 async function ipKeyHash(request: Request, env: Env): Promise<string> {
   const ipRaw = request.headers.get('cf-connecting-ip');
@@ -1137,18 +1156,34 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
     // not burn the token and strand the account.
     const mode = passwordAuthMode(env as unknown as Record<string, string | undefined>);
     const hash = mode === 'local_pbkdf2' ? await hashPassword(pw as string) : null;
-    const userId = await consumeAuthToken(env, body.token, 'reset_password');
-    if (!userId) return tokenStateError('consumed');
-    const now = Date.now();
+    // External mode: the verifier call is the mutation, so it runs
+    // BEFORE the single-use consume (same rule as hashing above).
+    // Consuming first burned the token when the verifier was down:
+    // password unchanged, link dead, user stranded. If the consume
+    // then loses a race, the password was still reset by a holder
+    // of the token, so sessions are revoked below either way.
     if (mode === 'external') {
       const owner = firstRow(await db.prepare('SELECT email FROM users WHERE id = ?')
-        .bind(userId).first());
+        .bind(tokenSt.userId).first());
       const ownerEmail = owner && cleanText(owner.email, 3, 254)
         ? normalizeEmail(owner.email) : null;
       const okExt = ownerEmail
         ? await externalPassword(env, 'reset', ownerEmail, pw as string) : null;
       if (okExt !== true) return errorJson(503, 'provider_not_configured', 'provider_not_configured');
-    } else {
+    }
+    const userId = await consumeAuthToken(env, body.token, 'reset_password');
+    const now = Date.now();
+    if (!userId) {
+      if (mode === 'external' && tokenSt.userId) {
+        // Lost the consume race after the verifier already reset:
+        // old sessions must still die.
+        await db.prepare(
+          'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL',
+        ).bind(now, tokenSt.userId).run();
+      }
+      return tokenStateError('consumed');
+    }
+    if (mode !== 'external') {
       // Replace every password identity of the user (legacy rows may key
       // provider_subject by email): exactly one survives, subject=user id.
       if (!cleanText(hash, 1, 1024)) fail(500, 'internal_error');
@@ -1215,13 +1250,12 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
     }
     const keyHash = await sha256Hex(kind + ':' + email);
     const ipHash = await ipKeyHash(request, env);
-    if (await rateCount(env, kind, keyHash, 3600000) >= 3 ||
-        await rateCount(env, kind, ipHash, 3600000) >= 20) {
+    const byEmail = await rateReserve(env, kind, keyHash, null, 3600000, 3);
+    const byIp = await rateReserve(env, kind, ipHash, null, 3600000, 20);
+    if (byEmail.over || byIp.over) {
       return errorJson(429, 'rate_limited', 'rate_limited',
         { retry_after_seconds: 3600 });
     }
-    await rateRecord(env, kind, keyHash, null);
-    await rateRecord(env, kind, ipHash, null);
     // Forgot in otp_only mode must not mail a reset link whose reset
     // endpoint answers 503 (dead end, U-119): answer generically with
     // the working exits and send nothing.
@@ -1276,10 +1310,9 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
     const bad = validatePassword(body.password);
     if (bad) return errorJson(400, bad, bad, { password_policy: PASSWORD_POLICY });
     const regIp = await ipKeyHash(request, env);
-    if (await rateCount(env, 'register', regIp, 3600000) >= 10) {
+    if ((await rateReserve(env, 'register', regIp, null, 3600000, 10)).over) {
       return errorJson(429, 'rate_limited', 'rate_limited', { retry_after_seconds: 3600 });
     }
-    await rateRecord(env, 'register', regIp, null);
     const country = aliasCountry(body, ['country', 'country_code', 'cc']);
     if (!country) return errorJson(400, 'country_required', 'country_required');
     const seeded = firstRow(await db.prepare(
@@ -1443,8 +1476,14 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
   const gate = passwordModeGate(env); if (gate) return gate;
   const idHash = await sha256Hex('login:' + email);
   const ipHash = await ipKeyHash(request, env);
-  if (await rateCount(env, 'login_fail', idHash, 900000) >= 5 ||
-      await rateCount(env, 'login_fail', ipHash, 900000) >= 20) {
+  // Reserve the attempt in the failure ledger BEFORE verifying:
+  // parallel guesses are each counted before any of them can
+  // verify, so the 5/15min lockout cannot be raced. A failure
+  // keeps its reservation (it IS the failure record); a success
+  // clears the account ledger and its own IP reservation below.
+  const loginById = await rateReserve(env, 'login_fail', idHash, null, 900000, 5);
+  const loginByIp = await rateReserve(env, 'login_fail', ipHash, null, 900000, 20);
+  if (loginById.over || loginByIp.over) {
     return errorJson(429, 'rate_limited', 'rate_limited', { retry_after_seconds: 900 });
   }
   const userRaw: unknown = await d.store.findUserByEmail(email);
@@ -1468,14 +1507,23 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
       storedHash ?? DUMMY_PASSWORD_HASH) && !!storedHash;
   }
   if (!user || !ok || user.status !== 'active' || user.deleted_at != null) {
-    await rateRecord(env, 'login_fail', idHash, user?.country_code ?? null);
-    await rateRecord(env, 'login_fail', ipHash, null);
+    // The reservations above are the failure records; stamp the
+    // account country on the id record for the admin ledger.
+    if (user?.country_code) {
+      await db.prepare(
+        'UPDATE auth_rate_events SET country_code = ? WHERE id = ?',
+      ).bind(user.country_code, loginById.id).run();
+    }
     return errorJson(401, 'invalid_credentials', 'invalid_credentials');
   }
   const cleared = await db.prepare(
     "DELETE FROM auth_rate_events WHERE kind = 'login_fail' AND key_hash = ?",
   ).bind(idHash).run();
   if (metaChanges(cleared) === null) fail(500, 'internal_error');
+  const clearedIp = await db.prepare(
+    'DELETE FROM auth_rate_events WHERE id = ?',
+  ).bind(loginByIp.id).run();
+  if (metaChanges(clearedIp) === null) fail(500, 'internal_error');
   return issueForUser(env, d, user);
 }
 
@@ -1614,8 +1662,15 @@ async function handlePhoneVerification(
     // via the shared generator (rejection sampling, leading zeros
     // allowed) -- Math.random is state-recoverable and must never
     // mint a verification code.
-    const code = generateOtpCode();
-    const codeHash = await sha256Hex('phone_sms:' + user.id + ':' + phone + ':' + code);
+    // Salted challenge hash (same v1 format as email/Telegram
+    // OTP): the old unsalted SHA-256 of a 6-digit code is
+    // brute-forced offline in milliseconds from any DB leak.
+    const challenge = await createOtpChallenge({
+      channel: 'phone_sms', destination: user.id + ':' + phone,
+      nowMs: now, purpose: 'verify_contact',
+    });
+    const code = challenge.code;
+    const codeHash = challenge.codeHash;
     requireBatch(await db.batch([
       db.prepare('DELETE FROM phone_verifications WHERE user_id = ?').bind(user.id),
       db.prepare(
@@ -1678,11 +1733,35 @@ async function handlePhoneVerification(
     return errorJson(400, 'invalid_code', 'invalid_code',
       { attempts_remaining: Math.max(0, 5 - attempts) });
   }
-  const presented = await sha256Hex('phone_sms:' + user.id + ':' + phone + ':' + code);
-  if (presented !== pending.code_hash) {
-    await db.prepare(
-      'UPDATE phone_verifications SET attempts = attempts + 1 WHERE id = ?',
+  // Salted v1 challenges verify through the shared OTP verifier
+  // (constant-time, channel+destination bound). A legacy unsalted
+  // hash (pending <=15min from before this change) still verifies
+  // once, then is gone with the row.
+  let codeOk = false;
+  if (typeof pending.code_hash === 'string' &&
+      pending.code_hash.startsWith('v1:')) {
+    const verdict = await verifyOtpChallenge({
+      channel: 'phone_sms', destination: user.id + ':' + phone,
+      codeHash: pending.code_hash, attempts, maxAttempts: 5,
+      expiresAtMs: pending.expires_at as number, consumedAtMs: null,
+    }, code, Date.now());
+    codeOk = verdict.ok;
+  } else {
+    const presented = await sha256Hex(
+      'phone_sms:' + user.id + ':' + phone + ':' + code);
+    codeOk = presented === pending.code_hash;
+  }
+  if (!codeOk) {
+    // Atomic conditional increment: parallel guesses each count,
+    // so the 5-attempt cap cannot be raced on a stale read.
+    const inc = await db.prepare(
+      'UPDATE phone_verifications SET attempts = attempts + 1 ' +
+      'WHERE id = ? AND attempts < 5',
     ).bind(pending.id).run();
+    if (metaChanges(inc) !== 1) {
+      return errorJson(400, 'invalid_code', 'invalid_code',
+        { attempts_remaining: 0 });
+    }
     return errorJson(400, 'invalid_code', 'invalid_code',
       { attempts_remaining: Math.max(0, 4 - attempts) });
   }
@@ -1723,10 +1802,9 @@ async function handleVerifyPhone(request: Request, env: Env): Promise<Response> 
   }
   if (!dbOk(env.DB)) return notConfigured();
   const ipHash = await ipKeyHash(request, env);
-  if (await rateCount(env, 'verify_phone', ipHash, 3600000) >= 30) {
+  if ((await rateReserve(env, 'verify_phone', ipHash, cc, 3600000, 30)).over) {
     return errorJson(429, 'rate_limited', 'rate_limited', { retry_after_seconds: 3600 });
   }
-  await rateRecord(env, 'verify_phone', ipHash, cc);
   const row = firstRow(await env.DB.prepare(
     `SELECT phone_verified_at, phone_proof_method, created_at FROM users
       WHERE phone_e164 = ? AND country_code = ? AND status = 'active' AND deleted_at IS NULL`,

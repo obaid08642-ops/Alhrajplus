@@ -363,6 +363,19 @@ export function routeFromUrl(rawUrl) {
         } catch (_) { safeNavigate(url, "Post"); }
         return true;
     }
+    // Shared-collection invite tap: SellerTools owns the explicit
+    // join press; forward id + invite token, never auto-join.
+    m = url.match(/^\/collections\/([^/?#]+)(?:\?([^#]+))?$/);
+    if (m) {
+        const collectionId = cleanId(m[1]);
+        if (!collectionId) return false;
+        const invite = cleanId(new URLSearchParams(m[2] || "").get("invite"));
+        safeNavigate(url, "SellerTools", {
+            collectionId,
+            ...(invite && invite.length >= 16 ? { collectionInvite: invite } : {}),
+        });
+        return true;
+    }
     // Comment notifications without a listing id still land in the comments inbox.
     if (url === "/comments" || url.startsWith("/comments?")) {
         safeNavigate(url, "Notifications");

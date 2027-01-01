@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import api from "@/lib/api";
 import { toast } from "sonner";
 import { PageSEO } from "@/components/SEO";
 import { useI18n } from "@/contexts/I18nContext";
 import { buildUtmUrl, shareIntents } from "@/lib/shareLinks";
 import { setCompareIds, syncCompareFromAccount } from "@/lib/compareStore";
+import { countryFromPath } from "@/lib/barePath";
 
 /**
  * S5 competitor comparison — human twin of the bot document at
@@ -215,8 +216,13 @@ export default function ComparePage() {
     const [searchParams] = useSearchParams();
     const compareIdsParam = (searchParams.get("ids") || "")
         .split(",").map((v) => v.trim()).filter(Boolean).slice(0, 4);
+    const location = useLocation();
+    // Canonical /{cc}/compare?ids=... pins the country in the path;
+    // without this the ids resolved in the visitor's stored market
+    // (or the server default), breaking country isolation.
     const compareCountry = (searchParams.get("country_code")
-        || searchParams.get("country") || "").toUpperCase();
+        || searchParams.get("country")
+        || countryFromPath(location.pathname) || "").toUpperCase();
     const [data, setData] = useState(null);
     const [state, setState] = useState("loading");
     const payloadLang = lang === "en" ? "en" : "ar";

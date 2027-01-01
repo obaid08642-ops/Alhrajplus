@@ -1193,7 +1193,7 @@ const makeStyles = (palette) => StyleSheet.create({
     flexDirection: "row",
     gap: 8
   },
-  enableBioYes: {
+  enableBioYes: { minHeight: 44, justifyContent: "center",
     flex: 1,
     backgroundColor: palette.primary,
     paddingVertical: 10,
@@ -1205,7 +1205,7 @@ const makeStyles = (palette) => StyleSheet.create({
     fontWeight: "900",
     fontSize: 14
   },
-  enableBioNo: {
+  enableBioNo: { minHeight: 44, justifyContent: "center",
     flex: 1,
     backgroundColor: "transparent",
     paddingVertical: 10,

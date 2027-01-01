@@ -275,6 +275,9 @@ export default function MapScreen(props) {
     }
   }, []);
 
+  const hasSubRow = categories.some(
+    (c) => c.id === categoryId && c.subcategories.length > 0);
+  const overlayTop = hasSubRow ? 180 : 132;
   const bottomReserve = MAP_BOTTOM_RESERVE + Math.max(0, insets?.bottom || 0);
   const activeFilterCount = [cityId, subcategoryId, minPrice, maxPrice, radiusKm > 0 ? "r" : ""]
     .filter(Boolean).length;
@@ -395,7 +398,7 @@ export default function MapScreen(props) {
           if (!parent || !parent.subcategories.length) return null;
           return (
             <ScrollView horizontal showsHorizontalScrollIndicator={false}
-              style={styles.chipsScroll} contentContainerStyle={styles.chipsRow}
+              style={styles.subChipsScroll} contentContainerStyle={styles.chipsRow}
               testID="map-subcategory-chips">
               {chip(t("الفئة الفرعية"), !subcategoryId,
                 () => setSubcategoryId(""), "map-subcategory-all", null)}
@@ -409,7 +412,7 @@ export default function MapScreen(props) {
 
         {/* Clean secondary filters sheet */}
         {filtersOpen ? (
-          <View style={styles.filtersSheet} testID="map-filters-sheet">
+          <View style={[styles.filtersSheet, { top: overlayTop }]} testID="map-filters-sheet">
             <View style={styles.filtersHead}>
               <Text style={styles.filtersTitle}>{t("الفلاتر")}</Text>
               <TouchableOpacity testID="map-filters-clear"
@@ -463,19 +466,20 @@ export default function MapScreen(props) {
         ) : null}
 
         {err ? (
-          <View style={styles.error} testID="map-error">
+          <View style={[styles.error, { top: overlayTop }]} testID="map-error">
             <Text style={styles.errorText}>
               {err === "timeout"
                 ? t("انتهت مهلة تحميل الخريطة، تحقق من الاتصال وحاول مجددًا")
                 : t("تعذر تحديث الخريطة، حاول مرة أخرى.")}
             </Text>
             <TouchableOpacity onPress={() => { setErr(null); setReloadTick((n) => n + 1); }}
-              accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} testID="map-retry-btn">
+              accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} testID="map-retry-btn"
+              hitSlop={12} style={{ minHeight: 44, justifyContent: "center" }}>
               <Text style={styles.errorRetry}>{t("إعادة المحاولة")}</Text>
             </TouchableOpacity>
           </View>
         ) : items.length === 0 ? (
-          <View style={styles.empty} testID="map-empty">
+          <View style={[styles.empty, { top: overlayTop }]} testID="map-empty">
             <Text style={styles.emptyText}>{emptyText}</Text>
           </View>
         ) : null}
@@ -571,6 +575,10 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   filterBadgeText: { color: palette.onPrimary, fontSize: 11, fontWeight: "900" },
   chipsScroll: { position: "absolute", top: 76, start: 0, end: 0 },
+  // Subcategory row sits BELOW the category row (76 + 44 chip + 8
+  // gap); sharing chipsScroll stacked both rows at top:76 and the
+  // subcategory row hid the category row entirely.
+  subChipsScroll: { position: "absolute", top: 128, start: 0, end: 0 },
   chipsRow: { flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingVertical: 2 },
   chip: {
     minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6,
@@ -618,6 +626,7 @@ const makeStyles = (palette) => StyleSheet.create({
   countText: { color: palette.onMedia, fontSize: 12, fontWeight: "900" },
   coverageSr: { position: "absolute", width: 1, height: 1, opacity: 0 },
   marker: {
+    minHeight: 44, justifyContent: "center",
     flexDirection: "row", alignItems: "center", gap: 5,
     backgroundColor: palette.surface, borderWidth: 1.5,
     borderColor: palette.borderStrong, borderRadius: 999,

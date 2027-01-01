@@ -522,10 +522,20 @@ async function handleRequestChecked(
   }
   const method = rawMethod.toUpperCase();
   const ipRaw = headerGet(request, 'cf-connecting-ip');
-  if (ipRaw && url0.pathname !== '/health' && url0.pathname !== '/api/health') {
+  // In staging/production Cloudflare always sets cf-connecting-ip;
+  // its absence there means the request did not arrive through the
+  // edge, and skipping the limiter entirely (the old behaviour)
+  // made every class cap optional for such callers. They share
+  // one fail-closed bucket instead, like rate-limit.ts clientKey.
+  // Dev/test (no ENVIRONMENT) keeps the unthrottled local path.
+  const deployed = envString(env, 'ENVIRONMENT', 32) === 'production'
+    || envString(env, 'ENVIRONMENT', 32) === 'staging';
+  if ((ipRaw || deployed)
+      && url0.pathname !== '/health' && url0.pathname !== '/api/health') {
     // A garbage IP header shares one fail-closed bucket instead of
     // minting unbounded limiter keys (or bypassing by rotation).
-    const ip = ipRaw.length <= 64 && /^[0-9A-Fa-f:.%]+$/.test(ipRaw.trim())
+    const ip = ipRaw && ipRaw.length <= 64
+      && /^[0-9A-Fa-f:.%]+$/.test(ipRaw.trim())
       ? ipRaw.trim() : 'invalid-ip';
     try {
       const cls = rateClass(method, url0.pathname);

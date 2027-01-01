@@ -87,17 +87,6 @@ export function FavoritesScreen({ navigation }) {
     load(false);
   };
   const loadMore = async () => {
-    if (loadingMore || !nextCursor) return;
-    setLoadingMore(true);
-    try {
-      const { data } = await api.get("/listings/me/mine", { params: { limit: 24, cursor: nextCursor, ...(mineView !== "live" ? { status: mineView } : {}) } });
-      const rows = rowsOf(data);
-      setItems((prev) => [...prev, ...rows.filter((n) => !prev.some((x) => String(x.id) === String(n.id)))]);
-      const cur = typeof data?.next_cursor === "string" && data.next_cursor.length <= 512 ? data.next_cursor : null;
-      setNextCursor(cur && cur !== nextCursor ? cur : null);
-    } catch (_) { setLoadError(true); } finally { setLoadingMore(false); }
-  };
-  const loadMore = async () => {
     if (loadingMore || items.length >= total) return;
     setLoadingMore(true);
     try {
@@ -229,11 +218,32 @@ export function MyListingsScreen({
     setRefreshing(true);
     load(false);
   };
+  // Cursor paging for My Listings (post-739 combine fix): this
+  // loadMore was misplaced inside FavoritesScreen as a duplicate
+  // `const loadMore` (unparseable file, undefined nextCursor/
+  // mineView there); removing the stray left MyListings'
+  // onEndReached={loadMore} undefined. It belongs here, where
+  // nextCursor/mineView/loadingMore state live.
+  const loadMore = async () => {
+    if (loadingMore || !nextCursor) return;
+    setLoadingMore(true);
+    try {
+      const { data } = await api.get("/listings/me/mine", { params: { limit: 24, cursor: nextCursor, ...(mineView !== "live" ? { status: mineView } : {}) } });
+      const rows = rowsOf(data);
+      setItems((prev) => [...prev, ...rows.filter((n) => !prev.some((x) => String(x.id) === String(n.id)))]);
+      const cur = typeof data?.next_cursor === "string" && data.next_cursor.length <= 512 ? data.next_cursor : null;
+      setNextCursor(cur && cur !== nextCursor ? cur : null);
+    } catch (_) { setLoadError(true); } finally { setLoadingMore(false); }
+  };
   const listingAction = useCallback(async (item, kind) => {
     const itemId = safeIdOf(item?.id);
-    if (!itemId || busyRef.current || !["confirm-availability", "renew", "archive", "restore", "copy"].includes(kind)) return;
+    if (!itemId || busyRef.current || !["confirm-availability", "renew", "archive", "restore", "copy", "delete"].includes(kind)) return;
     busyRef.current = itemId; setBusyId(itemId);
-    try { await api.post(`/listings/${encodeURIComponent(itemId)}/${kind}`, {}); await load(false); }
+    try {
+      if (kind === "delete") await api.delete(`/listings/${encodeURIComponent(itemId)}`);
+      else await api.post(`/listings/${encodeURIComponent(itemId)}/${kind}`, {});
+      await load(false);
+    }
     catch (e) { try { showFeedback(t("خطأ"), typeof e?.response?.data?.detail === "string" ? e.response.data.detail.slice(0, 300) : t("تعذر تنفيذ الطلب.")); } catch (_) {} }
     finally { busyRef.current = ""; setBusyId(""); }
   }, [load, t]);
@@ -261,6 +271,8 @@ export function MyListingsScreen({
                 : mineView === "deleted"
                   ? <TouchableOpacity testID={`restore-${item.id}`} accessibilityRole="button" accessibilityLabel={t("استعادة الإعلان")} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "restore")} style={styles.actionBtn}><Text style={styles.actionText}>{t("استعادة الإعلان")}</Text></TouchableOpacity>
                   : <TouchableOpacity testID={`archive-${item.id}`} accessibilityRole="button" accessibilityLabel={t("أرشفة")} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "archive")} style={styles.actionBtn}><Text style={styles.actionText}>{t("أرشفة")}</Text></TouchableOpacity>}
+              {mineView !== "deleted" && <TouchableOpacity testID={`edit-${item.id}`} accessibilityRole="button" accessibilityLabel={t("تعديل")} disabled={busyId === String(item.id)} onPress={() => { try { navigation?.navigate?.("Post", { editId: item.id }); } catch (_) {} }} style={styles.actionBtn}><Text style={styles.actionText}>{t("تعديل")}</Text></TouchableOpacity>}
+              {mineView !== "deleted" && <TouchableOpacity testID={`del-${item.id}`} accessibilityRole="button" accessibilityLabel={t("حذف الإعلان")} disabled={busyId === String(item.id)} onPress={() => showFeedback(t("متأكد من حذف الإعلان؟"), t("الحذف قابل للاستعادة خلال 30 يوماً من إعلاناتي."), [{ text: t("إلغاء"), style: "cancel" }, { text: t("حذف الإعلان"), style: "destructive", onPress: () => listingAction(item, "delete") }])} style={styles.actionBtn}><Text style={[styles.actionText, { color: colors.danger }]}>{t("حذف الإعلان")}</Text></TouchableOpacity>}
               {mineView !== "deleted" && <TouchableOpacity testID={`copy-${item.id}`} accessibilityRole="button" accessibilityLabel={t("نسخ الإعلان")} disabled={busyId === String(item.id)} onPress={() => listingAction(item, "copy")} style={styles.actionBtn}><Text style={styles.actionText}>{t("نسخ الإعلان")}</Text></TouchableOpacity>}
               {mineView === "deleted" && typeof item.restore_until === "number" && <Text style={{ fontSize: 12, color: palette.textMuted }}>{t("قابل للاستعادة حتى")} {new Date(item.restore_until).toLocaleDateString()}</Text>}
             </View>
@@ -269,7 +281,7 @@ export function MyListingsScreen({
               <AppealBlockMobile listing={item} onDone={() => load(false)} />
               {!!reconfirmDue[item.id] && <ReconfirmPromptMobile item={reconfirmDue[item.id]} onDone={() => load(false)} />}
             </View>}
-        </View>, [reconfirmDue, load, listingAction, busyId, palette, t, mineView]);
+        </View>, [reconfirmDue, load, listingAction, busyId, palette, t, mineView, navigation]);
   if (!user) return (<View testID="my-listings-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 16, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
     <TouchableOpacity testID="my-listings-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goLogin(navigation, "MyListings")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
@@ -398,7 +410,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 16
   },
-  addBtn: {
+  addBtn: { minHeight: 44, justifyContent: "center",
     backgroundColor: palette.primary,
     paddingHorizontal: 14,
     paddingVertical: 8,
@@ -461,7 +473,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     fontSize: 12,
     fontWeight: "900"
   },
-  actionBtn: {
+  actionBtn: { minHeight: 44,
     marginTop: 4,
     paddingVertical: 6,
     borderRadius: theme.radius.full,

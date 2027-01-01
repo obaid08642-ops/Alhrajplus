@@ -873,7 +873,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         flexDirection: "row", gap: 8, marginTop: 10,
         alignItems: "center",
     },
-    checkRow: {
+    checkRow: { minHeight: 44, justifyContent: "center",
         flexDirection: "row", alignItems: "center", gap: 8,
         paddingVertical: 8,
     },

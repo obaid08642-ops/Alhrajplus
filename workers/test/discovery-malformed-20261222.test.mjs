@@ -75,9 +75,9 @@ test('listing ids are trimmed and deduped after trimming', () => {
 test('share pack keeps a dot-segment key inside /listings/', () => {
   const listing = { country_code: 'EG', slug: '..', id: '1', title: 't', price_minor: 100, currency_code: 'EGP' };
   assert.equal(sharePack({ siteUrl: 'https://example.com', listing }).url,
-    'https://example.com/eg/listings/%2E%2E');
+    'https://example.com/eg/listing/%2E%2E');
   assert.equal(sharePack({ siteUrl: 'https://example.com', listing: { ...listing, slug: 'car-1' } }).url,
-    'https://example.com/eg/listings/car-1');
+    'https://example.com/eg/listing/car-1');
 });
 
 test('share pack never prints NaN or negative prices', () => {

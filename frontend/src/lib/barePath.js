@@ -10,4 +10,14 @@ export function barePathOf(pathname) {
     return p.replace(COUNTRY_PREFIX, "") || "/";
 }
 
+// Uppercase country code pinned by a /{cc}/... URL, or "" when the
+// path carries none. Pages whose data scope is the URL's country
+// (compare ids, guides) must not fall back to the visitor's stored
+// market on a canonical country link (country isolation).
+export function countryFromPath(pathname) {
+    const p = typeof pathname === "string" ? pathname : "";
+    const m = COUNTRY_PREFIX.exec(p);
+    return m ? m[1].toUpperCase() : "";
+}
+
 export default barePathOf;

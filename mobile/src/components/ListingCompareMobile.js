@@ -136,8 +136,8 @@ const makeStyles_s = (palette) => StyleSheet.create({
     label: { width: 84, fontSize: 12, fontWeight: "700", color: palette.textMuted },
     cell: { flex: 1, fontSize: 12, color: palette.text },
     actions: { flexDirection: "row", gap: 8, marginTop: 14 },
-    btn: { backgroundColor: palette.primary, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 16 },
+    btn: { minHeight: 44, justifyContent: "center", backgroundColor: palette.primary, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 16 },
     btnText: { color: palette.onMedia, fontWeight: "800" },
-    btnGhost: { borderWidth: 1, borderColor: palette.border, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 16 },
+    btnGhost: { minHeight: 44, justifyContent: "center", borderWidth: 1, borderColor: palette.border, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 16 },
     btnGhostText: { color: palette.text, fontWeight: "700" },
 });

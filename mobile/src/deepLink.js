@@ -53,7 +53,7 @@ export const DEEP_LINK_SECTIONS = [
   // twins /referral + /wallet -> Coins and the emailed account
   // deletion links (token consumed only on explicit press in-app).
   "free", "entities", "entity", "buying-agent", "ban-appeal",
-  "referral", "wallet", "cancel-deletion", "delete-account",
+  "referral", "wallet", "cancel-deletion", "delete-account", "collections",
 ];
 
 const REF_RE = /^[^\s/?#<>"'`:\\]{1,128}$/;
@@ -198,6 +198,19 @@ export function parseDeepLink(rawUrl, ownHosts = []) {
     return { ok: true, screen: "AccountSettings", country,
       params: { deletionMode: kind === "cancel-deletion" ? "cancel" : "confirm-delete",
         deletionToken: token, country } };
+  }
+  if (kind === "collections" && segments.length === 2 && refOk(a)) {
+    // Shared-collection invite (/collections/{id}?invite={token},
+    // minted by POST /collections/{id}/invite): land on SellerTools
+    // where joining stays an explicit press with the token; the
+    // token is never auto-consumed by opening the link.
+    const invites = url.searchParams.getAll("invite");
+    const invite = invites.length === 1 ? invites[0].trim() : "";
+    const inviteOk = invite.length >= 16 && invite.length <= 128
+      && !/[\s\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/.test(invite);
+    return { ok: true, screen: "SellerTools", country,
+      params: { collectionId: a, country,
+        ...(inviteOk ? { collectionInvite: invite } : {}) } };
   }
   if (kind === "listing" && segments.length === 2 && refOk(a)) {
     return { ok: true, screen: "ListingDetail", params: { id: a, country }, country };

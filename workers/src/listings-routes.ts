@@ -4390,6 +4390,26 @@ export async function validateCategoryAttrs(
   } else {
     fields = applyTaxonomyScope(
       schemaFieldsOf(cat.attrs_schema_json), rootSlug, '', country);
+    // A root-category publish bypassed every subcategory-scoped
+    // required field (brand/model/year...) because scoped fields
+    // do not apply without a subcategory -- and the listing then
+    // never appears under subcategory search/filters. When the
+    // category actually has subcategories in this country, the
+    // listing must name one (category_id = the subcategory row,
+    // which draft publish already resolves from the slug).
+    // pruneOnly paths (copy/story/relist/import) and story format
+    // keep their exemption; a category with no children imposes
+    // nothing.
+    if (!options.pruneOnly && attrs.is_story !== true) {
+      const child = await db.prepare(
+        'SELECT id FROM categories WHERE parent_id = ? ' +
+        'AND country_code = ? AND is_active = 1 LIMIT 1',
+      ).bind(categoryId, country).first<{ id: string }>();
+      if (child && typeof child.id === 'string' && child.id) {
+        return errorJson(422, 'subcategory_required',
+          'subcategory_required', { category: rootSlug });
+      }
+    }
   }
   if (fields.length === 0) return null;
   // Taxonomy single-source law: canonicalize stored values to the

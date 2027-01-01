@@ -1074,7 +1074,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
         alignItems: "center", marginBottom: 8,
     },
     chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
-    chip: {
+    chip: { minHeight: 44, justifyContent: "center",
         borderWidth: 1, borderColor: palette.border, borderRadius: 999,
         paddingHorizontal: 12, paddingVertical: 7,
     },

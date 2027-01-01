@@ -201,7 +201,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     overflow: "hidden",
   },
   actions: { flexDirection: "row", alignItems: "center", gap: 14, marginTop: 10 },
-  reportBtn: {
+  reportBtn: { minHeight: 44, justifyContent: "center",
     flexDirection: "row", alignItems: "center", gap: 6,
     backgroundColor: palette.danger, borderRadius: 999,
     paddingHorizontal: 12, paddingVertical: 6,

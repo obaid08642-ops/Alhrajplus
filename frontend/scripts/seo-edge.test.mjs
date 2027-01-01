@@ -216,7 +216,7 @@ test("CSP is a host allowlist, not bare https:/wss:", async () => {
   }
   // Hosts the app actually uses stay allowed.
   for (const host of ["https://media.shaary.net", "https://res.cloudinary.com",
-                      "https://*.tile.openstreetmap.org",
+                      "https://tiles.openfreemap.org",
                       "https://api.shaary.net", "wss://api.shaary.net",
                       "https://*.r2.cloudflarestorage.com",
                       "https://cloudflareinsights.com",
@@ -385,5 +385,92 @@ test("audit 2027-01-01: plural share links redirect to singular listing", async 
     assert.ok([301, 302, 307, 308].includes(res.status), `${from} ${res.status}`);
     assert.ok((res.headers.get("location") || "").endsWith(to),
       `${from} -> ${res.headers.get("location")}`);
+  }
+});
+
+test("post-739: SEO snapshot merges into SPA shell (human direct load works)", async () => {
+  const originalFetch = globalThis.fetch;
+  const snapshot = '<!doctype html><html lang="ar" dir="rtl"><head>' +
+    '<meta charset="utf-8"><title>تويوتا كامري &amp; المزيد</title>' +
+    '<meta name="description" content="وصف الإعلان">' +
+    '<meta name="robots" content="noindex,follow">' +
+    '<link rel="canonical" href="https://www.shaary.net/sa/category/cars">' +
+    '<link rel="alternate" hreflang="ar-SA" href="https://www.shaary.net/sa/category/cars">' +
+    '<link rel="alternate" hreflang="x-default" href="https://www.shaary.net/sa/category/cars">' +
+    '<meta property="og:title" content="تويوتا كامري">' +
+    '<meta property="og:image" content="https://media.shaary.net/x.jpg">' +
+    '<meta property="og:type" content="product">' +
+    '<meta property="og:locale" content="ar_SA">' +
+    '<script type="application/ld+json">{"@type":"ItemList"}</script>' +
+    '</head><body><main><h1>السيارات</h1><ul><li><a href="https://www.shaary.net/sa/listing/abc">كامري</a></li></ul></main></body></html>';
+  try {
+    let sentHeaders = null;
+    globalThis.fetch = async (url, init) => {
+      proxiedTo = String(url);
+      sentHeaders = init.headers;
+      return new Response(snapshot, {
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "private, max-age=60",
+          "content-security-policy": "default-src 'none'; sandbox",
+          etag: '"snap"',
+          "x-country-code": "SA",
+        },
+      });
+    };
+    for (const p of ["/sa/category/cars", "/category/cars", "/compare",
+                     "/eg/guides", "/eg/listing/abc", "/city/riyadh"]) {
+      const request = new Request(`https://www.shaary.net${p}`, {
+        headers: {
+          "user-agent": "Mozilla/5.0 (iPhone) Safari",
+          accept: "text/html",
+          "if-none-match": '"old-dead-snapshot"',
+        },
+      });
+      const context = {
+        request,
+        next: async () => new Response(shell, {
+          status: 200,
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "content-security-policy": "default-src 'self'",
+            "access-control-allow-origin": "*",
+            etag: '"shell"',
+          },
+        }),
+      };
+      const res = await onRequest(context);
+      const body = await res.text();
+      assert.equal(res.status, 200, p);
+      assert.ok(body.includes('id="root"'), `${p} app root present`);
+      assert.ok(body.includes('data-seo-snapshot="1"'), `${p} snapshot fallback`);
+      assert.ok(body.includes("<h1>السيارات</h1>"), `${p} snapshot body kept`);
+      assert.equal(title(body), "تويوتا كامري &amp; المزيد", p);
+      assert.equal(canonical(body),
+        "https://www.shaary.net/sa/category/cars", p);
+      assert.equal(meta(body, "robots"), "noindex,follow", p);
+      assert.equal(meta(body, "og:image"),
+        "https://media.shaary.net/x.jpg", p);
+      assert.equal(meta(body, "og:type"), "product", p);
+      assert.ok(body.includes('"@type":"ItemList"'), `${p} JSON-LD kept`);
+      assert.ok(body.includes('hreflang="ar-SA"'), `${p} hreflang kept`);
+      // App CSP wins; snapshot sandbox CSP must not block the bundle.
+      assert.equal(res.headers.get("content-security-policy"),
+        "default-src 'self'", p);
+      assert.equal(res.headers.get("cache-control"),
+        "private, max-age=60", p);
+      assert.equal(res.headers.get("x-country-code"), "SA", p);
+      assert.equal(res.headers.get("etag"), null, p);
+      assert.equal(res.headers.get("access-control-allow-origin"), null, p);
+      // Conditional headers stripped: no 304 resurrecting dead page.
+      assert.equal(sentHeaders.get("if-none-match"), null, p);
+    }
+    // Non-page proxied routes stay byte-untouched.
+    const apiRes = await get("/api/listings");
+    assert.equal(apiRes.body, snapshot);
+    assert.ok(!apiRes.body.includes('id="root"'));
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });
