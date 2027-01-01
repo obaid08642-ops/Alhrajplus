@@ -513,8 +513,8 @@ function shareableResponse(res: Response): boolean {
 // --- Semi-static shared cache (D1 daily-limit slice 2027-01-01) ---
 // Edge layers above serve anonymous requests only; credentialed
 // readers (web session cookie, mobile Bearer) re-read taxonomy /
-// locations / catalogs from D1 on every load (categories alone is
-// up to 8,000 taxonomy_options rows), which is how the 5M
+// locations / catalogs from D1 on every load (categories alone
+// scanned ~20,100 taxonomy_options rows pre-0082), which is how the 5M
 // rows-read/day free cap burned. semiStaticPolicy() lists the
 // audited user-independent GETs; those get one shared copy keyed
 // by country+lang+variant in isolate memory (fresh) backed by the
@@ -537,10 +537,31 @@ const inflightSemiStatic = new Map<string, Promise<SharedSemiStatic | null>>();
 const SEMI_STATIC_MAX_ENTRIES = 256;
 const SEMI_STATIC_MAX_BODY = 2 * 1024 * 1024;
 const SEMI_STATIC_MAX_BYTES = 32 * 1024 * 1024;
+// Per-isolate KV write budget (UTC day): KV free tier allows 1,000
+// writes/day account-wide and many isolates share it, so one hot
+// isolate must not spend the whole budget minting variants. Memory
+// + edge cache carry serving once the budget is spent; KV is only
+// the cross-isolate stale-if-error layer. This bounds one isolate,
+// it is not a global guarantee.
+const SEMI_STATIC_KV_WRITE_BUDGET = 200;
+let semiKvWriteDay = '';
+let semiKvWritesToday = 0;
+function semiKvWriteAllowed(): boolean {
+  const day = new Date().toISOString().slice(0, 10);
+  if (day !== semiKvWriteDay) {
+    semiKvWriteDay = day;
+    semiKvWritesToday = 0;
+  }
+  if (semiKvWritesToday >= SEMI_STATIC_KV_WRITE_BUDGET) return false;
+  semiKvWritesToday += 1;
+  return true;
+}
 /** Test/ops hook: drop the isolate semi-static cache. */
 export function resetSemiStaticCache(): void {
   semiStaticMemory.clear();
   inflightSemiStatic.clear();
+  semiKvWriteDay = '';
+  semiKvWritesToday = 0;
 }
 function semiMemoryGet(key: string): SemiStaticEntry | null {
   const entry = semiStaticMemory.get(key);
@@ -603,7 +624,7 @@ function semiKvPut(
   entry: SemiStaticEntry, policy: SemiStaticPolicy,
 ): void {
   const kv = semiKv(env);
-  if (!kv) return;
+  if (!kv || !semiKvWriteAllowed()) return;
   const writeInterval = Math.max(policy.freshSeconds, 3600);
   const put = Promise.resolve(kv.put(key, JSON.stringify({
     v: 1, stored_at: entry.storedAt, body: entry.body,
@@ -811,9 +832,22 @@ async function handleRequestChecked(
       let leaderRes: Response | null = null;
       const render = (async (): Promise<SharedSemiStatic | null> => {
         const now = Date.now();
+        // KV only for bounded variants: per-parent/per-cursor/
+        // per-query location pages and per-brand/model catalog
+        // pages are memory-only (like locations get/path), so
+        // cycling real ids/brands cannot mint KV writes.
         const kvAllowed = policy.kv
           && !(url0.pathname === '/api/locations/children'
-            && (url0.searchParams.get('q') ?? '') !== '');
+            && ((url0.searchParams.get('q') ?? '').trim() !== ''
+              || (url0.searchParams.get('parent_id') ?? '') !== ''
+              || url0.searchParams.get('cursor') !== null))
+          && !(url0.pathname === '/api/meta/categories'
+            && (url0.searchParams.get('parent_id') ?? '') !== '')
+          && !((url0.pathname.startsWith('/api/meta/catalog/')
+              || /^\/api\/meta\/(car-models|car-trims|phone-models|phone-variants)$/
+                .test(url0.pathname))
+            && ((url0.searchParams.get('brand') ?? '') !== ''
+              || (url0.searchParams.get('model') ?? '') !== ''));
         let existing = semiMemoryGet(key);
         if (!existing && kvAllowed) {
           existing = await semiKvGet(env, key);
@@ -1065,18 +1099,33 @@ async function handleRequestChecked(
               && typeof safeGet(kv, 'delete') === 'function') {
             for (const prefix of semiPrefixes) {
               jobs.push((async () => {
-                const listed: unknown = await kv.list(
-                  { prefix, limit: 1000 });
-                const keys = isRecord(listed)
-                  && Array.isArray(safeGet(listed, 'keys'))
-                  ? safeGet(listed, 'keys') as unknown[] : [];
-                await Promise.all(keys.slice(0, 1000).map((k) => {
-                  const name = isRecord(k) ? safeGet(k, 'name') : null;
-                  return typeof name === 'string'
-                    ? Promise.resolve(kv.delete(name))
-                      .catch(() => undefined)
-                    : Promise.resolve(undefined);
-                }));
+                // Follow the list cursor: one page (1,000 keys)
+                // silently left later variants stale after an
+                // admin edit once a prefix grew past a page.
+                // Page cap bounds a pathological prefix; TTL is
+                // the backstop beyond it.
+                let cursor: string | undefined;
+                for (let page = 0; page < 10; page += 1) {
+                  const listed: unknown = await kv.list(
+                    { prefix, limit: 1000, cursor });
+                  const keys = isRecord(listed)
+                    && Array.isArray(safeGet(listed, 'keys'))
+                    ? safeGet(listed, 'keys') as unknown[] : [];
+                  await Promise.all(keys.slice(0, 1000).map((k) => {
+                    const name = isRecord(k) ? safeGet(k, 'name') : null;
+                    return typeof name === 'string'
+                      ? Promise.resolve(kv.delete(name))
+                        .catch(() => undefined)
+                      : Promise.resolve(undefined);
+                  }));
+                  const next = isRecord(listed)
+                    ? safeGet(listed, 'cursor') : null;
+                  const complete = isRecord(listed)
+                    ? safeGet(listed, 'list_complete') : null;
+                  if (complete === true || typeof next !== 'string'
+                      || next === '' || next === cursor) break;
+                  cursor = next;
+                }
               })().catch(() => undefined));
             }
           }
@@ -1862,6 +1911,7 @@ async function cleanupDb(env: Env, db: D1Database, now: number): Promise<void> {
     ['DELETE FROM share_opens WHERE id IN (SELECT id FROM share_opens WHERE opened_at < ? LIMIT 1000)', [now - 180 * day]],
     ['DELETE FROM seller_events WHERE id IN (SELECT id FROM seller_events WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
     ['DELETE FROM listing_impressions WHERE id IN (SELECT id FROM listing_impressions WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
+    ['DELETE FROM listing_impression_daily WHERE (country_code, listing_id, day) IN (SELECT country_code, listing_id, day FROM listing_impression_daily WHERE day < ? LIMIT 1000)', [new Date(now - 180 * day).toISOString().slice(0, 10)]],
     ['DELETE FROM ai_usage_events WHERE id IN (SELECT id FROM ai_usage_events WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
     ['DELETE FROM translation_cache WHERE cache_key IN (SELECT cache_key FROM translation_cache WHERE created_at < ? LIMIT 1000)', [now - 180 * day]],
     ['DELETE FROM haggle_events WHERE id IN (SELECT id FROM haggle_events WHERE created_at < ? LIMIT 1000)', [now - 90 * day]],

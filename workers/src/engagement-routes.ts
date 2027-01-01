@@ -2599,7 +2599,13 @@ async function runSavedSearch(
       .filter((v) => cleanId(v)).slice(0, 500);
     const sellerFacts = new Map<string, Record<string, unknown>>();
     if (sellerIds.length) {
-      try {
+      // Chunked under D1's 100-bind cap: up to 500 seller ids + 5
+      // scalar binds threw on production, and the catch below then
+      // failed the post-filter closed -- an empty saved-search run
+      // exactly when many sellers matched.
+      for (let i = 0; i < sellerIds.length; i += 90) {
+        const chunk = sellerIds.slice(i, i + 90);
+        try {
         const found = await actor.db.prepare(
           'SELECT u.id, u.profile_json, u.phone_verified_at, ' +
           'u.phone_proof_method, u.email_verified_at, ' +
@@ -2619,16 +2625,16 @@ async function runSavedSearch(
           'us.store_cover, us.business_hours_json ' +
           'FROM users u LEFT JOIN user_storefronts us ' +
           'ON us.user_id = u.id AND us.country_code = ? ' +
-          'WHERE u.id IN (SELECT value FROM json_each(?))',
-        ).bind(country, country, Date.now(), country, country,
-          JSON.stringify(sellerIds))
+          `WHERE u.id IN (${chunk.map(() => '?').join(',')})`,
+        ).bind(country, country, Date.now(), country, country, ...chunk)
           .all<Record<string, unknown>>();
         for (const r of found?.results ?? []) {
           if (isRow(r) && typeof r.id === 'string') {
             sellerFacts.set(r.id, r);
           }
         }
-      } catch { /* facts unobserved: post-filter fails closed */ }
+        } catch { /* facts unobserved: post-filter fails closed */ }
+      }
     }
     rows = rows.filter((row) => {
       const facts = sellerFacts.get(row.seller_id);

@@ -75,7 +75,7 @@ export default function ReelsPage() {
         setCategoryId(""); setCityId("");
         let alive = true;
         const cc = /^[A-Za-z]{2}$/.test(String(country || "")) ? String(country).toUpperCase() : undefined;
-        api.get("/meta/categories", { params: { country_code: cc } })
+        api.get("/meta/categories", { params: { country_code: cc, view: "summary" } })
             .then(({ data }) => {
                 if (!alive) return;
                 const rows = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);

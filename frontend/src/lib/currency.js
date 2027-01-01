@@ -114,11 +114,37 @@ export function currencyExponent(codeOrCountry) {
     return 2;
 }
 
+
+// Exact decimal half-up at the ISO scale. Math.round(n * 10 ** exp)
+// misrounds typed prices whose binary float sits below the half:
+// 1.005 SAR -> 100 (not 101), 1.015 SAR -> 101 (not 102). Parsing
+// the decimal text with BigInt keeps web/mobile/server identical.
+function decimalMinor(text, exp) {
+    const m = /^([+-]?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(text);
+    if (!m) return null;
+    const digits = (m[2] + (m[3] || "")).replace(/^0+(?=\d)/, "");
+    const scale = exp - (m[3] || "").length + Number(m[4] || 0);
+    let q;
+    if (scale >= 0) {
+        q = BigInt(digits) * 10n ** BigInt(scale);
+    } else {
+        const divisor = 10n ** BigInt(-scale);
+        q = BigInt(digits) / divisor;
+        const rem = BigInt(digits) % divisor;
+        // Ties go up for positive, toward +Infinity for negative
+        // (the Math.round direction callers already relied on).
+        if (m[1] === "-" ? rem * 2n > divisor : rem * 2n >= divisor) q += 1n;
+    }
+    return Number(m[1] === "-" ? -q : q);
+}
+
 export function majorToMinor(major, codeOrCountry) {
     const exp = currencyExponent(codeOrCountry);
     const n = typeof major === "number" ? major : Number(major);
     if (exp === null || !Number.isFinite(n)) return null;
-    return Math.round(n * 10 ** exp);
+    const text = typeof major === "string" && major.trim() !== ""
+        ? major.trim() : String(n);
+    return decimalMinor(text, exp) ?? Math.round(n * 10 ** exp);
 }
 
 export function minorToMajor(minor, codeOrCountry) {

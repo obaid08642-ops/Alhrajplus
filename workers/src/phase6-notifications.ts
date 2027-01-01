@@ -2185,15 +2185,12 @@ export async function runPhase6Cron(
     try { await sweepMissedCalls(env, db, now); } catch { /* contained */ }
     try { await sweepEndedAuctions(env, db, now); } catch { /* contained */ }
     try { await processBroadcastJobs(env, db, now); } catch { /* contained */ }
-    // Deferred-push flush scans notification_deliveries by
-    // (channel, status), which has no index until a future
-    // migration: on the minute tick run it every 5th minute
-    // (quiet-hours pushes land <=5 min after quiet end instead of
-    // <=1), cutting that full scan by 80%. Hourly/manual passes
-    // (digest enabled) always flush.
-    if (opts.digest !== false || Math.floor(now / 60_000) % 5 === 0) {
-      try { await flushDeferredPushes(env, db, now); } catch { /* contained */ }
-    }
+    // Deferred-push flush every minute: the (channel, status,
+    // created_at) index has existed since migration 0021, so the
+    // probe ranges only over deferred rows -- the old every-5th-
+    // minute throttle (based on a missing-index claim) only delayed
+    // quiet-hours pushes for no read saving.
+    try { await flushDeferredPushes(env, db, now); } catch { /* contained */ }
     // Daily digest: enqueue once per country per local day (job dedupe
     // makes hourly re-runs a single lookup); minute cron drains chunks.
     if (opts.digest !== false) {

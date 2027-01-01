@@ -144,7 +144,7 @@ function WorkflowScreen(props) {
   useEffect(() => {
     if (!buy) return undefined;
     let cancelled = false;
-    api.get("/meta/categories", { params: { country_code: country } })
+    api.get("/meta/categories", { params: { country_code: country, view: "summary" } })
       .then(({ data }) => { if (!cancelled) setCats(Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : [])); })
       .catch(() => {});
     return () => { cancelled = true; };

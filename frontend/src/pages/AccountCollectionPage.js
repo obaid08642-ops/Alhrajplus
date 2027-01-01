@@ -382,7 +382,7 @@ function Following({ data, country: rawCountry, Action, perform, t, reload }) {
   const [allCats, setAllCats] = useState([]);
   useEffect(() => {
     let alive = true;
-    api.get("/meta/categories", { params: { country_code: country } }).then((res) => {
+    api.get("/meta/categories", { params: { country_code: country, view: "summary" } }).then((res) => {
       if (alive) { try { setAllCats(cleanCategories(Array.isArray(res?.data) ? res.data : res?.data?.items)); } catch (_) { setAllCats([]); } }
     }).catch(() => {});
     return () => { alive = false; };

@@ -104,13 +104,24 @@ export function normalizeCacheKey(rawUrl, languageHeader) {
   try { url = new URL(rawUrl); } catch { return null; }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
   if (isPreciseGeoSearch(url.pathname, url.searchParams)) return null;
+  const semi = semiStaticEntry(url.pathname);
   const byName = new Map();
   for (const [name, value] of url.searchParams.entries()) {
     if (TRACKING_PARAM.test(name)) continue;
+    // Semi-static variant-minting guard (D1/KV budget 2027-01-01):
+    // only params the audited handler actually reads may enter the
+    // key. A junk ?x=1 previously minted a fresh origin render plus
+    // a KV write per distinct value on every taxonomy surface.
+    // Country aliases and lang are handled below for every entry.
+    if (semi && !COUNTRY_PARAMS.has(name) && name !== 'lang'
+        && !semi.params.includes(name)) continue;
     if (name.length > MAX_PARAM_NAME_LENGTH
         || value.length > MAX_PARAM_VALUE_LENGTH) return null;
     const prev = byName.get(name);
-    if (prev !== undefined && prev !== value) return null;
+    // Semi-static handlers dup-check several params (lang, brand,
+    // model, category...): a repeated param is a 400 there, so it
+    // must never share the single-param 200 variant's key.
+    if (prev !== undefined && (semi || prev !== value)) return null;
     byName.set(name, value);
     if (byName.size > MAX_CACHE_KEY_PARAMS) return null;
   }
@@ -150,13 +161,60 @@ export function normalizeCacheKey(rawUrl, languageHeader) {
       // can never collide with a cached 200 variant.
     }
   }
-  const headerLang = typeof languageHeader === 'string'
-    && LANG_RE.test(languageHeader.trim())
-    ? languageHeader.trim().toLowerCase() : null;
-  const paramLang = byName.get('lang');
-  if (headerLang && paramLang !== undefined
-      && paramLang.trim().toLowerCase() !== headerLang) return null;
-  if (headerLang && paramLang === undefined) byName.set('lang', headerLang);
+  if (semi) {
+    // Canonicalize semi-static params to the handler's effective
+    // variant: values the handler treats identically share one key,
+    // values it 400s on never share a 200 variant's key (null).
+    // No semi-static handler reads the language header, so it is
+    // ignored here instead of fragmenting variants.
+    if (semi.countryIndependent) {
+      for (const name of COUNTRY_PARAMS) byName.delete(name);
+    }
+    const lang = canonicalSemiLang(semi.langMode, byName.get('lang'));
+    if (lang === null) return null;
+    if (lang === '') byName.delete('lang');
+    else byName.set('lang', lang);
+    // category/category_key are aliases in phase7 categoryParam:
+    // equal values are one variant, differing values are its 400.
+    const cat = byName.get('category');
+    const catKey = byName.get('category_key');
+    if (cat !== undefined && catKey !== undefined && cat !== catKey) {
+      return null;
+    }
+    if (catKey !== undefined) {
+      byName.delete('category_key');
+      byName.set('category', catKey);
+    }
+    // Only params whose handler maps '' to absent; slug params
+    // (city_id/subcategory/category) 400 on '' and keep it verbatim.
+    for (const name of ['parent_id', 'brand', 'model', 'city']) {
+      if (byName.get(name) === '') byName.delete(name);
+    }
+    if (byName.has('view') && byName.get('view') !== 'summary') {
+      byName.delete('view');
+    }
+    const level = byName.get('level');
+    if (level !== undefined) {
+      const levels = [...new Set(level.split(',')
+        .map((x) => x.trim()).filter(Boolean))].sort();
+      if (levels.length) byName.set('level', levels.join(','));
+      else byName.delete('level');
+    }
+    const q = byName.get('q');
+    if (q !== undefined) {
+      const trimmed = q.trim().slice(0, 200);
+      if (trimmed) byName.set('q', trimmed);
+      else byName.delete('q');
+    }
+  } else {
+    const headerLang = typeof languageHeader === 'string'
+      && LANG_RE.test(languageHeader.trim())
+      ? languageHeader.trim().toLowerCase() : null;
+    const paramLang = byName.get('lang');
+    if (headerLang && paramLang !== undefined
+        && paramLang.trim().toLowerCase() !== headerLang) return null;
+    if (headerLang && paramLang === undefined) byName.set('lang', headerLang);
+  }
   const query = [...byName.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(value)}`)
@@ -247,6 +305,15 @@ export function cacheTagsFor(pathname, country) {
       || /^\/api\/sellers\/[^/]+(\/listings)?$/.test(pathname))) {
     return [`listings-${cc}`];
   }
+  // Market/SEO aggregates change on listing writes: carry the
+  // country list tag so the edge copy refreshes on publish (the
+  // semi-static memory copy is TTL-bounded instead).
+  if (cc && (/^\/api\/market\/(heat(\/top)?|price-trend|season)$/
+        .test(pathname)
+      || /^\/api\/seo\/(price-guides|answer|market-report)$/
+        .test(pathname))) {
+    return [`listings-${cc}`];
+  }
   // /api/search/trending deliberately carries no tag: it changes with
   // search events, not listing writes, and its longer meta TTL is
   // the bound (a listing purge must not cold-start it).
@@ -269,7 +336,16 @@ export function cacheTagsFor(pathname, country) {
 // until TTL. reveal-contact/contact are deliberately absent --
 // revealing a phone changes no public body and must not cold-start
 // the country's lists.
-const LISTING_MUTATION = /^\/api\/listings\/([^/]+)(?:\/(pause|resume|renew|mark-sold|republish|publish|moderate|archive|restore|relist|copy))?$/;
+// boost (earned upgrade spend/cancel) changes ordering + badge in
+// browse/detail; comments/questions change the detail sub-resources
+// carrying listing-<id>. Media delete changes listing imagery but
+// names only the media id, so it purges the country lists (detail
+// variants are TTL-bounded). listing-comments/{id} edit/moderate
+// names the comment, not the listing: country lists are the only
+// purge that can reach comment-bearing surfaces.
+const LISTING_MUTATION = /^\/api\/listings\/([^/]+)(?:\/(pause|resume|renew|mark-sold|republish|publish|moderate|archive|restore|relist|copy|boost|comments|questions))?$/;
+const COMMENT_MUTATION = /^\/api\/listing-comments\/[^/]+(\/moderate)?$/;
+const MEDIA_MUTATION = /^\/api\/media\/[^/]+$/;
 const TAXONOMY_MUTATION = /^\/api\/(locations\/admin|categories\/admin|admin\/(categories|locations))\b/;
 // Admin writes that change public visibility (approve/reject/delete/
 // bulk/demo/appeal reinstate, seller ban/unban/erase, verification
@@ -313,6 +389,14 @@ export function purgeTagsForMutation(method, pathname, known) {
     try { id = decodeURIComponent(match[1]); } catch { id = null; }
     const tags = id && ID_RE.test(id) ? [`listing-${id}`] : [];
     return [...tags, ...listTags];
+  }
+  if (COMMENT_MUTATION.test(pathname)
+      && (m === 'PUT' || m === 'PATCH' || m === 'DELETE' || m === 'POST')) {
+    return listTags;
+  }
+  if (m === 'DELETE' && MEDIA_MUTATION.test(pathname)
+      && pathname !== '/api/media/upload') {
+    return listTags;
   }
   const adminAction = ADMIN_LISTING_ACTION.exec(pathname);
   const adminDelete = m === 'DELETE'
@@ -411,45 +495,135 @@ export function etagMatches(ifNoneMatch, etag) {
 //
 // The edge layers above only serve ANONYMOUS explicit-country GETs:
 // a logged-in web user (session cookie) or mobile Bearer client
-// bypasses them on every request, so /api/meta/categories re-read
-// up to 8,000 taxonomy_options rows from D1 per page load and the
-// free-plan 5M rows-read/day cap burned on data that changes only
-// on admin/seed edits. The paths below are audited user-independent
-// (handlers resolve country/lang only, never the actor), so the
-// router may serve one shared copy to credentialed and anonymous
-// readers alike -- stored from an origin 200 with no set-cookie,
-// keyed by pathname + canonical query (country + lang inside it).
-// Anything not listed here keeps the old anonymous-only law.
+// bypasses them on every request, so /api/meta/categories re-scanned
+// ~20,100 taxonomy_options rows in D1 per page load (2,266 returned;
+// the pre-0082 index could not range on kind) and the free-plan 5M
+// rows-read/day cap burned on data that changes only on admin/seed
+// edits. The paths below are audited user-independent (handlers
+// resolve country/lang only, never the actor), so the router may
+// serve one shared copy to credentialed and anonymous readers alike
+// -- stored from an origin 200 with no set-cookie, keyed by pathname
+// + canonical query (country + lang inside it). Anything not listed
+// here keeps the old anonymous-only law.
+//
+// Each entry also names the ONLY query params its handler reads
+// (normalizeCacheKey drops the rest, so junk params cannot mint
+// origin renders or KV writes) and how lang canonicalizes:
+//   supported: exact ar/en/ur/hi/bn/fr, anything else is the
+//     handler's 400 and never shares a key;
+//   categories: handler slices a lowercase xx[-YY] to xx and falls
+//     back to ar otherwise; unsupported xx labels fall back to ar;
+//   brandmodel: exact supported, else ar (handler fallback);
+//   children: lang validated but unused -- valid values drop out,
+//     invalid shapes are the handler's 400;
+//   phase7: ctxOf 400s on lang outside [A-Za-z-]{1,16}; effective
+//     lang is en only for exactly 'en' (static pages: en* prefix);
+//   ignore: handler never reads lang.
+export const SUPPORTED_LANGS = Object.freeze(
+  ['ar', 'en', 'ur', 'hi', 'bn', 'fr']);
 const SEMI_STATIC = Object.freeze([
-  // [pattern, freshSeconds, staleSeconds, countryIndependent, kv]
-  // kv=false variants are unbounded (per-id location pages): they
-  // get isolate memory + edge cache only, so distinct-id traffic
-  // can never burn the KV free-tier 1,000 writes/day. The router
-  // also skips KV for locations/children?q= search variants.
-  [/^\/api\/meta\/countries$/, 21600, 86400, true, true],
-  [/^\/api\/meta\/categories$/, 21600, 86400, false, true],
-  [/^\/api\/locations\/children$/, 21600, 86400, false, true],
-  [/^\/api\/locations\/(get|path)\/[^/]+$/, 21600, 86400, false, false],
-  [/^\/api\/meta\/catalog\/[^/]+$/, 21600, 86400, false, true],
+  // [pattern, freshSeconds, staleSeconds, countryIndependent, kv,
+  //  params, langMode]
+  // kv=true only where the variant set is bounded (country x lang x
+  // small enums) or junk values 400/404/fallback instead of storing
+  // a 200: distinct-id/free-text variants get isolate memory + edge
+  // cache only, so they can never burn the KV free-tier 1,000
+  // writes/day. The router additionally keeps locations/children
+  // parent_id/cursor/q variants memory-only (see index.ts).
+  [/^\/api\/meta\/countries$/, 21600, 86400, true, true, [], 'ignore'],
+  [/^\/api\/meta\/categories$/, 21600, 86400, false, true,
+    ['parent_id', 'view'], 'categories'],
+  [/^\/api\/locations\/children$/, 21600, 86400, false, true,
+    ['parent_id', 'limit', 'level', 'q', 'cursor'], 'children'],
+  [/^\/api\/locations\/(get|path)\/[^/]+$/, 21600, 86400, false, false,
+    [], 'supported'],
+  [/^\/api\/meta\/catalog\/[^/]+$/, 21600, 86400, false, true,
+    ['brand', 'model'], 'supported'],
   [/^\/api\/meta\/(car-models|car-trims|phone-models|phone-variants)$/,
-    21600, 86400, false, true],
-  [/^\/api\/static-pages\/[^/]+$/, 21600, 86400, false, true],
+    21600, 86400, false, true, ['brand', 'model'], 'brandmodel'],
+  [/^\/api\/static-pages\/[^/]+$/, 21600, 86400, false, true,
+    [], 'static'],
   // Admin-control surfaces change by owner action and are purged on
   // that mutation (below); short fresh window bounds any missed purge.
-  [/^\/api\/meta\/(feature-flags|theme)$/, 300, 3600, false, true],
-  [/^\/api\/site\/banner$/, 60, 3600, false, true],
+  [/^\/api\/meta\/(feature-flags|theme)$/, 300, 3600, false, true,
+    [], 'ignore'],
+  [/^\/api\/site\/banner$/, 60, 3600, false, true, [], 'ignore'],
+  // Market/SEO aggregates (verified user-independent: phase7 ctxOf
+  // resolves country/lang only; aggregates read public listings).
+  // Category/city values are free-form slugs -- a junk slug still
+  // 200s with empty aggregates -- so these are memory-only; the
+  // fresh TTL bounds staleness (no mutation purge names them).
+  [/^\/api\/market\/heat(\/top)?$/, 900, 3600, false, false,
+    ['category', 'category_key', 'city', 'city_id', 'limit'], 'phase7'],
+  [/^\/api\/market\/price-trend$/, 3600, 86400, false, false,
+    ['category', 'category_key', 'subcategory', 'city', 'months'],
+    'phase7'],
+  [/^\/api\/market\/season$/, 3600, 86400, false, false,
+    ['category', 'category_key'], 'phase7'],
+  [/^\/api\/seo\/(price-guides|answer|market-report)$/, 3600, 86400,
+    false, false, ['category', 'category_key'], 'phase7'],
+  // Trending: limit clamps to 1..20, so variants are bounded
+  // (7 countries x ~21 limits) and KV-safe.
+  [/^\/api\/search\/trending$/, 300, 3600, false, true,
+    ['limit'], 'ignore'],
 ]);
 
-export function semiStaticPolicy(pathname) {
+function semiStaticEntry(pathname) {
   if (typeof pathname !== 'string' || pathname.length > 512) return null;
   if (isPrivateCachePath(pathname)) return null;
-  for (const [pattern, fresh, stale, independent, kv] of SEMI_STATIC) {
+  for (const [pattern, fresh, stale, independent, kv, params, langMode]
+    of SEMI_STATIC) {
     if (pattern.test(pathname)) {
       return { freshSeconds: fresh, staleSeconds: stale,
-        countryIndependent: independent, kv };
+        countryIndependent: independent, kv, params, langMode };
     }
   }
   return null;
+}
+
+export function semiStaticPolicy(pathname) {
+  const entry = semiStaticEntry(pathname);
+  if (!entry) return null;
+  return { freshSeconds: entry.freshSeconds,
+    staleSeconds: entry.staleSeconds,
+    countryIndependent: entry.countryIndependent, kv: entry.kv };
+}
+
+// Canonical lang for a semi-static variant: '' = drop from key,
+// null = handler 400 shape, never share. Absent lang is the
+// handler default (ar, or unused) and drops out so ?lang=ar and
+// no-lang are one variant.
+function canonicalSemiLang(mode, raw) {
+  if (raw === undefined) return '';
+  switch (mode) {
+    case 'ignore':
+      return '';
+    case 'supported':
+      if (!SUPPORTED_LANGS.includes(raw)) return null;
+      return raw === 'ar' ? '' : raw;
+    case 'brandmodel': {
+      const lang = SUPPORTED_LANGS.includes(raw) ? raw : 'ar';
+      return lang === 'ar' ? '' : lang;
+    }
+    case 'categories': {
+      const sliced = /^[a-z]{2}(-[A-Za-z]{2})?$/.test(raw)
+        ? raw.slice(0, 2) : 'ar';
+      const lang = SUPPORTED_LANGS.includes(sliced) ? sliced : 'ar';
+      return lang === 'ar' ? '' : lang;
+    }
+    case 'children':
+      return /^[a-z]{2}(-[A-Za-z]{2})?$/.test(raw) ? '' : null;
+    case 'phase7':
+      if (!/^[A-Za-z-]{1,16}$/.test(raw)) return null;
+      return raw.toLowerCase() === 'en' ? 'en' : '';
+    case 'static': {
+      if (!/^[A-Za-z-]{1,16}$/.test(raw)) return null;
+      const lower = raw.trim().toLowerCase();
+      return lower === 'en' || lower.startsWith('en-') ? 'en' : '';
+    }
+    default:
+      return null;
+  }
 }
 
 // KV key for one semi-static variant. canonicalUrl comes from

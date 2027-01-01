@@ -787,7 +787,23 @@ async function mapCenter(
  *  appear on the map at all. Measured live per request (two counts),
  *  so an empty map distinguishes "no listings" from "listings exist
  *  but carry no coordinates". */
+// Coverage is a whole-country aggregate on every map request;
+// cache it in-isolate per DB+country for 300s (counts move only
+// on publish/expire, and the map pins themselves stay live).
+const mapCoverageCache = new WeakMap<object,
+  Map<string, { storedAt: number; value: Record<string, unknown> }>>();
 async function mapCoverage(
+  db: D1Database, country: string, now: number,
+): Promise<Record<string, unknown>> {
+  let perDb = mapCoverageCache.get(db);
+  if (!perDb) { perDb = new Map(); mapCoverageCache.set(db, perDb); }
+  const hit = perDb.get(country);
+  if (hit && now - hit.storedAt <= 300_000) return hit.value;
+  const value = await mapCoverageLive(db, country, now);
+  perDb.set(country, { storedAt: now, value });
+  return value;
+}
+async function mapCoverageLive(
   db: D1Database, country: string, now: number,
 ): Promise<Record<string, unknown>> {
   const row = firstRow(await db.prepare(

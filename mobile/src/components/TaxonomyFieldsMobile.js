@@ -10,6 +10,7 @@ import { View, Text, StyleSheet, TouchableOpacity, TextInput, Platform } from "r
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Select } from "./ui/primitives";
 import api from "../api";
+import { fetchCatalog } from "../catalogCache";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
 import { colors } from "../theme";
@@ -284,32 +285,6 @@ export function missingRequiredFields(category, subcategory, cf, excludeKeys = [
     && isMissingPickerValue(field,
       { ...recOf(cf), [field.key]: fieldValue(cf, field.key) })
     && !(field.key === "experience" && !isEmpty(recOf(cf).experience_level))));
-}
-
-const catalogCache = new Map();
-function fetchCatalog(name, lang, countryCode) {
-  const safeName = idOf(name);
-  if (!safeName) return Promise.resolve(null); // missing-id: no fetch
-  const safeLang = langOf(lang);
-  const safeCountry = /^[A-Z]{2}$/.test(textOf(countryCode, 2)) ? textOf(countryCode, 2) : "";
-  // Dialect labels are country-scoped: cache keys on country too.
-  const cacheKey = `${safeName}:${safeLang}:${safeCountry}`;
-  if (!catalogCache.has(cacheKey)) {
-    if (catalogCache.size >= 64) catalogCache.delete(catalogCache.keys().next().value);
-    const request = api.get(`/meta/catalog/${encodeURIComponent(safeName)}`, { params: { lang: safeLang } })
-      .then((res) => recOrNull(recOf(res).data))
-      .catch(() => null);
-    catalogCache.set(cacheKey, request);
-    // A failed catalog must never be cached for the session: that
-    // left every picker fed by it permanently dead. Evict on null
-    // so the next open/retry refetches.
-    request.then((data) => {
-      if (!data && catalogCache.get(cacheKey) === request) {
-        catalogCache.delete(cacheKey);
-      }
-    });
-  }
-  return catalogCache.get(cacheKey);
 }
 
 export default function TaxonomyFieldsMobile(props) { const { palette } = useThemeMode(); const s = makeStyles_s(palette);

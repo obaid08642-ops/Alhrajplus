@@ -42,6 +42,12 @@ describe("S17 ISO minor-unit exponents", () => {
     test("conversions exact at each scale", () => {
         expect(majorToMinor(1.234, "KWD")).toBe(1234);
         expect(majorToMinor(1.23, "SAR")).toBe(123);
+        // Exact decimal half-up: binary float Math.round gave
+        // 100/101 for these typed prices (post-741 audit).
+        expect(majorToMinor(1.005, "SAR")).toBe(101);
+        expect(majorToMinor(1.015, "SAR")).toBe(102);
+        expect(majorToMinor("1.005", "SAR")).toBe(101);
+        expect(majorToMinor(1.2345, "KWD")).toBe(1235);
         expect(minorToMajor(1234, "KW")).toBe(1.234);
         expect(minorToMajor(123, "SA")).toBe(1.23);
         expect(formatMajor(1.234, "KWD")).toBe("1.234");

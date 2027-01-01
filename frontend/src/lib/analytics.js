@@ -186,11 +186,64 @@ export function getAnalyticsConsent() {
     }
 }
 
+// Batched delivery (request budget 2027-01-01): events queue and
+// flush every 10s, at 20 events, or when the tab hides — one POST
+// { events: [...] } instead of one POST per event. session_end
+// flushes immediately so a hiding tab never strands it in the queue.
+const ANALYTICS_FLUSH_MS = 10000;
+const ANALYTICS_BATCH_MAX = 20;
+const analyticsQueue = [];
+let analyticsTimer = null;
+let analyticsHideHooked = false;
+
+export function flushAnalyticsQueue() {
+    if (analyticsTimer) { clearTimeout(analyticsTimer); analyticsTimer = null; }
+    if (!analyticsQueue.length) return;
+    if (getAnalyticsConsent() !== "granted") {
+        analyticsQueue.length = 0;
+        return;
+    }
+    while (analyticsQueue.length) {
+        const events = analyticsQueue.splice(0, ANALYTICS_BATCH_MAX);
+        try {
+            const result = api.post("/analytics/events", { events });
+            Promise.resolve(result).catch(() => {});
+        } catch (_) { /* analytics must never surface errors */ }
+    }
+}
+
+function enqueueAnalyticsEvent(payload) {
+    analyticsQueue.push(payload);
+    if (!analyticsHideHooked && typeof document !== "undefined") {
+        analyticsHideHooked = true;
+        try {
+            document.addEventListener("visibilitychange", () => {
+                if (document.hidden) flushAnalyticsQueue();
+            });
+            window.addEventListener("pagehide", flushAnalyticsQueue);
+        } catch (_) {}
+    }
+    if (payload.event === "session_end"
+        || analyticsQueue.length >= ANALYTICS_BATCH_MAX) {
+        flushAnalyticsQueue();
+        return;
+    }
+    if (!analyticsTimer) {
+        analyticsTimer = setTimeout(flushAnalyticsQueue, ANALYTICS_FLUSH_MS);
+        if (analyticsTimer && typeof analyticsTimer.unref === "function") {
+            analyticsTimer.unref();
+        }
+    }
+}
+
 export function setAnalyticsConsent(granted) {
     try {
         localStorage.setItem(CONSENT_KEY, granted ? "granted" : "denied");
     } catch (_) {}
     if (!granted) {
+        // Queued-but-unsent events die with the consent withdrawal.
+        analyticsQueue.length = 0;
+        if (analyticsTimer) { clearTimeout(analyticsTimer); analyticsTimer = null; }
         delete memoryFallback[VISITOR_KEY];
         delete memoryFallback[SESSION_KEY];
         delete memoryFallback[SESSION_STARTED_KEY];
@@ -254,13 +307,7 @@ export function trackEvent(event, details = {}) {
             screen_width: width,
             screen_height: height,
         };
-        let result;
-        try {
-            result = api.post("/analytics/events", payload);
-        } catch (_) {
-            return;
-        }
-        Promise.resolve(result).catch(() => {});
+        enqueueAnalyticsEvent(payload);
     } catch (_) {}
 }
 

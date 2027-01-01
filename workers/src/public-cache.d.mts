@@ -5,6 +5,7 @@ export declare const CACHE_TIERS: Readonly<{
   meta: string;
 }>;
 export declare const SUPPORTED_COUNTRIES: readonly string[];
+export declare const SUPPORTED_LANGS: readonly string[];
 export declare const MAX_CACHE_KEY_PARAMS: number;
 export declare const MAX_CACHE_KEY_LENGTH: number;
 export declare function isPreciseGeoSearch(

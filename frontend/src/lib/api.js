@@ -2,6 +2,7 @@ import axios from "axios";
 import { AUTH_ERROR_KEYS } from "./authErrors";
 import { applyBrowseCountry } from "./browseCountry";
 import { dialectize } from "@/i18n/dialect";
+import { createSemiStaticCache, isSemiStaticGet } from "./semiStaticCache";
 
 // Backend URL resolution order:
 //   1. Runtime override (window.__APP_CONFIG__.BACKEND_URL) — set by
@@ -227,6 +228,13 @@ export function planRetry(err, config, opts = {}) {
         const status = err?.response?.status;
         if (status != null) {
             if (!RETRY_POLICY.retryableStatuses.includes(status)) return null;
+            // Polling / suggest / semi-static GETs never retry into a
+            // 429/503: the next poll tick, keystroke or cache
+            // revalidation is the retry, and it honours Retry-After
+            // as a cooldown (semiStaticCache / searchSuggest). Three
+            // attempts per tick was pure amplification under load.
+            if ((status === 429 || status === 503)
+                && isNoRetryOnThrottle(config)) return null;
         } else if (!err?.request && !["ERR_NETWORK", "ECONNABORTED", "ETIMEDOUT", "ECONNRESET"].includes(err?.code)) {
             return null; // setup/programming error: replaying cannot help
         }
@@ -246,6 +254,14 @@ export function planRetry(err, config, opts = {}) {
         if (!Number.isFinite(delayMs) || elapsedMs + delayMs > RETRY_POLICY.totalBudgetMs) return null;
         return delayMs;
     } catch (_) { return null; }
+}
+
+const NO_THROTTLE_RETRY_RE = /(^|\/)(search\/(suggest|trending)|meta\/[^/?]+(\/[^/?]+)?|locations\/(children|get\/[^/?]+|path\/[^/?]+)|site\/banner|voice\/calls\/[^/]+\/signals|notifications|chat\/(conversations|messages)|auctions\/[^/]+\/bids)(\/|$|\?)/;
+function isNoRetryOnThrottle(config) {
+    try {
+        return typeof config?.url === "string"
+            && NO_THROTTLE_RETRY_RE.test(config.url);
+    } catch (_) { return false; }
 }
 
 export function retrySleep(delayMs, signal) {
@@ -581,6 +597,38 @@ api.interceptors.response.use(
         return Promise.reject(err);
     }
 );
+
+// Semi-static GET cache (semiStaticCache.js): categories/countries/
+// theme/banner/locations-children/catalogs are deduped in-flight,
+// served from a session cache, and persisted stale-while-revalidate
+// in localStorage, keyed by browsing country + language + params.
+// Allowlist only; private/auth/account reads never enter it.
+const rawApiGet = api.get.bind(api);
+const semiStaticCache = createSemiStaticCache({
+    storage: {
+        get: (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } },
+        set: (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} },
+        remove: (k) => { try { localStorage.removeItem(k); } catch (_) {} },
+        keys: () => {
+            try { return Object.keys(localStorage); } catch (_) { return []; }
+        },
+    },
+    fetchFresh: (url, cfg) => rawApiGet(url, cfg),
+});
+function browsingCountryCode() {
+    try {
+        const raw = localStorage.getItem("hp_country");
+        return typeof raw === "string"
+            && /^(SA|AE|KW|QA|BH|OM|EG)$/i.test(raw.trim())
+            ? raw.trim().toUpperCase() : "";
+    } catch (_) { return ""; }
+}
+api.get = (url, config) => (isSemiStaticGet(url, config)
+    ? semiStaticCache.get(url, config, browsingCountryCode(), preferredLanguage())
+    : rawApiGet(url, config));
+// Admin theme/banner saves and logout hygiene: drop every cached
+// semi-static copy so the next read is network-fresh.
+export const clearSemiStaticCache = () => semiStaticCache.clear();
 
 // Explicit session refresh for transports that bypass the axios 401
 // interceptor (chat/auction WebSockets): the access cookie lives 1h,

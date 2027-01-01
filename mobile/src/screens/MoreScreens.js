@@ -109,7 +109,7 @@ export function CategoriesScreen({
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    api.get("/meta/categories", { params: { lang: langOf(lang) } }).then((res) => { const data = recOf(res).data;
+    api.get("/meta/categories", { params: { lang: langOf(lang), view: "summary" } }).then((res) => { const data = recOf(res).data;
       if (alive) setCats(rowsOf(data, "key")); // alive/sequence race guard
     }).catch(() => {
       if (alive) setCats([]);
@@ -1091,7 +1091,7 @@ export function FollowingScreen({
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     if (!user) { setLoading(false); return; }
-    api.get("/meta/categories").then(({ data: rows }) => {
+    api.get("/meta/categories", { params: { view: "summary" } }).then(({ data: rows }) => {
       const list = Array.isArray(rows?.items) ? rows.items : rows;
       setAllCats(rowsOf(list, "key").filter(c => idOf(c.key) && c.key !== "all"));
     }).catch(() => {});

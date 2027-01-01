@@ -211,7 +211,7 @@ const READ_CACHE = "shaary-read-v1";
 const IMAGE_CACHE = "shaary-images-v1";
 const READ_TTL_MS = 15 * 60 * 1000;
 const IMAGE_CACHE_MAX = 120;
-const READ_CACHE_MAX = 60;
+const READ_CACHE_MAX = 120;
 const PUBLIC_API_RE = /^\/api\/(listings(\/(trending|recommended|discovery-preview|short-videos|stories|map\/nearby))?|search(\/(suggest|trending|multi-location))?|categories|cities|countries|taxonomy|home|discovery)(\/|\?|$)/;
 // A personalized variant (e.g. signed-in /listings/recommended,
 // ranked from the viewer's own signals) answers private/no-store
@@ -226,6 +226,50 @@ function isStorablePublic(res) {
         return /(^|,)\s*public\b/.test(cc)
             && !/(^|,)\s*(private|no-store|no-cache)\b/.test(cc);
     } catch (_) { return false; }
+}
+/* Semi-static API GETs (meta/locations-children/banner/theme):
+ * stale-while-revalidate inside READ_TTL_MS instead of the
+ * network-first public-read path — these payloads are identical
+ * for every visitor of a country+lang (both ride the URL), change
+ * rarely, and were refetched on every mount/reload. Same gates as
+ * the public read cache: no Authorization header, no token query,
+ * and only an explicitly public Cache-Control answer is stored.
+ * Older than the TTL: network-first, stale copy only offline.
+ * The API may be same-origin (/api) or api.shaary.net. */
+const SEMI_STATIC_API_RE = /^\/api\/(meta\/(categories|countries|theme|feature-flags|client-contract|taxonomy-legacy-map|lifecycle|car-models|car-trims|phone-models|phone-variants|catalog\/[A-Za-z0-9_-]+)|locations\/(children|get\/[^/]+|path\/[^/]+)|site\/banner)$/;
+function isSemiStaticApiGet(req, url) {
+    if (req.method !== "GET") return false;
+    if (url.origin !== self.location.origin
+        && url.hostname !== "api.shaary.net") return false;
+    try { if (req.headers && req.headers.get("authorization")) return false; } catch (_) { return false; }
+    if (/[?#&](token|password|otp|secret)=/i.test(url.search)) return false;
+    return SEMI_STATIC_API_RE.test(url.pathname);
+}
+async function semiStaticFetch(event, req) {
+    const cache = await caches.open(READ_CACHE);
+    const hit = await cache.match(req, { ignoreVary: true });
+    const cachedAt = hit ? Number(hit.headers.get("x-shaary-cached-at")) : NaN;
+    const ageMs = Number.isFinite(cachedAt) && cachedAt > 0
+        ? Date.now() - cachedAt : Infinity;
+    const network = (async () => {
+        const res = await fetch(req);
+        if (res && res.ok && isStorablePublic(res)) {
+            await cache.put(req, await stampedCopy(res));
+            trimCache(READ_CACHE, READ_CACHE_MAX).catch(() => {});
+        }
+        return res;
+    })();
+    if (hit && ageMs < READ_TTL_MS) {
+        // Fresh enough: serve now, revalidate behind the response.
+        event.waitUntil(network.catch(() => {}));
+        return hit;
+    }
+    try {
+        return await network;
+    } catch (err) {
+        if (hit) return hit; // stamped; UI shows last-updated
+        throw err;
+    }
 }
 function isPublicApiGet(req, url) {
     if (req.method !== "GET") return false;
@@ -283,6 +327,10 @@ self.addEventListener("fetch", (event) => {
     if (!req || req.method !== "GET") return;
     let url;
     try { url = new URL(req.url); } catch (_) { return; }
+    if (isSemiStaticApiGet(req, url)) {
+        event.respondWith(semiStaticFetch(event, req));
+        return;
+    }
     if (url.origin !== self.location.origin) {
         // Cross-origin listing/chat images only (media CDN): cached
         // with the same cap; API/data cross-origin passes untouched.

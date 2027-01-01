@@ -48,7 +48,7 @@ export default function BuyMarketMobile({ navigation }) { const { palette } = us
     useEffect(() => { load(); }, [load]);
     useEffect(() => {
         let active = true;
-        api.get("/meta/categories", { params: { country_code: country } })
+        api.get("/meta/categories", { params: { country_code: country, view: "summary" } })
             .then(({ data }) => {
                 if (!active) return;
                 const items = Array.isArray(data) ? data : (data?.items || []);

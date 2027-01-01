@@ -19,7 +19,9 @@ describe("single search field per screen", () => {
     });
     test("page field carries suggestions (header parity)", () => {
         expect(search).toContain('data-testid="search-page-suggestions"');
-        expect(search).toContain('api.get("/search/suggest"');
+        // Suggest rides fetchSuggestions (abort + prefix cache +
+        // retry:false); the helper owns the /search/suggest call.
+        expect(search).toContain("fetchSuggestions(api");
         expect(search).toContain("search-page-suggest-");
     });
 });

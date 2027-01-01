@@ -192,7 +192,7 @@ export default function SellerProfileScreen(props) {
   useEffect(()=>{
     if(!sellerCountry||!facets.length)return undefined;
     let active=true;
-    callApi(()=>api.get("/meta/categories",{params:{country_code:sellerCountry}}))
+    callApi(()=>api.get("/meta/categories",{params:{country_code:sellerCountry,view:"summary"}}))
       .then((res)=>{
         if(!active)return;
         const data=safeGet(res,"data");

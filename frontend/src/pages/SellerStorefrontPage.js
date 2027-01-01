@@ -194,7 +194,7 @@ export default function SellerStorefrontPage() {
         const cc = seller?.country_code;
         if (!cc || !facets.length) return undefined;
         let active = true;
-        api.get("/meta/categories", { params: { lang, country_code: cc } })
+        api.get("/meta/categories", { params: { lang, country_code: cc, view: "summary" } })
             .then(({ data }) => {
                 if (!active) return;
                 const rows = Array.isArray(data) ? data

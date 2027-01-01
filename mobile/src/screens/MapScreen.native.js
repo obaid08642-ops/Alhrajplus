@@ -104,7 +104,7 @@ export default function MapScreen(props) {
 
   useEffect(() => {
     let alive = true;
-    api.get("/meta/categories", { params: country ? { country_code: country } : {} })
+    api.get("/meta/categories", { params: country ? { country_code: country, view: "summary" } : { view: "summary" } })
       .then(({ data }) => {
         if (!alive) return;
         const rows = Array.isArray(data?.items) ? data.items : [];

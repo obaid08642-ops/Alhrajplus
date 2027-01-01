@@ -1835,6 +1835,77 @@ async function heatFor(
       isRow(supplyRow) ? supplyRow.n : 0),
   };
 }
+// Batched heat/top: heatFor per category was up to 200 categories x
+// 3 queries (saved/wanted/supply) plus a city resolve each. Three
+// grouped queries total, distinct (category, user) pairs deduped
+// in SQL; same gate math via heatIndex.
+async function heatForMany(
+  db: D1Database, c: Ctx, categories: string[],
+  city: string | null, cityId: string | null,
+): Promise<Row[]> {
+  if (!categories.length) return [];
+  const since = Date.now() - HEAT_GATE.window_days * 86_400_000;
+  let resolvedCityId = cityId;
+  if (!resolvedCityId && city) {
+    const loc: unknown = await db.prepare(
+      'SELECT id FROM locations WHERE country_code = ? AND ' +
+      '(id = ? OR slug = ? OR name_ar = ? OR name_en = ?) LIMIT 1',
+    ).bind(c.country, city, city, city, city).first().catch(() => null);
+    if (isRow(loc) && typeof loc.id === 'string') resolvedCityId = loc.id;
+  }
+  const catsJson = JSON.stringify(categories);
+  const [saved, wanted, supply] = await Promise.all([
+    db.prepare(
+      'SELECT cat.slug AS category, s.user_id AS user_id ' +
+      'FROM saved_searches s JOIN categories cat ' +
+      'ON cat.id = s.category_id AND cat.country_code = s.country_code ' +
+      'WHERE s.country_code = ? AND s.updated_at >= ? ' +
+      'AND s.city_id = ? AND cat.slug IN (SELECT value FROM json_each(?)) ' +
+      'GROUP BY cat.slug, s.user_id LIMIT 100000',
+    ).bind(c.country, since, resolvedCityId, catsJson).all<Row>()
+      .catch(() => ({ results: [] as Row[] })),
+    db.prepare(
+      'SELECT category_slug AS category, user_id FROM buy_requests ' +
+      "WHERE country_code = ? AND status = 'open' AND expires_at > ? " +
+      'AND created_at >= ? AND (city_id = ? OR city_name = ?) ' +
+      'AND category_slug IN (SELECT value FROM json_each(?)) ' +
+      'GROUP BY category_slug, user_id LIMIT 100000',
+    ).bind(c.country, Date.now(), since, resolvedCityId, city ?? '',
+      catsJson).all<Row>().catch(() => ({ results: [] as Row[] })),
+    db.prepare(
+      'SELECT cat.slug AS category, COUNT(*) AS n FROM listings l ' +
+      'JOIN categories cat ON cat.id = l.category_id ' +
+      'AND cat.country_code = l.country_code ' +
+      `WHERE l.country_code = ? AND ${ACTIVE} AND l.city_id = ? ` +
+      'AND cat.slug IN (SELECT value FROM json_each(?)) ' +
+      'GROUP BY cat.slug',
+    ).bind(c.country, Date.now(), resolvedCityId, catsJson).all<Row>()
+      .catch(() => ({ results: [] as Row[] })),
+  ]);
+  const savedBy = new Map<string, unknown[]>();
+  for (const r of rowsOf(saved)) {
+    if (typeof r.category !== 'string') continue;
+    const list = savedBy.get(r.category) ?? [];
+    list.push(r.user_id);
+    savedBy.set(r.category, list);
+  }
+  const wantedBy = new Map<string, unknown[]>();
+  for (const r of rowsOf(wanted)) {
+    if (typeof r.category !== 'string') continue;
+    const list = wantedBy.get(r.category) ?? [];
+    list.push(r.user_id);
+    wantedBy.set(r.category, list);
+  }
+  const supplyBy = new Map<string, unknown>();
+  for (const r of rowsOf(supply)) {
+    if (typeof r.category === 'string') supplyBy.set(r.category, r.n);
+  }
+  return categories.map((category) => ({
+    country_code: c.country, category, city, city_id: cityId,
+    ...heatIndex(savedBy.get(category) ?? [],
+      wantedBy.get(category) ?? [], supplyBy.get(category) ?? 0),
+  }));
+}
 async function requireAdmin(request: Request, env: Env, url: URL): Promise<{ db: D1Database; country: string; actorId: string } | { error: Response }> {
   const actor = await requireActor(request, env, 'admin', url.pathname);
   if (!isActor(actor)) return actor;
@@ -2757,10 +2828,10 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
             'SELECT slug FROM categories WHERE country_code = ? ' +
             "AND slug != 'all' ORDER BY slug LIMIT 200",
           ).bind(c.country).all<Row>().catch(() => ({ results: [] as Row[] })));
-          for (const row of cats) {
-            if (!slugOk(String(row.slug ?? ''))) continue;
-            const item = await heatFor(
-              c.db, c, String(row.slug), city, cityId);
+          const slugs = cats.map((row) => String(row.slug ?? ''))
+            .filter((slug) => slugOk(slug));
+          for (const item of await heatForMany(
+            c.db, c, slugs, city, cityId)) {
             if (item.available === true) items.push(item);
           }
           items.sort((a, b) =>

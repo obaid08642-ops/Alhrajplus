@@ -4,6 +4,8 @@ import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { Link, useSearchParams as rawUseSearchParams } from "react-router-dom";
 import api from "@/lib/api";
+import { fetchSuggestions } from "@/lib/searchSuggest";
+import { queueSearchLog } from "@/lib/searchLog";
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
 import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
@@ -224,8 +226,9 @@ export function SearchPage() {
         // on every keystroke made the dropdown flicker/pulse.
         const timer = setTimeout(async () => {
             try {
-                const { data } = await api.get("/search/suggest", { params: { q: query, limit: 8 } });
-                if (seq !== suggSeqRef.current) return;
+                const data = await fetchSuggestions(api, query,
+                    { country: safeCountry(country), lang });
+                if (data == null || seq !== suggSeqRef.current) return;
                 const rows = itemsOf(data);
                 const seen = new Set(); const out = [];
                 for (const row of rows) {
@@ -237,7 +240,7 @@ export function SearchPage() {
             } catch (_) { /* keep previous suggestions; search itself still runs */ }
         }, 220);
         return () => clearTimeout(timer);
-    }, [safeQ]);
+    }, [safeQ, country, lang]);
     const rememberSearch = useCallback((value) => {
         if (!safeStr(value, 200).trim()) return;
         setRecentSearches((prev) => {
@@ -373,22 +376,18 @@ export function SearchPage() {
                 // if they bounce. Fire-and-forget; ignore errors for guests / aborts.
                 if (safeQ.trim().length >= 2) {
                     rememberSearch(safeQ);
-                    api.post("/search/log", { query: safeQ.trim(), country_code: safeCountry(country) || undefined, results: nextItems.length }).catch(() => {});
-                    if (nextItems.length === 0) {
-                        // Dialect dictionary learning from empty search.
-                        api.post("/search/empty", { term: safeQ.trim(), result_count: 0, category: safeCategoryKey || undefined, city: selectionNames(safeLocationFilter).city || undefined }).catch(() => {});
-                    }
-                    if (!searchUserId) {
-                        // Guest trending signal (distinct-actor gated
-                        // server-side); signed-in users use the
-                        // per-user event below instead.
-                        api.post("/search/event", { q: safeQ.trim(), country_code: safeCountry(country) || undefined }).catch(() => {});
-                    }
-                    api.post("/users/me/search-event", {
+                    // One coalesced log per settled search
+                    // (searchLog.js): guests never fire the
+                    // signed-in /users/me/search-event into a 401.
+                    queueSearchLog(api, {
                         query: safeQ.trim(),
-                        city: selectionNames(safeLocationFilter).city || searchUserCity || "",
-                        results_count: nextItems.length,
-                    }).catch(() => {});
+                        countryCode: safeCountry(country) || "",
+                        resultsCount: nextItems.length,
+                        signedIn: !!searchUserId,
+                        category: safeCategoryKey || "",
+                        city: selectionNames(safeLocationFilter).city
+                            || searchUserCity || "",
+                    });
                 }
             } catch (err) {
                 // Explicit error + retry (S14): a network failure is
@@ -954,7 +953,7 @@ export function MapPage() {
 
     useEffect(() => {
         const cc = safeCountry(country) || undefined;
-        api.get("/meta/categories", { params: { lang, country_code: cc } })
+        api.get("/meta/categories", { params: { lang, country_code: cc, view: "summary" } })
             .then(({ data }) => setCategories(cleanCategories(itemsOf(data)).filter((c) => c.key !== "all")))
             .catch(() => setCategories([]));
         api.get("/locations/children", { params: { country: cc, level: "adm2", limit: 200 } })

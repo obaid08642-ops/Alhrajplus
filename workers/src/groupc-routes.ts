@@ -1480,6 +1480,20 @@ async function sellerAnalytics(request: Request, env: Env, url: URL): Promise<Re
         'GROUP BY day LIMIT 1000',
       ).bind(actor.user.id, country, since).all()) ?? [];
   } catch { impressionEvents = []; }
+  // Aggregate counter (migration 0083): browse flushes one upsert
+  // per listing/day instead of one row per viewer; readers sum
+  // both tables. Day-granular at the window edge.
+  try {
+    const sinceDay = new Date(since).toISOString().slice(0, 10);
+    const counterEvents = rowsOf<DayBucket>(
+      await actor.db.prepare(
+        "SELECT day, 'impressions' AS kind, SUM(impressions) AS n " +
+        'FROM listing_impression_daily ' +
+        'WHERE seller_id = ? AND country_code = ? AND day >= ? ' +
+        'GROUP BY day LIMIT 1000',
+      ).bind(actor.user.id, country, sinceDay).all()) ?? [];
+    impressionEvents = [...impressionEvents, ...counterEvents];
+  } catch { /* pre-0083 */ }
   const events: { kind: string; count: number; created_at: number }[] = [];
   for (const e of [...sellerEvents, ...impressionEvents,
     ...viewEvents, ...contactEvents]) {
@@ -1710,8 +1724,9 @@ async function sellerResponseTime(
     const keptIds = [...byConvo.keys()];
     if (keptIds.length) {
       // Oldest-first scan: truncation can only lose a sample, never
-      // shorten one (legacy batch-2 rule).
-      const messages = rowsOf<{
+      // shorten one (legacy batch-2 rule). json_each keeps keptIds
+      // to one bind; LIMIT 5000 is the global oldest cap.
+      const messageRows = rowsOf<{
         conversation_id: string; sender_id: string; created_at: number;
       }>(await db.prepare(
         'SELECT conversation_id, sender_id, created_at FROM messages ' +
@@ -1719,11 +1734,14 @@ async function sellerResponseTime(
         '(SELECT value FROM json_each(?)) ' +
         'AND deleted_for_all_at IS NULL ORDER BY created_at ASC, id ASC LIMIT 5000',
       ).bind(country, JSON.stringify(keptIds)).all());
-      if (!messages || messages.some((m) => !isRow(m) ||
+      if (!messageRows || messageRows.some((m) => !isRow(m) ||
           !cleanId(m.conversation_id) || !cleanId(m.sender_id) ||
           !epochMs(m.created_at))) {
         return internalError();
       }
+      const messages = messageRows
+        .sort((a, b) => a.created_at - b.created_at)
+        .slice(0, 5000);
       samples = firstResponseMinutes(messages, sellerId, byConvo);
     }
   }
@@ -2382,23 +2400,25 @@ async function searchEmpty(request: Request, env: Env): Promise<Response> {
   });
 }
 
-// Viewer exclusions as NOT EXISTS fragments (same shape as
-// social-routes feed): materialising up to 1,000 blocked sellers +
-// 1,000 hidden listings into NOT IN (?,...) bound thousands of
-// parameters -- past D1's 100 cap the multi-location search and
-// reels feed simply 500'd for any viewer with >~90 blocks/hides.
+// Blocked/hidden exclusion as SQL predicates, never id bind lists:
+// the old shape loaded up to 1000 blocked + 1000 hidden ids and
+// bound them into NOT IN (...), which throws past D1's 100-bind cap
+// (a viewer who hid/blocked ~95+ rows broke multi-location search
+// and reels outright) and silently stopped excluding past 1000.
 function viewerExclusionSql(
-  country: string, viewerId: string | null, binds: unknown[],
-): string {
-  if (!viewerId) return '';
-  binds.push(viewerId, country, country, viewerId, viewerId);
-  return (
-    ' AND NOT EXISTS (SELECT 1 FROM hidden_listings h WHERE h.user_id = ? ' +
-    'AND h.listing_id = l.id AND h.country_code = ?) ' +
-    'AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.country_code = ? AND ' +
-    '((b.blocker_id = ? AND b.blocked_id = l.seller_id) ' +
-    'OR (b.blocker_id = l.seller_id AND b.blocked_id = ?)))'
-  );
+  country: string, viewerId: string | null,
+): { sql: string; binds: unknown[] } {
+  if (!viewerId) return { sql: '', binds: [] };
+  return {
+    sql: 'AND NOT EXISTS (SELECT 1 FROM blocks b ' +
+      'WHERE b.country_code = ? AND ((b.blocker_id = ? ' +
+      'AND b.blocked_id = l.seller_id) OR (b.blocked_id = ? ' +
+      'AND b.blocker_id = l.seller_id))) ' +
+      'AND NOT EXISTS (SELECT 1 FROM hidden_listings h ' +
+      'WHERE h.user_id = ? AND h.listing_id = l.id ' +
+      'AND h.country_code = ?) ',
+    binds: [country, viewerId, viewerId, viewerId, country],
+  };
 }
 
 async function searchMultiLocation(
@@ -2434,48 +2454,104 @@ async function searchMultiLocation(
   // Resolve every place inside the one country (id/slug/name), then
   // expand to descendants so a city search includes its districts.
   // An unknown/foreign place is a 400, never a silent widening.
+  // Point queries only (D1 budget): candidates by id/slug/name via
+  // json_each IN lists (indexes in migration 0083), never the whole
+  // country set. Arabic name matching is normalized in JS, so the
+  // candidate list carries every spelling variant of the normalized
+  // place (alef/hamza, yaa/maksura, haa/ta-marbuta, waw/hamza);
+  // a place too ambiguous to expand falls back to a LIKE pattern
+  // with wildcards at the ambiguous positions, still JS-verified.
+  const exactKeys = new Set<string>();
+  const nameVariants = new Set<string>();
+  const likePatterns: string[] = [];
+  const VARIANT_CHARS: Record<string, string[]> = {
+    '\u0627': ['\u0627', '\u0623', '\u0625', '\u0622'],
+    '\u064a': ['\u064a', '\u0649', '\u0626'],
+    '\u0647': ['\u0647', '\u0629'],
+    '\u0648': ['\u0648', '\u0624'],
+  };
+  for (const place of parsed.places) {
+    const norm = normalizeArabic(place).trim();
+    exactKeys.add(place);
+    exactKeys.add(norm);
+    exactKeys.add(place.toLowerCase());
+    nameVariants.add(place);
+    nameVariants.add(norm);
+    let variants = [''];
+    let overflow = false;
+    for (const ch of norm) {
+      const options = VARIANT_CHARS[ch] ?? [ch];
+      if (variants.length * options.length > 512) {
+        overflow = true;
+        break;
+      }
+      variants = variants.flatMap((v) => options.map((o) => v + o));
+    }
+    if (overflow) {
+      likePatterns.push([...norm].map((ch) =>
+        VARIANT_CHARS[ch] ? '_'
+          : ch.replace(/[\\%_]/g, '\\$&')).join(''));
+    } else {
+      for (const v of variants) nameVariants.add(v);
+    }
+  }
+  const likeSql = likePatterns.length
+    ? ` OR (${likePatterns.map(() => "name_ar LIKE ? ESCAPE '\\'")
+      .join(' OR ')})`
+    : '';
   const locations = rowsOf<{
     id: string; parent_id: string | null; slug: string;
     name_ar: string; name_en: string | null;
   }>(await db.prepare(
     'SELECT id, parent_id, slug, name_ar, name_en FROM locations ' +
-    'WHERE country_code = ? AND is_active = 1 LIMIT 20000',
-  ).bind(country).all());
+    'WHERE country_code = ? AND is_active = 1 AND (' +
+    'id IN (SELECT value FROM json_each(?)) ' +
+    'OR slug IN (SELECT value FROM json_each(?)) ' +
+    'OR name_ar IN (SELECT value FROM json_each(?)) ' +
+    'OR lower(name_en) IN (SELECT value FROM json_each(?))' +
+    likeSql + ') LIMIT 5000',
+  ).bind(country, JSON.stringify([...exactKeys]),
+    JSON.stringify([...exactKeys]), JSON.stringify([...nameVariants]),
+    JSON.stringify([...exactKeys].map((k) => k.toLowerCase())),
+    ...likePatterns).all());
   if (!locations || locations.some((l) => !isRow(l) || !cleanId(l.id) ||
       !(l.parent_id === null || cleanId(l.parent_id)) ||
       !cleanText(l.slug, 120) || !cleanText(l.name_ar, 200) ||
       !cleanNullableText(l.name_en, 200))) {
     return internalError();
   }
-  const byKey = new Map<string, string>();
-  const children = new Map<string, string[]>();
-  for (const loc of locations) {
-    byKey.set(loc.id, loc.id);
-    byKey.set(loc.slug, loc.id);
-    byKey.set(normalizeArabic(loc.name_ar).trim(), loc.id);
-    if (loc.name_en) byKey.set(loc.name_en.toLowerCase(), loc.id);
-    if (loc.parent_id) {
-      if (!children.has(loc.parent_id)) children.set(loc.parent_id, []);
-      children.get(loc.parent_id)!.push(loc.id);
+  // Deterministic priority id > slug > normalized name > English
+  // name (the old full-load map was last-row-wins in unspecified
+  // order for collisions); duplicate keys keep the smallest id.
+  const sorted = [...locations].sort((a, b) =>
+    String(a.id).localeCompare(String(b.id)));
+  const byId = new Map<string, string>();
+  const bySlug = new Map<string, string>();
+  const byNormName = new Map<string, string>();
+  const byNameEn = new Map<string, string>();
+  for (const loc of sorted) {
+    if (!byId.has(loc.id)) byId.set(loc.id, loc.id);
+    if (!bySlug.has(loc.slug)) bySlug.set(loc.slug, loc.id);
+    const normName = normalizeArabic(loc.name_ar).trim();
+    if (!byNormName.has(normName)) byNormName.set(normName, loc.id);
+    if (loc.name_en && !byNameEn.has(loc.name_en.toLowerCase())) {
+      byNameEn.set(loc.name_en.toLowerCase(), loc.id);
     }
   }
-  const locationIds = new Set<string>();
+  const lookup = (key: string): string | undefined =>
+    byId.get(key) ?? bySlug.get(key) ?? byNormName.get(key)
+    ?? byNameEn.get(key);
+  const rootIds: string[] = [];
   for (const place of parsed.places) {
-    const id = byKey.get(place) ??
-      byKey.get(normalizeArabic(place).trim()) ??
-      byKey.get(place.toLowerCase());
+    const id = lookup(place) ??
+      lookup(normalizeArabic(place).trim()) ??
+      lookup(place.toLowerCase());
     if (!id) {
       return errorJson(400, 'location_not_in_country', 'location_not_in_country', {
         location: place,
       });
     }
-    const stack = [id];
-    while (stack.length) {
-      const current = stack.pop()!;
-      if (locationIds.has(current)) continue;
-      locationIds.add(current);
-      for (const child of children.get(current) ?? []) stack.push(child);
-    }
+    if (!rootIds.includes(id)) rootIds.push(id);
   }
 
   let categoryId: string | null = null;
@@ -2498,8 +2574,23 @@ async function searchMultiLocation(
   }
 
   const viewerId = await optionalViewerId(request, env);
-  const binds: unknown[] = [country, Date.now()];
-  let sql = `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id `;
+  const exclusions = viewerExclusionSql(country, viewerId);
+  // Descendants resolve in SQL from the <=10 root places: binding
+  // every descendant id (the old shape, sliced at 5000) threw past
+  // D1's 100-bind cap for any region with ~95+ districts and
+  // silently truncated larger ones. Matching city/region/district
+  // also fixes district places, which city_id alone never matched.
+  const rootMarks = rootIds.map(() => '?').join(', ');
+  const binds: unknown[] = [country, ...rootIds, country, country, Date.now()];
+  // UNION (not UNION ALL): a corrupt parent cycle terminates
+  // instead of recursing until D1 kills the statement.
+  let sql = 'WITH RECURSIVE loctree(id) AS (' +
+    'SELECT id FROM locations WHERE country_code = ? ' +
+    `AND is_active = 1 AND id IN (${rootMarks}) ` +
+    'UNION SELECT c.id FROM locations c ' +
+    'JOIN loctree ON c.parent_id = loctree.id ' +
+    'WHERE c.country_code = ? AND c.is_active = 1) ' +
+    `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id `;
   const fts = q && q.trim() !== ''
     ? expandedFtsQuery(q, { country, synonyms: await loadSynonymMap(db, country) })
     : null;
@@ -2510,12 +2601,9 @@ async function searchMultiLocation(
     );
   }
   if (fts) sql += 'JOIN listings_fts ON listings_fts.listing_id = l.id ';
-  // json_each: a region expands to thousands of descendant ids;
-  // per-id binds blew D1's 100-parameter cap for any real region.
-  const locIds = [...locationIds].slice(0, 5000);
-  sql += `WHERE ${PUBLIC_PREDICATE} AND l.city_id IN ` +
-    '(SELECT value FROM json_each(?)) ';
-  binds.push(JSON.stringify(locIds));
+  sql += `WHERE ${PUBLIC_PREDICATE} AND (l.city_id IN (SELECT id FROM loctree) ` +
+    'OR l.region_id IN (SELECT id FROM loctree) ' +
+    'OR l.district_id IN (SELECT id FROM loctree)) ';
   if (fts) {
     sql += 'AND listings_fts.country_code = ? AND listings_fts MATCH ? ';
     binds.push(country, fts);
@@ -2523,12 +2611,13 @@ async function searchMultiLocation(
   if (categoryId) {
     // Parent category includes descendants (S14 category tree).
     sql += 'AND l.category_id IN (WITH RECURSIVE tree(id) AS ' +
-      '(SELECT ? UNION ALL SELECT c.id FROM categories c ' +
+      '(SELECT ? UNION SELECT c.id FROM categories c ' +
       'JOIN tree ON c.parent_id = tree.id WHERE c.country_code = ?) ' +
       'SELECT id FROM tree) ';
     binds.push(categoryId, country);
   }
-  sql += viewerExclusionSql(country, viewerId, binds);
+  sql += exclusions.sql;
+  binds.push(...exclusions.binds);
   // Relevance before earned featuring (S14): with q, BM25 ranks
   // first and a live earned upgrade (transparent badge) only breaks
   // relevance ties. Without q the earned upgrade still leads browse.
@@ -2908,6 +2997,7 @@ async function shortVideos(request: Request, env: Env, url: URL): Promise<Respon
     cityId = cityIdRaw;
   }
   const viewerId = await optionalViewerId(request, env);
+  const exclusions = viewerExclusionSql(country, viewerId);
   // Bind order follows SQL text: duration subqueries, then the
   // public predicate (country, now), then the EXISTS duration.
   const binds: unknown[] = [];
@@ -2954,7 +3044,7 @@ async function shortVideos(request: Request, env: Env, url: URL): Promise<Respon
   if (categoryId) {
     sql += 'AND l.category_id IN (WITH RECURSIVE sub(id) AS (' +
       'SELECT id FROM categories WHERE id = ? AND country_code = ? ' +
-      'UNION ALL SELECT c.id FROM categories c JOIN sub ON c.parent_id = sub.id ' +
+      'UNION SELECT c.id FROM categories c JOIN sub ON c.parent_id = sub.id ' +
       'WHERE c.country_code = ?) SELECT id FROM sub) ';
     binds.push(categoryId, country, country);
   }
@@ -2962,7 +3052,8 @@ async function shortVideos(request: Request, env: Env, url: URL): Promise<Respon
     sql += 'AND (l.city_id = ? OR l.region_id = ? OR l.district_id = ?) ';
     binds.push(cityId, cityId, cityId);
   }
-  sql += viewerExclusionSql(country, viewerId, binds);
+  sql += exclusions.sql;
+  binds.push(...exclusions.binds);
   if (cursor) {
     sql += 'AND (l.created_at < ? OR (l.created_at = ? AND l.id < ?)) ';
     binds.push(cursor.created_at, cursor.created_at, cursor.id);

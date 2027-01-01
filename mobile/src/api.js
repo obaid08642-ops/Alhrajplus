@@ -5,6 +5,7 @@ import * as SecureStore from "expo-secure-store";
 import { tr } from "./I18nContext";
 import { arabicErrorKey } from "./accountJourney";
 import { applyBrowseCountry } from "./browseCountry";
+import { createSemiStaticCache, isSemiStaticGet } from "./semiStaticCache";
 
 function validBackendUrl(raw) {
     try {
@@ -162,6 +163,13 @@ export function planRetry(err, config, opts = {}) {
         const status = err?.response?.status;
         if (status != null) {
             if (!RETRY_POLICY.retryableStatuses.includes(status)) return null;
+            // Polling / suggest / semi-static GETs never retry into a
+            // 429/503: the next poll tick, keystroke or cache
+            // revalidation is the retry, and it honours Retry-After
+            // as a cooldown (semiStaticCache / searchSuggest). Three
+            // attempts per tick was pure amplification under load.
+            if ((status === 429 || status === 503)
+                && isNoRetryOnThrottle(config)) return null;
         } else if (!err?.request && !["ERR_NETWORK", "ECONNABORTED", "ETIMEDOUT", "ECONNRESET"].includes(err?.code)) {
             return null; // setup/programming error: replaying cannot help
         }
@@ -181,6 +189,14 @@ export function planRetry(err, config, opts = {}) {
         if (!Number.isFinite(delayMs) || elapsedMs + delayMs > RETRY_POLICY.totalBudgetMs) return null;
         return delayMs;
     } catch (_) { return null; }
+}
+
+const NO_THROTTLE_RETRY_RE = /(^|\/)(search\/(suggest|trending)|meta\/[^/?]+(\/[^/?]+)?|locations\/(children|get\/[^/?]+|path\/[^/?]+)|site\/banner|voice\/calls\/[^/]+\/signals|notifications|chat\/(conversations|messages)|auctions\/[^/]+\/bids)(\/|$|\?)/;
+function isNoRetryOnThrottle(config) {
+    try {
+        return typeof config?.url === "string"
+            && NO_THROTTLE_RETRY_RE.test(config.url);
+    } catch (_) { return false; }
 }
 
 export function retrySleep(delayMs, signal) {
@@ -429,6 +445,64 @@ api.interceptors.response.use(
         return Promise.reject(err);
     }
 );
+
+// Semi-static GET cache (semiStaticCache.js): categories/countries/
+// theme/banner/locations-children/catalogs are deduped in-flight,
+// served from a session cache, and persisted stale-while-revalidate
+// in AsyncStorage, keyed by browsing country + language + params.
+// Allowlist only; private/auth/account reads never enter it.
+const rawApiGet = api.get.bind(api);
+const semiStaticCache = createSemiStaticCache({
+    storage: {
+        get: (k) => AsyncStorage.getItem(k).catch(() => null),
+        set: (k, v) => AsyncStorage.setItem(k, v).catch(() => {}),
+        remove: (k) => AsyncStorage.removeItem(k).catch(() => {}),
+        keys: () => AsyncStorage.getAllKeys().catch(() => []),
+    },
+    fetchFresh: (url, cfg) => rawApiGet(url, cfg),
+});
+// /auth/me in-flight dedupe: AuthContext and CountryContext both
+// restore the session at cold start; parallel callers share one
+// request. In-flight only (never cached), keyed by session
+// generation so a login/logout can never join a stale flight.
+let authMeInFlight = null;
+api.get = async (url, config) => {
+    if (isSemiStaticGet(url, config)) {
+        let cc = "";
+        let lang = "ar";
+        try {
+            const pairs = await AsyncStorage.multiGet(["hp_country", LANGUAGE_KEY]);
+            const rawCc = pairs?.[0]?.[1];
+            if (typeof rawCc === "string"
+                && /^(SA|AE|KW|QA|BH|OM|EG)$/i.test(rawCc.trim())) {
+                cc = rawCc.trim().toUpperCase();
+            }
+            const rawLang = pairs?.[1]?.[1];
+            if (typeof rawLang === "string" && rawLang.trim()) {
+                lang = rawLang.trim().toLowerCase().split(/[-_]/)[0];
+            }
+        } catch (_) { /* key falls back to params-only */ }
+        return semiStaticCache.get(url, config, cc, lang);
+    }
+    if (url === "/auth/me" && !(config && typeof config === "object"
+        && (config.params || config.signal))) {
+        if (authMeInFlight && authMeInFlight.gen === sessionGeneration) {
+            return authMeInFlight.promise;
+        }
+        const gen = sessionGeneration;
+        const promise = rawApiGet(url, config).finally(() => {
+            if (authMeInFlight && authMeInFlight.promise === promise) {
+                authMeInFlight = null;
+            }
+        });
+        authMeInFlight = { gen, promise };
+        return promise;
+    }
+    return rawApiGet(url, config);
+};
+// Admin theme/banner saves and logout hygiene: drop every cached
+// semi-static copy so the next read is network-fresh.
+export const clearSemiStaticCache = () => semiStaticCache.clear();
 
 const BAN_APPEAL_TOKEN_KEY = "shaary_ban_appeal_token";
 export async function saveBanAppealToken(token) {

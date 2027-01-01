@@ -138,7 +138,7 @@ export default function WorkflowPage({ kind = "buy" }) {
   useEffect(() => {
     if (!isBuy) return undefined;
     let cancelled = false;
-    api.get("/meta/categories", { params: country ? { country } : {} })
+    api.get("/meta/categories", { params: country ? { country, view: "summary" } : { view: "summary" } })
       .then(({ data }) => {
         if (cancelled) return;
         const rows = Array.isArray(data?.items) ? data.items : [];

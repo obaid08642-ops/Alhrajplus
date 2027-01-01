@@ -996,7 +996,7 @@ export default function ChatPage() {
             if (connected || syncing
                 || (typeof document !== "undefined" && document.hidden)) return;
             syncing = true;
-            api.get(`/chat/messages/${activeConvoId}`)
+            api.get(`/chat/messages/${activeConvoId}`, { retry: false })
                 .then(({ data }) => applyServerMessages(data))
                 .catch(() => {})
                 .finally(() => { syncing = false; });
@@ -1508,7 +1508,7 @@ export default function ChatPage() {
                 watchers.push(watchId);
             } else {
                 const poll = () => {
-                    api.get(`/chat/location-share/${shareId}`).then(({ data }) => {
+                    api.get(`/chat/location-share/${shareId}`, { retry: false }).then(({ data }) => {
                         if (cancelled) return;
                         const share = parseLiveShare(data);
                         const lat = share ? safeLat(share.lat) : null, lng = share ? safeLng(share.lng) : null;
@@ -2154,7 +2154,7 @@ export default function ChatPage() {
             )}
             {safeImgPreview && <ImageViewer images={[safeImgPreview]} initialIndex={0} onClose={() => setImgPreview(null)} />}
             {activeConvoId && activeOther && <VoiceCallModal
-                socket={{ send: wsSend, subscribe }}
+                socket={{ send: wsSend, subscribe, connected }}
                 convoId={activeConvoId}
                 other={activeOther}
                 user={user}

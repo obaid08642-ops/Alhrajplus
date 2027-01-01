@@ -49,33 +49,18 @@ CREATE INDEX IF NOT EXISTS idx_taxonomy_options_catalog_cover
     subcategory_key, sort_order, value_key, label_ar, label_en,
     labels_json, is_active);
 
--- Minute-cron sweep indexes (same audit): the '* * * * *' tick runs
--- these four due-row probes 1,440 times a day. None had a leading
--- status/state index, so each probe scans its whole table every
--- minute -- harmless while the tables are near-empty, fatal once
--- notification_deliveries (180-day retention) or calls grow: a
--- 100k-row table would burn ~144M rows/day on one probe. With
--- these indexes each probe ranges only over due rows.
---   sweepMissedCalls:      calls WHERE state='ringing'
---                            AND created_at <= ? ORDER BY created_at
---   sweepEndedAuctions:    auctions WHERE status='live'
---                            AND ends_at <= ? ORDER BY ends_at
---                            (existing index leads with country_code)
---   flushDeferredPushes:   notification_deliveries
---                            WHERE channel='push'
---                            AND status='deferred_quiet'
---                            ORDER BY created_at
---   processBroadcastJobs:  notification_broadcast_jobs
---                            WHERE status='pending' OR (status='running'
---                            AND claimed_at < ?) ORDER BY created_at, id
---                            (queue variant also filters country_code)
-CREATE INDEX IF NOT EXISTS idx_calls_state_created
-  ON calls(state, created_at);
-CREATE INDEX IF NOT EXISTS idx_auctions_status_ends
-  ON auctions(status, ends_at);
-CREATE INDEX IF NOT EXISTS idx_notif_deliv_channel_status_created
-  ON notification_deliveries(channel, status, created_at);
-CREATE INDEX IF NOT EXISTS idx_broadcast_jobs_status_created
-  ON notification_broadcast_jobs(status, created_at, id);
+-- Broadcast queue country variant: processBroadcastJobs also runs
+-- per country (queue drain), and the 0021 index leads with status
+-- only, so the country probe scans every pending job. This is the
+-- only sweep index actually missing:
+--   notification_deliveries(channel, status, created_at) and
+--   notification_broadcast_jobs(status, created_at, id) already
+--   exist since 0021 -- recreating them under new names would
+--   double write maintenance for zero read gain.
+--   sweepMissedCalls / sweepEndedAuctions are country-scoped and
+--   already covered by idx_calls_country(country_code, state,
+--   created_at) and idx_auctions_country_live(country_code,
+--   status, ends_at); global (state/status-first) duplicates are
+--   deliberately NOT created.
 CREATE INDEX IF NOT EXISTS idx_broadcast_jobs_country_status_created
   ON notification_broadcast_jobs(country_code, status, created_at, id);

@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { handleRequest } from '../src/index.ts';
+import { flushImpressionBuffer } from '../src/listings-routes.ts';
 import { normalizeArabic } from '../src/logic.mjs';
 
 const KEY = 'test-signing-key-s33b-capacity';
@@ -83,7 +84,7 @@ const envWith = (db, counts) => ({
 const get = (env, path) => handleRequest(
   new Request(`https://api.invalid${path}`), env);
 
-test('browse merge: boosted first, cursor + offset pages identical, one impression batch', async () => {
+test('browse merge: boosted first, cursor + offset pages identical, buffered impression counter', async () => {
   const db = makeDb();
   const counts = { runs: 0, batches: 0, batchStmts: 0 };
   const env = envWith(db, counts);
@@ -94,11 +95,17 @@ test('browse merge: boosted first, cursor + offset pages identical, one impressi
   assert.deepEqual(body.items.map((i) => i.id),
     ['boost5', 'boost3', 'l0', 'expired-boost', 'l1', 'l2', 'l3', 'l4', 'l5', 'l6']);
   assert.ok(body.next_cursor);
-  // Impressions: exactly one batch carrying the 10 served rows.
+  // Impressions (0083 counter): buffered during browse -- no write
+  // batch in the request path; one flush = one batch of 10 upserts
+  // (one per distinct listing), zero legacy per-viewer rows.
+  assert.equal(counts.batches, 0);
+  await flushImpressionBuffer(env.DB);
   assert.equal(counts.batches, 1);
   assert.equal(counts.batchStmts, 10);
   assert.equal(
-    db.prepare('SELECT COUNT(*) AS n FROM listing_impressions').get().n, 10);
+    db.prepare('SELECT COALESCE(SUM(impressions),0) AS n FROM listing_impression_daily').get().n, 10);
+  assert.equal(
+    db.prepare('SELECT COUNT(*) AS n FROM listing_impressions').get().n, 0);
 
   res = await get(env,
     `/api/listings?country_code=EG&lang=ar&limit=10&cursor=${encodeURIComponent(body.next_cursor)}`);

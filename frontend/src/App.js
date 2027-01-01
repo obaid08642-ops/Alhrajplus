@@ -157,8 +157,10 @@ function AnalyticsRouteTracker() {
     const sessionStartedRef = useRef(false);
     const sessionEndedRef = useRef(false);
     useEffect(() => {
+        // One navigation event, not two: page_view and screen_view
+        // carried identical payloads (the admin funnel reads
+        // page_view), so screen_view was a duplicate POST per route.
         trackEvent("page_view");
-        trackEvent("screen_view");
     }, [location.pathname, location.search]);
     // D4: one session_start per signed-in app session.
     useEffect(() => {
@@ -170,7 +172,8 @@ function AnalyticsRouteTracker() {
     }, [user]);
     useEffect(() => {
         // D4: session_end on tab hide / unload (once per hide episode), and a
-        // lighter heartbeat: 60s, skipped while the tab is hidden.
+        // lighter heartbeat: 5min, skipped while the tab is hidden
+        // (page_view/session_start already prove liveness at mount).
         const endSession = () => {
             if (sessionEndedRef.current) return;
             sessionEndedRef.current = true;
@@ -181,8 +184,7 @@ function AnalyticsRouteTracker() {
             else sessionEndedRef.current = false;
         };
         const heartbeat = () => { if (!document.hidden) trackSessionHeartbeat(); };
-        heartbeat();
-        const timer = window.setInterval(heartbeat, 60000);
+        const timer = window.setInterval(heartbeat, 300000);
         window.addEventListener("beforeunload", endSession);
         document.addEventListener("visibilitychange", onVisibility);
         return () => {

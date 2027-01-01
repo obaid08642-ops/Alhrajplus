@@ -567,7 +567,8 @@ export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
         const seq = ++seqRef.current;
         try {
             const { data } = await api.get(
-                `/auctions/${encodeURIComponent(listingId)}/room`);
+                `/auctions/${encodeURIComponent(listingId)}/room`,
+                { retry: false });
             if (seqRef.current !== seq) return;
             setRoom(normRoom(data?.room));
             setMessages(normMessages(data?.messages));

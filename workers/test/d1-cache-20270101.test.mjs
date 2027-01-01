@@ -196,7 +196,7 @@ test('anonymous categories carry taxonomy tier + tag; private path uncached', as
 
 test('stale-if-error: D1 cap serves last good taxonomy, not 500', async () => {
   resetSemiStaticCache();
-  const key = 'd1cache:v1:/api/meta/categories?country_code=EG&lang=ar';
+  const key = 'd1cache:v1:/api/meta/categories?country_code=EG';
   const kv = fakeKv({
     [key]: JSON.stringify({
       v: 1, stored_at: Date.now() - 7 * 3600_000, // past fresh, in stale
@@ -264,7 +264,7 @@ test('admin theme edit drops semi-static KV variants', async () => {
     'd1cache:v1:/api/meta/theme?country_code=EG':
       JSON.stringify({ v: 1, stored_at: Date.now(), body: '{}',
         content_type: 'application/json', country: 'EG' }),
-    'd1cache:v1:/api/meta/categories?country_code=EG&lang=ar':
+    'd1cache:v1:/api/meta/categories?country_code=EG':
       JSON.stringify({ v: 1, stored_at: Date.now(), body: '{}',
         content_type: 'application/json', country: 'EG' }),
   });
