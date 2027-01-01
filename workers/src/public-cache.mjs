@@ -131,7 +131,15 @@ export function cacheTagsFor(pathname, country) {
   if (pathname === '/api/meta/countries') {
     return ['taxonomy-all'];
   }
-  if (pathname === '/api/meta/categories' || pathname === '/api/locations/children') {
+  if (pathname === '/api/meta/categories' || pathname === '/api/locations/children'
+      || /^\/api\/locations\/(get|path)\/[^/]+$/.test(pathname)
+      || /^\/api\/meta\/catalog\/[^/]+$/.test(pathname)
+      || /^\/api\/meta\/(car-models|car-trims|phone-models|phone-variants)$/
+        .test(pathname)
+      || /^\/api\/static-pages\/[^/]+$/.test(pathname)
+      || pathname === '/api/meta/feature-flags'
+      || pathname === '/api/meta/theme'
+      || pathname === '/api/site/banner') {
     return cc ? [`taxonomy-${cc}`] : [];
   }
   const listingId = listingIdFromPath(pathname);
@@ -201,6 +209,18 @@ export function purgeTagsForMutation(method, pathname, known) {
       ? [`taxonomy-${country}`, 'taxonomy-all']
       : [...SUPPORTED_COUNTRIES.map((cc) => `taxonomy-${cc}`), 'taxonomy-all'];
   }
+  // Admin-control edits (theme/flags/banner/static pages) purge the
+  // same taxonomy tag their public reads carry.
+  if (pathname === '/api/admin/theme'
+      || pathname === '/api/admin/feature-flags'
+      || /^\/api\/admin\/controls\/(theme|feature_flags|site_banner)$/
+        .test(pathname)
+      || pathname === '/api/admin/seo'
+      || pathname.startsWith('/api/admin/seo/')) {
+    return country
+      ? [`taxonomy-${country}`]
+      : SUPPORTED_COUNTRIES.map((cc) => `taxonomy-${cc}`);
+  }
   return [];
 }
 
@@ -252,4 +272,133 @@ export function etagMatches(ifNoneMatch, etag) {
     if (candidate === current) return true;
   }
   return false;
+}
+
+// --- Semi-static KV/memory layer (D1 daily-limit slice 2027-01-01) ---
+//
+// The edge layers above only serve ANONYMOUS explicit-country GETs:
+// a logged-in web user (session cookie) or mobile Bearer client
+// bypasses them on every request, so /api/meta/categories re-read
+// up to 8,000 taxonomy_options rows from D1 per page load and the
+// free-plan 5M rows-read/day cap burned on data that changes only
+// on admin/seed edits. The paths below are audited user-independent
+// (handlers resolve country/lang only, never the actor), so the
+// router may serve one shared copy to credentialed and anonymous
+// readers alike -- stored from an origin 200 with no set-cookie,
+// keyed by pathname + canonical query (country + lang inside it).
+// Anything not listed here keeps the old anonymous-only law.
+const SEMI_STATIC = Object.freeze([
+  // [pattern, freshSeconds, staleSeconds, countryIndependent, kv]
+  // kv=false variants are unbounded (per-id location pages): they
+  // get isolate memory + edge cache only, so distinct-id traffic
+  // can never burn the KV free-tier 1,000 writes/day. The router
+  // also skips KV for locations/children?q= search variants.
+  [/^\/api\/meta\/countries$/, 21600, 86400, true, true],
+  [/^\/api\/meta\/categories$/, 21600, 86400, false, true],
+  [/^\/api\/locations\/children$/, 21600, 86400, false, true],
+  [/^\/api\/locations\/(get|path)\/[^/]+$/, 21600, 86400, false, false],
+  [/^\/api\/meta\/catalog\/[^/]+$/, 21600, 86400, false, true],
+  [/^\/api\/meta\/(car-models|car-trims|phone-models|phone-variants)$/,
+    21600, 86400, false, true],
+  [/^\/api\/static-pages\/[^/]+$/, 21600, 86400, false, true],
+  // Admin-control surfaces change by owner action and are purged on
+  // that mutation (below); short fresh window bounds any missed purge.
+  [/^\/api\/meta\/(feature-flags|theme)$/, 300, 3600, false, true],
+  [/^\/api\/site\/banner$/, 60, 3600, false, true],
+]);
+
+export function semiStaticPolicy(pathname) {
+  if (typeof pathname !== 'string' || pathname.length > 512) return null;
+  if (isPrivateCachePath(pathname)) return null;
+  for (const [pattern, fresh, stale, independent, kv] of SEMI_STATIC) {
+    if (pattern.test(pathname)) {
+      return { freshSeconds: fresh, staleSeconds: stale,
+        countryIndependent: independent, kv };
+    }
+  }
+  return null;
+}
+
+// KV key for one semi-static variant. canonicalUrl comes from
+// normalizeCacheKey (sorted params, tracking dropped, country
+// uppercased, header lang folded in), so country+lang+version are
+// all in the key. Oversized variants are simply not KV-cached
+// (KV keys cap at 512 bytes) instead of risking a truncated alias.
+export const SEMI_STATIC_KEY_PREFIX = 'd1cache:v1:';
+export function semiStaticCacheKey(pathname, canonicalUrl) {
+  if (!semiStaticPolicy(pathname)) return null;
+  if (typeof canonicalUrl !== 'string') return null;
+  let url;
+  try { url = new URL(canonicalUrl); } catch { return null; }
+  if (url.pathname !== pathname) return null;
+  const key = `${SEMI_STATIC_KEY_PREFIX}${pathname}${url.search}`;
+  return key.length <= 450 ? key : null;
+}
+
+// KV/memory prefixes an admin mutation must drop. Deleting every
+// country/lang variant of the affected pathname is deliberate: the
+// variant count is small, refill is one origin read per variant,
+// and a missed variant would serve pre-edit taxonomy for hours.
+export function semiStaticInvalidationPrefixes(method, pathname) {
+  const m = typeof method === 'string' ? method.toUpperCase() : '';
+  if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return [];
+  if (typeof pathname !== 'string') return [];
+  const p = SEMI_STATIC_KEY_PREFIX;
+  if (/^\/api\/locations\/admin\b/.test(pathname)) {
+    return [`${p}/api/locations/`];
+  }
+  if (pathname === '/api/admin/theme'
+      || pathname === '/api/admin/controls/theme') {
+    return [`${p}/api/meta/theme`];
+  }
+  if (pathname === '/api/admin/feature-flags'
+      || pathname === '/api/admin/controls/feature_flags') {
+    return [`${p}/api/meta/feature-flags`];
+  }
+  if (pathname === '/api/admin/controls/site_banner') {
+    return [`${p}/api/site/banner`];
+  }
+  if (pathname === '/api/admin/seo' || pathname.startsWith('/api/admin/seo/')) {
+    return [`${p}/api/static-pages/`];
+  }
+  if (TAXONOMY_MUTATION.test(pathname)) {
+    return [`${p}/api/meta/categories`, `${p}/api/meta/countries`,
+      `${p}/api/meta/catalog/`, `${p}/api/locations/`];
+  }
+  return [];
+}
+
+// D1 free-plan daily cap classification. When the cap is hit every
+// D1 statement throws; surfacing that as a raw 500 internal_error
+// (especially on login) reads as a broken site and invites retry
+// storms. Recognize only limit/quota-shaped messages -- a generic
+// DB error must stay an honest 500, never a fake "try tomorrow".
+const D1_LIMIT_RE = /(exceed\w*[^.]{0,80}(limit|quota|rows?\s*read|reads?\b)|daily[^.]{0,40}(limit|quota|cap)|rows?\s*read[^.]{0,40}(limit|exceed)|too many (requests|reads)|rate.?limit|quota[^.]{0,40}(exceed|exhaust))/i;
+export function isD1LimitError(err) {
+  try {
+    const parts = [];
+    if (typeof err === 'string') parts.push(err);
+    else if (err && typeof err === 'object') {
+      for (const key of ['message', 'code', 'name']) {
+        const v = err[key];
+        if (typeof v === 'string') parts.push(v);
+      }
+      const cause = err.cause;
+      if (cause && typeof cause === 'object'
+          && typeof cause.message === 'string') parts.push(cause.message);
+    }
+    const text = parts.join(' ').slice(0, 1024);
+    return text.length > 0 && D1_LIMIT_RE.test(text);
+  } catch { return false; }
+}
+
+// Seconds until the next UTC midnight (D1 daily counters reset
+// then), clamped so Retry-After is always sane.
+export function d1LimitRetryAfterSeconds(nowMs) {
+  const now = typeof nowMs === 'number' && Number.isFinite(nowMs)
+    ? nowMs : Date.now();
+  const d = new Date(now);
+  const next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(),
+    d.getUTCDate() + 1);
+  return Math.min(86400, Math.max(60, Math.ceil((next - now) / 1000)));
 }

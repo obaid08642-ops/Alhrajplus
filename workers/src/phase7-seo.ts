@@ -17,6 +17,7 @@ import { catalogPayload, carModels, phoneModels, legacyMapPayload } from './grou
 import { enqueueJobWake } from './queue-messages.ts';
 import { mediaPublicUrl } from './media.mjs';
 import { isMissingDemoColumn } from './demo-guard.ts';
+import { STATIC_PAGES_CONTENT } from './static-pages-content.ts';
 
 type Row = Record<string, unknown>;
 export const PHASE7_ROUTES = [
@@ -936,15 +937,46 @@ async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: stri
       // Canonical country home is /{cc} (no trailing slash); /{cc}/
       // 301-redirects there, and sitemap locs must not redirect.
       { loc: canon(c, ''), lastmod: null },
+      // Public legal/static pages are indexable per country
+      // (/{cc}/terms etc., hreflang alternates at the edge) but were
+      // missing from every sitemap, so crawlers only found them via
+      // footer links. lastmod = the legal text update date shown on
+      // the pages themselves (2026-12-30).
+      ...['terms', 'privacy', 'refunds', 'safety', 'about', 'contact']
+        .map((slug) => ({ loc: canon(c, `/${slug}`),
+          lastmod: Date.UTC(2026, 11, 30) })),
+      // Country deals is indexable with hreflang alternates yet was
+      // in no sitemap at all (discovery audit 2027-01-01).
+      { loc: canon(c, '/deals'), lastmod: null },
       ...slugUrls(cats, '/category'), ...slugUrls(cities, '/city'), ...slugUrls(guides, '/guides'),
     ];
     return textResponse(request, c, urlset(urls), 'application/xml; charset=utf-8');
   }
+  if (kind === 'global') {
+    // Indexable global pages (canonical unprefixed) were in no
+    // sitemap: every country static.xml lists only its own URLs.
+    // One global map, linked from the root index, lists them once.
+    const paths = ['/', '/deals', '/auctions', '/free', '/entities',
+      '/download', '/about', '/contact', '/safety', '/terms',
+      '/privacy', '/refunds'];
+    return textResponse(request, c, urlset(paths.map((path) => ({
+      loc: c.base + (path === '/' ? '/' : path), lastmod: null,
+    }))), 'application/xml; charset=utf-8');
+  }
   if (kind === 'listings-index') {
     // Shard page N indexes listings sitemaps (N-1)*1000+1 .. N*1000.
+    // Bound by the real page count: an out-of-range shard used to
+    // mint 1,000 phantom sitemap URLs with a 200.
+    const n = await c.db.prepare(
+      `SELECT COUNT(*) AS n FROM listings l WHERE l.country_code = ? AND ${ACTIVE}`,
+    ).bind(c.country, Date.now()).first<Row>();
+    const count = countOf(n);
+    if (count === null) throw new Error('db_shape');
+    const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
     const start = (pageNo - 1) * PAGE_SIZE + 1;
+    if (start > pages) return notFoundPage();
     const maps: string[] = [];
-    for (let i = start; i < start + PAGE_SIZE; i += 1) {
+    for (let i = start; i < Math.min(start + PAGE_SIZE, pages + 1); i += 1) {
       maps.push(`${c.base}/${c.country.toLowerCase()}/sitemaps/listings/${i}.xml`);
     }
     return textResponse(request, c, sitemapIndexBody(maps), 'application/xml; charset=utf-8');
@@ -958,6 +990,9 @@ async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: stri
       `WHERE l.country_code = ? AND ${ACTIVE} GROUP BY loc.slug, c.slug HAVING COUNT(*) >= ? ` +
       'ORDER BY n DESC, loc.slug ASC, c.slug ASC LIMIT ? OFFSET ?',
     ).bind(c.country, Date.now(), min, PAGE_SIZE, (pageNo - 1) * PAGE_SIZE).all<Row>());
+    // Empty page past the first is a true 404, not a 200 empty
+    // urlset crawlers keep refetching (page 1 stays: index links it).
+    if (pageNo > 1 && !results.length) return notFoundPage();
     return textResponse(request, c, urlset(results
       .filter((r) => slugOk(String(r.city_slug ?? '')) && slugOk(String(r.category_slug ?? '')))
       .map((r) => ({
@@ -981,6 +1016,7 @@ async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: stri
       'AND (l.expires_at IS NULL OR l.expires_at > ?)) ' +
       'ORDER BY us.updated_at DESC, us.store_slug ASC LIMIT ? OFFSET ?',
     ).bind(c.country, Date.now(), PAGE_SIZE, (pageNo - 1) * PAGE_SIZE).all<Row>());
+    if (pageNo > 1 && !stores.length) return notFoundPage();
     return textResponse(request, c, urlset(stores
       .filter((r) => /^[\p{L}\p{N}][\p{L}\p{N}_-]{1,119}$/u.test(String(r.slug ?? '')))
       .map((r) => ({
@@ -991,6 +1027,7 @@ async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: stri
   const results = rowsOf(await c.db.prepare(
     `SELECT id, slug, updated_at FROM listings l WHERE l.country_code = ? AND ${ACTIVE} ORDER BY l.sort_at DESC, l.id DESC LIMIT ? OFFSET ?`,
   ).bind(c.country, Date.now(), PAGE_SIZE, (pageNo - 1) * PAGE_SIZE).all<Row>());
+  if (pageNo > 1 && !results.length) return notFoundPage();
   // Image sitemap entries: ready photos of exactly this page's
   // listings, one batched query, public URLs only when configured.
   const imagesByListing = new Map<string, string[]>();
@@ -2237,13 +2274,14 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     // instead of silently serving the default country (EG) only, which
     // hid the other six countries from root-sitemap discovery.
     if (!c.explicit) {
-      const maps = SUPPORTED_COUNTRIES.map((cc) => `${c.base}/${cc.toLowerCase()}/sitemap.xml`);
+      const maps = [`${c.base}/sitemaps/global.xml`,
+        ...SUPPORTED_COUNTRIES.map((cc) => `${c.base}/${cc.toLowerCase()}/sitemap.xml`)];
       return textResponse(request, c, sitemapIndexBody(maps), 'application/xml; charset=utf-8');
     }
     return sitemapIndex(request, c);
   }
-  let m = seg(/^\/(?:api\/)?sitemaps\/(static)\.xml$/);
-  if (m) { if (!get) return methodNotAllowed(['GET', 'HEAD']); return sitemapPart(request, c, 'static', '1'); }
+  let m = seg(/^\/(?:api\/)?sitemaps\/(static|global)\.xml$/);
+  if (m) { if (!get) return methodNotAllowed(['GET', 'HEAD']); return sitemapPart(request, c, m[0], '1'); }
   m = seg(/^\/(?:api\/)?sitemaps\/(listings|landings|listings-index|sellers)\/(\d+)\.xml$/);
   if (m) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
@@ -2632,16 +2670,56 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
   m = seg(/^\/api\/static-pages\/([^/]+)$/);
   if (m) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
-    if (!c.db) return dbNotConfigured();
     if (!slugOk(m[0])) return notFoundPage();
-    const p = await c.db.prepare('SELECT * FROM seo_static_pages WHERE country_code = ? AND slug = ?')
-      .bind(c.country, m[0]).first<Row>().catch(() => null);
-    if (!isRow(p) || p.country_code !== c.country || p.slug !== m[0]) return notFoundPage();
-    const pTitle = boundedStr(p.title, 300); const pBody = boundedStr(p.body, 20000);
-    if (!pTitle || pBody === null) return notFoundPage();
-    return json({ country_code: c.country, slug: m[0], title: pTitle, body: pBody,
-      updated_at: safeDate(p.updated_at) },
-      200, publicCacheHeaders(c.country, c.explicit));
+    // Complete legal/static text ships in code (generated from the
+    // web pages by tools/sync_static_pages.py): the DB table only
+    // ever held the refunds row, so terms/privacy/safety/about/
+    // contact 404'd and mobile rendered a one-line summary instead
+    // of the policy. A country DB row still wins for Arabic when it
+    // is at least as complete as the code copy (country override);
+    // a stale/short/foreign row never truncates the policy, and
+    // ?lang=en serves the English rendering of the same text.
+    const langRaw = (singleParam(url, 'lang') ?? '').trim().toLowerCase();
+    const isEn = langRaw === 'en' || langRaw.startsWith('en-') ||
+      langRaw.startsWith('en_');
+    const code = Object.hasOwn(STATIC_PAGES_CONTENT, m[0])
+      ? STATIC_PAGES_CONTENT[m[0]] : null;
+    let dbTitle: string | null = null;
+    let dbBody: string | null = null;
+    let dbUpdated: unknown = null;
+    if (c.db) {
+      const p = await c.db.prepare('SELECT * FROM seo_static_pages WHERE country_code = ? AND slug = ?')
+        .bind(c.country, m[0]).first<Row>().catch(() => null);
+      if (isRow(p) && p.country_code === c.country && p.slug === m[0]) {
+        dbTitle = boundedStr(p.title, 300);
+        // Body keeps paragraph breaks: boundedStr/stripBad removes
+        // \n with the other C0 controls, which collapsed the whole
+        // policy into one block (and made a complete DB row measure
+        // shorter than the code copy).
+        dbBody = typeof p.body === 'string'
+          ? p.body.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+              .slice(0, 20000)
+          : null;
+        dbUpdated = p.updated_at;
+        if (!dbTitle || !dbBody) { dbTitle = null; dbBody = null; }
+      }
+    }
+    if (!code && !dbBody) {
+      if (!c.db) return dbNotConfigured();
+      return notFoundPage();
+    }
+    if (isEn && code) {
+      return json({ country_code: c.country, slug: m[0], lang: 'en',
+        title: code.title_en, body: code.body_en,
+        updated_at: safeDate(dbUpdated) },
+        200, publicCacheHeaders(c.country, c.explicit, 'taxonomy'));
+    }
+    const useDb = !!dbBody && (!code || dbBody.length >= code.body.length);
+    return json({ country_code: c.country, slug: m[0], lang: 'ar',
+      title: useDb ? dbTitle : code!.title,
+      body: useDb ? dbBody : code!.body,
+      updated_at: safeDate(dbUpdated) },
+      200, publicCacheHeaders(c.country, c.explicit, 'taxonomy'));
   }
   if (path.startsWith('/api/market/')) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
@@ -2881,6 +2959,39 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     return jsonNoStore({ configured: true, queued: urls.length, submitted, error: lastError, country_code: rawCc,
       ...parity, indexnow_event_id: eventId });
   }
+  if (path === '/api/seo/public-settings') {
+    // Allowlisted admin SEO settings for the edge shell rewrite
+    // (country home/deals). Only stored string values within caps;
+    // anything else reads null so the shell keeps its built-in head.
+    if (!get) return methodNotAllowed(['GET', 'HEAD']);
+    const caps: Record<string, number> = { site_title: 200,
+      site_description: 500, meta_keywords: 500, og_image: 500 };
+    const settings: Record<string, string | null> = {
+      site_title: null, site_description: null,
+      meta_keywords: null, og_image: null,
+    };
+    if (c.db) {
+      const row = await c.db.prepare(
+        'SELECT settings_json FROM seo_settings WHERE country_code = ?',
+      ).bind(c.country).first<Row>().catch(() => null);
+      if (isRow(row) && typeof row.settings_json === 'string' &&
+          row.settings_json.length <= 20000) {
+        try {
+          const parsed: unknown = JSON.parse(row.settings_json);
+          if (isRow(parsed)) {
+            for (const k of Object.keys(caps)) {
+              const v = parsed[k];
+              if (typeof v === 'string' && v.trim() &&
+                  v.length <= caps[k]! &&
+                  !/[\u0000-\u001f\u007f]/.test(v)) settings[k] = v;
+            }
+          }
+        } catch { /* poisoned settings read as unset */ }
+      }
+    }
+    return json({ country_code: c.country, settings }, 200,
+      publicCacheHeaders(c.country, c.explicit));
+  }
   if (path === '/api/admin/seo') {
     const admin = await requireAdmin(request, env, url);
     if ('error' in admin) return admin.error;
@@ -2936,7 +3047,16 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
         const out = await generateSnapshots(env, admin.country, c.base, 500);
         return jsonNoStore({ country_code: admin.country, ...out });
       }
-      const settings = isRow(body.settings) ? body.settings : null;
+      // Panel historically posted the fields flat while this handler
+      // required {settings}: every save 400'd. Accept both shapes,
+      // allowlisted keys only either way.
+      const flat: Row = {};
+      for (const k of ['site_title', 'site_description', 'meta_keywords',
+        'og_image', 'robots_txt']) {
+        if (body[k] !== undefined) flat[k] = body[k];
+      }
+      const settings = isRow(body.settings) ? body.settings
+        : Object.keys(flat).length ? flat : null;
       if (!settings) return errorJson(400, 'settings_invalid', 'settings_invalid');
       const settingsJson = JSON.stringify(settings);
       const badKey = (v: unknown, depth: number): boolean => {

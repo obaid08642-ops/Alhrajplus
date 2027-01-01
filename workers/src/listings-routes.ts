@@ -13,7 +13,7 @@ import {
   DEMO_LISTING_CODE, isDemoListing, isMissingDemoColumn,
 } from './demo-guard.ts';
 import type { Env } from './env.ts';
-import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
+import { json, jsonNoStore, errorJson, methodNotAllowed, d1LimitOrInternal } from './http.ts';
 import { CACHE_TIERS } from './public-cache.mjs';
 import { authenticateRequest } from './auth-routes.ts';
 import { optionRowsToEntries } from './groupc.mjs';
@@ -389,11 +389,10 @@ async function stampDemoFlags(
     .filter((id) => cleanId(id) !== null))].slice(0, 100);
   if (!ids.length) return;
   try {
-    const marks = ids.map(() => '?').join(',');
     const found = await db.prepare(
       'SELECT id, is_demo FROM listings WHERE country_code = ? ' +
-      `AND id IN (${marks})`,
-    ).bind(country, ...ids).all<{ id: string; is_demo: unknown }>();
+      'AND id IN (SELECT value FROM json_each(?))',
+    ).bind(country, JSON.stringify(ids)).all<{ id: string; is_demo: unknown }>();
     const demo = new Map<string, number>();
     for (const r of safeRows<{ id: unknown; is_demo: unknown }>(
       found?.results)) {
@@ -512,7 +511,7 @@ export function resolveRequestCountry(request: Request, url: URL, env: Env): Cou
 export function publicCacheHeaders(
   country: string,
   explicit: boolean,
-  tier: 'listings' | 'taxonomy' = 'listings',
+  tier: 'listings' | 'taxonomy' | 'meta' = 'listings',
 ): Record<string, string> {
   if (typeof country !== 'string' || !COUNTRY_RE.test(country)) {
     return { 'cache-control': 'private, max-age=60' };
@@ -681,7 +680,9 @@ async function sellerResponseMedians(
     .slice(0, 100);
   const out = new Map<string, { median_minutes: number; samples: number }>();
   if (!ids.length) return out;
-  const ph = ids.map(() => '?').join(', ');
+  // json_each throughout: seller ids cap at 100, counterparts at
+  // 500, conversations at 1000 -- every per-id IN list here blew
+  // D1's 100-parameter cap (fastest_response sort 500'd at scale).
   const participants = safeRows<{ conversation_id: string; user_id: string }>(
     (await db.prepare(
       'SELECT cp.conversation_id, cp.user_id ' +
@@ -689,8 +690,8 @@ async function sellerResponseMedians(
       'JOIN conversations c ON c.id = cp.conversation_id ' +
       'WHERE c.country_code = ? AND cp.conversation_id IN (' +
       'SELECT conversation_id FROM conversation_participants ' +
-      `WHERE user_id IN (${ph})) LIMIT 5000`,
-    ).bind(country, ...ids).all()).results)
+      'WHERE user_id IN (SELECT value FROM json_each(?))) LIMIT 5000',
+    ).bind(country, JSON.stringify(ids)).all()).results)
     .filter((r) => cleanId(r.conversation_id) !== null &&
       cleanId(r.user_id) !== null);
   const byConvo = new Map<string, string[]>();
@@ -704,17 +705,17 @@ async function sellerResponseMedians(
   const excluded = new Set<string>();
   let blockedPairs = new Set<string>();
   if (counterpartIds.length) {
-    const cph = counterpartIds.map(() => '?').join(', ');
     const bad = safeRows<{ id: string }>((await db.prepare(
-      'SELECT id FROM users WHERE id IN (' + cph + ') AND ' +
+      'SELECT id FROM users WHERE id IN (SELECT value FROM json_each(?)) AND ' +
       "(status <> 'active' OR deleted_at IS NOT NULL OR country_code <> ?)",
-    ).bind(...counterpartIds, country).all()).results);
+    ).bind(JSON.stringify(counterpartIds), country).all()).results);
     for (const row of bad) if (cleanId(row.id) !== null) excluded.add(row.id);
     const blocks = safeRows<{ blocker_id: string; blocked_id: string }>(
       (await db.prepare(
         'SELECT blocker_id, blocked_id FROM blocks WHERE country_code = ? ' +
-        `AND (blocker_id IN (${ph}) OR blocked_id IN (${ph})) LIMIT 1000`,
-      ).bind(country, ...ids, ...ids).all()).results);
+        'AND (blocker_id IN (SELECT value FROM json_each(?)) ' +
+        'OR blocked_id IN (SELECT value FROM json_each(?))) LIMIT 1000',
+      ).bind(country, JSON.stringify(ids), JSON.stringify(ids)).all()).results);
     // A blocked pair poisons only that pair's conversation, handled
     // per seller below via blockedPairs.
     blockedPairs = new Set(blocks
@@ -724,15 +725,15 @@ async function sellerResponseMedians(
   }
   const keptIds = [...byConvo.keys()].slice(0, 1000);
   if (!keptIds.length) return out;
-  const kph = keptIds.map(() => '?').join(', ');
   const messages = safeRows<{
     conversation_id: string; sender_id: string; created_at: number;
   }>((await db.prepare(
     'SELECT conversation_id, sender_id, created_at FROM messages ' +
-    `WHERE country_code = ? AND conversation_id IN (${kph}) ` +
+    'WHERE country_code = ? AND conversation_id IN ' +
+    '(SELECT value FROM json_each(?)) ' +
     'AND deleted_for_all_at IS NULL ORDER BY created_at ASC, id ASC ' +
     'LIMIT 20000',
-  ).bind(country, ...keptIds).all()).results)
+  ).bind(country, JSON.stringify(keptIds)).all()).results)
     .filter((m) => cleanId(m.conversation_id) !== null &&
       cleanId(m.sender_id) !== null &&
       typeof m.created_at === 'number' && Number.isFinite(m.created_at));
@@ -6750,9 +6751,10 @@ function categoryNode(
   lang: string,
   optionMap: DbOptionMap = new Map(),
   parentSlug = '',
+  summary = false,
 ): Record<string, unknown> {
   let schema: Record<string, unknown> = {};
-  if (typeof r.attrs_schema_json === 'string') {
+  if (!summary && typeof r.attrs_schema_json === 'string') {
     try {
       const parsed: unknown = JSON.parse(r.attrs_schema_json);
       if (isPlainObj(parsed)) schema = parsed;
@@ -6767,7 +6769,10 @@ function categoryNode(
   // Taxonomy field contract over the DB seed snapshot: scoping/
   // required/prominence from taxonomy.py, so a stale union schema
   // can never ask a car for boat/truck/rental/service fields.
-  const fields = applyTaxonomyScope(
+  // Summary nodes carry no fields at all: applyTaxonomyScope would
+  // otherwise synthesize the full field contract from taxonomy.py
+  // even with an empty schema, defeating the summary payload.
+  const fields = summary ? [] : applyTaxonomyScope(
     rawFields as Record<string, unknown>[], categorySlug,
     parentSlug ? slug : '',
     typeof r.country_code === 'string' ? r.country_code : '')
@@ -6806,9 +6811,18 @@ async function metaCategories(
   }
   const langRaw = url.searchParams.get('lang') ?? 'ar';
   const lang = /^[a-z]{2}(-[A-Za-z]{2})?$/.test(langRaw) ? langRaw.slice(0, 2) : 'ar';
+  // view=summary (home grid / interests / waitlist callers, D1 read
+  // budget 2027-01-01): tree + names + icon only. The full view also
+  // loads every select/multi/year/manual taxonomy option for the
+  // country (2,266 rows returned, ~20k scanned pre-0082 index) to
+  // enrich posting/filter fields summary callers never read; the
+  // parameter existed in clients but the server ignored it, so the
+  // home page paid the full posting-form cost on every origin hit.
+  const summary = url.searchParams.get('view') === 'summary';
   const { results } = await db.prepare(
     'SELECT id, country_code, parent_id, slug, name_ar, name_en, icon, ' +
-    'sort_order, attrs_schema_json FROM categories ' +
+    'sort_order' + (summary ? '' : ', attrs_schema_json') +
+    ' FROM categories ' +
     'WHERE country_code = ? AND is_active = 1 ' +
     'ORDER BY parent_id ASC, sort_order ASC, slug ASC LIMIT 2000',
   ).bind(country).all<Record<string, unknown>>();
@@ -6824,7 +6838,9 @@ async function metaCategories(
       (r.icon === null || r.icon === undefined ||
         (typeof r.icon === 'string' && r.icon.length <= 128)) &&
       optFinite(r.sort_order));
-  const optionMap = await loadDbOptionMap(db, country, lang);
+  const optionMap = summary
+    ? new Map<string, Array<Record<string, unknown>>>()
+    : await loadDbOptionMap(db, country, lang);
   const slugById = new Map<string, string>();
   for (const r of rows) {
     if (r.parent_id == null && typeof r.slug === 'string') {
@@ -6835,7 +6851,8 @@ async function metaCategories(
   for (const r of rows) {
     const parentSlug = r.parent_id != null
       ? slugById.get(String(r.parent_id)) ?? '' : '';
-    byId.set(String(r.id), categoryNode(r, lang, optionMap, parentSlug));
+    byId.set(String(r.id),
+      categoryNode(r, lang, optionMap, parentSlug, summary));
   }
   const roots: Record<string, unknown>[] = [];
   for (const r of rows) {
@@ -6860,7 +6877,8 @@ async function metaCategories(
   }
   return json(
     { items, country,
-      options_source: optionMap.size ? 'db' : 'fallback' },
+      options_source: summary ? 'summary'
+        : optionMap.size ? 'db' : 'fallback' },
     200,
     publicCacheHeaders(country, explicit, 'taxonomy'),
   );
@@ -7142,9 +7160,10 @@ export async function handleListingsRoute(
 ): Promise<Response | null> {
   try {
     return await dispatchListingsRoute(request, env, url);
-  } catch {
+  } catch (err) {
     // DB/helper throws are contained: 500 JSON, no internal leak.
-    return internalError();
+    // A D1 daily-limit throw is a clean 503 + Retry-After instead.
+    return d1LimitOrInternal(err);
   }
 }
 

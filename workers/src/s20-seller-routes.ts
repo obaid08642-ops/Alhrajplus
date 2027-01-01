@@ -151,7 +151,7 @@ async function sellerLeads(
   const owner = scope.ownerId;
   const lf = listingId ? ' AND l.id = ?' : '';
   const lb: unknown[] = listingId ? [listingId] : [];
-  const fetchCap = Math.min(300, offsetRaw + limitRaw + 100);
+  const fetchCap = Math.min(2000, offsetRaw + limitRaw + 1000);
   let batches: Row[][];
   try {
     const q = (sql: string, binds: unknown[]) =>
@@ -247,7 +247,8 @@ async function sellerLeads(
       unread: intOf(r.unread),
       created_at: r.created_at as number,
     }));
-  let merged = mergeLeads(raw as unknown as Row[], 500) as unknown as typeof raw;
+  let merged = mergeLeads(raw as unknown as Row[],
+    offsetRaw + limitRaw + 1000) as unknown as typeof raw;
   // Seller triage state (pre-0065: every lead is honestly 'new').
   const states = new Map<string, Row>();
   try {

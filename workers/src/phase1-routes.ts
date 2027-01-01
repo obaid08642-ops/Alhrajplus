@@ -36,6 +36,7 @@ import {
   createOtpChallenge,
 } from './auth.mjs';
 import { cookieValue, ACCESS_COOKIE } from './auth-cookies.mjs';
+import { isDbUnavailableError, serviceBusyResponse } from './service-busy.mjs';
 
 type Body = Record<string, unknown>;
 // --- Malformed-input containment helpers (2026-12-22 hardening) ---
@@ -441,6 +442,17 @@ function socialDeps(env: Env, d: SessionAccountDeps) {
         throw err;
       }
     },
+    // Outage counterpart: when D1 fails AFTER the nonce claim, the
+    // callback releases the claim so the same state can complete
+    // once the service recovers instead of dying as state_replayed.
+    releaseStateNonce: async (args: {
+      provider: string; nonce: string;
+    }) => {
+      const hash = await sha256Hex(`${args.provider}:${args.nonce}`);
+      await env.DB!.prepare(
+        'DELETE FROM oauth_state_nonces WHERE nonce_hash = ?',
+      ).bind(hash).run();
+    },
     findIdentityUser: async (provider: SocialProfile['provider'], subject: string) => {
       const idn: unknown = await d.store.getIdentityByProviderSubject(provider, subject);
       if (idn === null || idn === undefined) return null;
@@ -567,16 +579,18 @@ async function handleNative(
   if (plan.action === 'conflict' || plan.action === 'reject') {
     return errorJson(409, plan.code, plan.code);
   }
+  // One-time replay claim for BOTH providers: a stolen native
+  // id_token must not be replayable until its exp (~1h). A D1
+  // outage after the claim releases it (below) so the same token
+  // can complete once the service recovers.
+  const replayHash = await sha256Hex(provider + '-native:' + tokenRaw);
   {
-    // One-time replay claim for BOTH providers: a stolen native
-    // id_token must not be replayable until its exp (~1h).
-    const hash = await sha256Hex(provider + '-native:' + tokenRaw);
     let replay: unknown;
     try {
       replay = await env.DB!.prepare(
         `INSERT INTO native_token_replays (token_hash, provider, subject, expires_at, created_at)
          VALUES (?, ?, ?, ?, ?)`,
-      ).bind(hash, provider, profile.subject, Date.now() + 24 * 60 * 60 * 1000,
+      ).bind(replayHash, provider, profile.subject, Date.now() + 24 * 60 * 60 * 1000,
         Date.now()).run();
     } catch (err) {
       // Only a unique conflict is a replay; a store outage masked as
@@ -584,10 +598,12 @@ async function handleNative(
       if (/unique|constraint/i.test(String((err as Error)?.message ?? err))) {
         return errorJson(401, 'token_already_used', 'token_already_used');
       }
+      if (isDbUnavailableError(err)) throw err;
       fail(500, 'internal_error');
     }
     requireChanges(replay, 1);
   }
+  try {
   let user: UserRow | null = null;
   if (plan.action === 'create_user') user = await createSocialUser(env, plan);
   else {
@@ -600,7 +616,21 @@ async function handleNative(
   }
   await touchIdentity(env, user.id, profile);
   const gate = await mfaGateResponse(env, env.DB!, user);
-  if (gate) return gate;
+  if (gate) {
+    // Busy gate = no session and no MFA challenge was issued, so
+    // the replay claim must not burn the token either.
+    if (gate.status === 503) {
+      const gateBody: unknown = await gate.clone().json().catch(() => null);
+      if (isRow(gateBody) && gateBody.code === 'service_busy') {
+        try {
+          await env.DB!.prepare(
+            'DELETE FROM native_token_replays WHERE token_hash = ?',
+          ).bind(replayHash).run();
+        } catch { /* best effort on a sick DB */ }
+      }
+    }
+    return gate;
+  }
   const issued: unknown = await issueSession(d, { user, nowMs: Date.now(),
     ...(provider === 'apple' ? { platform: 'ios' } : {}) });
   if (!isRow(issued) || !cleanText(issued.access_token, 1, 8192)) {
@@ -611,6 +641,16 @@ async function handleNative(
     user: { id: user.id, country_code: user.country_code,
       display_name: user.display_name, email: user.email,
       phone_e164: user.phone_e164, role: user.role, status: user.status } });
+  } catch (err) {
+    if (isDbUnavailableError(err)) {
+      try {
+        await env.DB!.prepare(
+          'DELETE FROM native_token_replays WHERE token_hash = ?',
+        ).bind(replayHash).run();
+      } catch { /* best effort on a sick DB */ }
+    }
+    throw err;
+  }
 }
 
 interface MfaRow {
@@ -1073,6 +1113,9 @@ async function issueForUser(env: Env, d: SessionAccountDeps, user: UserRow): Pro
   const gate: unknown = await mfaGateBody(env, env.DB!, checked);
   if (gate) {
     if (!isRow(gate)) fail(500, 'internal_error');
+    // A D1 outage at the MFA gate is a real 503 busy response,
+    // not a 200 payload clients could misread as a session state.
+    if (gate.code === 'service_busy') return serviceBusyResponse();
     return jsonNoStore(gate, 200);
   }
   const issued: unknown = await issueSession(d, { user: checked, nowMs: Date.now() });
@@ -1445,7 +1488,11 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
         ).bind(crypto.randomUUID(), user.id, user.id, email, pwHash,
           mode === 'local_pbkdf2' ? 'pbkdf2-sha256' : 'external', now, now),
       ]);
-    } catch { return errorJson(409, 'email_already_registered', 'email_already_registered'); }
+    } catch (err) {
+      // A D1 outage is not an already-registered verdict.
+      if (isDbUnavailableError(err)) throw err;
+      return errorJson(409, 'email_already_registered', 'email_already_registered');
+    }
     requireBatch(regBatch, [1, 1]);
     // Bind the referral at signup itself (not only via the client's
     // follow-up /referral/open, whose failure used to lose it). The
@@ -1486,6 +1533,7 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
   if (loginById.over || loginByIp.over) {
     return errorJson(429, 'rate_limited', 'rate_limited', { retry_after_seconds: 900 });
   }
+  try {
   const userRaw: unknown = await d.store.findUserByEmail(email);
   const user = validUser(userRaw);
   const identity = user && normalizeEmail(user.email) === email
@@ -1524,7 +1572,19 @@ async function handleLegacyAuth(request: Request, env: Env, path: string, method
     'DELETE FROM auth_rate_events WHERE id = ?',
   ).bind(loginByIp.id).run();
   if (metaChanges(clearedIp) === null) fail(500, 'internal_error');
-  return issueForUser(env, d, user);
+  return await issueForUser(env, d, user);
+  } catch (err) {
+    // D1 outage after the reservations landed: this was never a
+    // failed guess, so the reservations must not count toward the
+    // lockout. Delete exactly this attempt's two rows.
+    if (isDbUnavailableError(err)) {
+      try {
+        await db.prepare('DELETE FROM auth_rate_events WHERE id IN (?, ?)')
+          .bind(loginById.id, loginByIp.id).run();
+      } catch { /* best effort on a sick DB */ }
+    }
+    throw err;
+  }
 }
 
 // Phone verification (S09): the proof must prove THE NUMBER ITSELF.
@@ -2308,6 +2368,10 @@ export async function handlePhase1Request(
       catch { return ''; } })();
     if (!path.startsWith('/api/auth/') && path !== '/api/users/me/kyc' &&
         path !== '/api/verify/phone') return null;
+    // D1 outage / daily read limit during sign-in is a temporary
+    // busy state (503 + Retry-After + localized message), never a
+    // raw 500 and never a wrong-credentials verdict.
+    if (isDbUnavailableError(e)) return serviceBusyResponse();
     return errorJson(500, 'internal_error', 'internal_error');
   }
 }

@@ -8,6 +8,9 @@
 // unbounded or bidi/control text back to the client. Valid inputs keep
 // byte-identical behavior.
 import { errorBody } from './logic.mjs';
+import {
+  d1LimitRetryAfterSeconds, isD1LimitError,
+} from './public-cache.mjs';
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' } as const;
 
@@ -171,4 +174,28 @@ export function notImplemented(phase: number, feature: string): Response {
     phase: safePhase,
     feature: safeFeature,
   });
+}
+
+/**
+ * D1 daily-limit degradation (2027-01-01): when the free-plan rows
+ * cap is exhausted every statement throws, and a raw 500
+ * internal_error on login/browse reads as a broken site. Answer a
+ * clean 503 with a localized message and Retry-After until the UTC
+ * reset instead. Non-limit errors keep the honest generic 500.
+ */
+export function d1LimitResponse(): Response {
+  const retry = d1LimitRetryAfterSeconds();
+  return json({
+    detail: 'service_temporarily_unavailable',
+    code: 'd1_daily_limit',
+    message_ar: 'الخدمة مشغولة مؤقتًا بسبب حد الاستخدام اليومي، حاول مرة أخرى لاحقًا.', // i18n-allow: localized API error payload
+    message_en: 'The service is temporarily busy due to the daily usage limit; please try again later.',
+    retry_after_seconds: retry,
+  }, 503, { 'cache-control': 'no-store', 'retry-after': String(retry) });
+}
+
+export function d1LimitOrInternal(err: unknown): Response {
+  return isD1LimitError(err)
+    ? d1LimitResponse()
+    : errorJson(500, 'internal_error', 'internal_error');
 }

@@ -173,7 +173,7 @@ export function mergeLeads(leads, limit = 100) {
     if (!prev || lead.created_at > prev.created_at) byKey.set(lead.lead_key, lead);
   }
   const cap = Number.isSafeInteger(limit)
-    ? Math.max(1, Math.min(limit, 500)) : 100;
+    ? Math.max(1, Math.min(limit, 5000)) : 100;
   return [...byKey.values()]
     .sort((a, b) => b.created_at - a.created_at ||
       (a.lead_key < b.lead_key ? -1 : 1))

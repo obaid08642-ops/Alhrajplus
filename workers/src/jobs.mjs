@@ -366,7 +366,7 @@ export function applicationDeadlinePassed(listing, nowMs = Date.now()) {
 // keys (whatsapp/email/phone) in attrs and must never be echoed.
 // ---------------------------------------------------------------------------
 export const PUBLIC_JOB_ATTRS = Object.freeze([
-  'post_type', 'company_name', 'employer_type', 'company_size',
+  'post_type', 'company_name', 'employer_type', 'company_size', 'subcategory',
   'job_title', 'industry', 'experience_level', 'application_deadline',
   'cv_required', 'salary', 'salary_min', 'salary_max', 'work_type',
   'gender_preference', 'nationality_preference',
@@ -429,6 +429,9 @@ export function employerProfileBody(input) {
     id: get(job, 'id') ?? null,
     slug: get(job, 'slug') ?? null,
     title: get(job, 'title') ?? null,
+    subcategory: publicJobAttrs(parseAttrs(job)).subcategory ?? null,
+    city: typeof get(job, 'city_name') === 'string'
+      ? maskContactInfo(get(job, 'city_name')) : null,
     city_id: get(job, 'city_id') ?? null,
     country_code: get(job, 'country_code') ?? null,
     price_minor: get(job, 'price_minor') ?? null,
@@ -450,13 +453,23 @@ export function employerProfileBody(input) {
     employer_type: get(profile, 'employer_type') ?? latestAttrs.employer_type ?? null,
     company_size: get(profile, 'company_size') ?? latestAttrs.company_size ?? null,
     sector: get(profile, 'sector') ?? null,
+    city: typeof get(input, 'city_name') === 'string'
+      ? masked(get(input, 'city_name')) : null,
     city_id: get(profile, 'city_id') ?? null,
     country_code: get(user, 'country_code') ?? null,
     account_verified: Boolean(get(user, 'email_verified_at') ||
       get(user, 'phone_verified_at')),
     member_since: get(user, 'created_at') ?? null,
     active_jobs: offers,
-    active_jobs_count: offers.length,
+    // Real total across every page, never just this page's length.
+    active_jobs_count: Number.isSafeInteger(get(input, 'jobs_total')) &&
+        get(input, 'jobs_total') >= offers.length
+      ? get(input, 'jobs_total') : offers.length,
+    jobs_limit: Number.isSafeInteger(get(input, 'jobs_limit'))
+      ? get(input, 'jobs_limit') : offers.length,
+    jobs_offset: Number.isSafeInteger(get(input, 'jobs_offset'))
+      ? get(input, 'jobs_offset') : 0,
+    jobs_has_more: get(input, 'jobs_has_more') === true,
   };
 }
 

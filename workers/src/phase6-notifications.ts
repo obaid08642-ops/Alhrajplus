@@ -520,7 +520,7 @@ const REMOVED_KIND_RE =
 const isRemovedKind = (kind: string): boolean =>
   !ALLOWED_COIN_KINDS.has(kind) &&
   (REMOVED_KIND_RE.test(kind) || /coin|referral/i.test(kind));
-function validDeepLink(v: unknown): string | null {
+export function validDeepLink(v: unknown): string | null {
   if (typeof v !== 'string' || v.length === 0 || v.length > 500) return null;
   if (/[\s\\]/.test(v) || BAD_CHARS.test(v)) return null;
   if (v.startsWith('/') && !v.startsWith('//')) {
@@ -529,7 +529,17 @@ function validDeepLink(v: unknown): string | null {
   try {
     const u = new URL(v);
     if (u.protocol !== 'https:' || u.username || u.password) return null;
-    return REMOVED_DEEP_LINK_RE.test(u.pathname) ? null : v;
+    // Own hosts only, normalized to the internal path. Any other
+    // https host used to be stored verbatim: web/mobile routers
+    // reject foreign hosts, so the tap was a dead end, and the
+    // inbox/push payload carried an arbitrary external URL under
+    // the platform's name (phishing-shaped).
+    if (!['shaary.net', 'www.shaary.net'].includes(u.hostname.toLowerCase())) {
+      return null;
+    }
+    const path = `${u.pathname}${u.search}${u.hash}`;
+    return REMOVED_DEEP_LINK_RE.test(u.pathname) ? null
+      : normalizeDeepLink(path);
   } catch { return null; }
 }
 function validTs(v: unknown): number | null {
@@ -1201,14 +1211,23 @@ export async function sweepMissedCalls(
 ): Promise<{ missed: number; notified: number }> {
   const counts = { missed: 0, notified: 0 };
   if (!validDb(db) || !Number.isSafeInteger(now) || now <= 0) return counts;
+  // Per-country probes (D1-limit slice): idx_calls_country is
+  // (country_code, state, created_at), so a state-only predicate
+  // full-scans calls every minute tick; seven index range probes
+  // read only ringing rows. Total budget stays 100 per tick.
   let rows: Row[] = [];
   try {
-    const res: unknown = await db.prepare(
-      "SELECT * FROM calls WHERE state = 'ringing' AND created_at <= ? " +
-      'ORDER BY created_at ASC LIMIT 100',
-    ).bind(now - CALL_RING_TIMEOUT_MS).all<Row>();
-    rows = isPlainObject(res) && Array.isArray(res.results)
-      ? res.results.filter(isPlainObject).slice(0, 100) : [];
+    for (const cc of ['SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'EG']) {
+      if (rows.length >= 100) break;
+      const res: unknown = await db.prepare(
+        "SELECT * FROM calls WHERE country_code = ? AND state = 'ringing' " +
+        'AND created_at <= ? ORDER BY created_at ASC LIMIT ?',
+      ).bind(cc, now - CALL_RING_TIMEOUT_MS, 100 - rows.length).all<Row>();
+      if (isPlainObject(res) && Array.isArray(res.results)) {
+        rows.push(...res.results.filter(isPlainObject));
+      }
+    }
+    rows = rows.slice(0, 100);
   } catch { return counts; }
   for (const row of rows) {
     const callId = cleanId(row.id); const calleeId = cleanId(row.callee_id);
@@ -1243,14 +1262,22 @@ export async function sweepEndedAuctions(
 ): Promise<{ ended: number; notified: number }> {
   const counts = { ended: 0, notified: 0 };
   if (!validDb(db) || !Number.isSafeInteger(now) || now <= 0) return counts;
+  // Per-country probes: idx_auctions_country_live is
+  // (country_code, status, ends_at); a status-only predicate
+  // full-scans auctions every minute tick.
   let rows: Row[] = [];
   try {
-    const res: unknown = await db.prepare(
-      "SELECT * FROM auctions WHERE status = 'live' AND ends_at <= ? " +
-      'ORDER BY ends_at ASC LIMIT 100',
-    ).bind(now).all<Row>();
-    rows = isPlainObject(res) && Array.isArray(res.results)
-      ? res.results.filter(isPlainObject).slice(0, 100) : [];
+    for (const cc of ['SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'EG']) {
+      if (rows.length >= 100) break;
+      const res: unknown = await db.prepare(
+        "SELECT * FROM auctions WHERE country_code = ? AND status = 'live' " +
+        'AND ends_at <= ? ORDER BY ends_at ASC LIMIT ?',
+      ).bind(cc, now, 100 - rows.length).all<Row>();
+      if (isPlainObject(res) && Array.isArray(res.results)) {
+        rows.push(...res.results.filter(isPlainObject));
+      }
+    }
+    rows = rows.slice(0, 100);
   } catch { return counts; }
   for (const row of rows) {
     const auctionId = cleanId(row.id); const listingId = cleanId(row.listing_id);
@@ -1258,29 +1285,45 @@ export async function sweepEndedAuctions(
     if (!auctionId || !listingId || !sellerId
         || !safeSupported(row.country_code)) continue;
     try {
+      // ends_at guard: an anti-snipe bid may have extended the
+      // auction after the SELECT above; ending it here would kill
+      // a live auction and notify a premature winner/seller.
       const flip: unknown = await db.prepare(
         "UPDATE auctions SET status = 'ended', updated_at = ? " +
-        "WHERE id = ? AND status = 'live'",
-      ).bind(now, auctionId).run();
+        "WHERE id = ? AND status = 'live' AND ends_at <= ?",
+      ).bind(now, auctionId, now).run();
       if (changesOf(flip) !== 1) continue;
       counts.ended += 1;
+      // Reload: a last-second bid (extension budget exhausted, so
+      // ends_at did not move) may have changed winner/price after
+      // the SELECT; archive + notifications must use the final row,
+      // never the stale snapshot.
+      const freshRaw: unknown = await db.prepare(
+        'SELECT * FROM auctions WHERE id = ?',
+      ).bind(auctionId).first<Row>();
+      const finalRow = isPlainObject(freshRaw)
+        && freshRaw.id === auctionId && freshRaw.status === 'ended'
+        && cleanId(freshRaw.listing_id) === listingId
+        && cleanId(freshRaw.seller_id) === sellerId
+        && freshRaw.country_code === row.country_code
+        ? freshRaw : row;
       // Archive: winner+reserve met -> sold, otherwise expired, so
       // the listing leaves public feeds with the auction (S04).
       try {
-        const price0 = safeInt(row.current_price_minor);
-        const reserve0 = safeInt(row.reserve_price_minor);
-        const sold = cleanId(row.current_winner_id) !== null
+        const price0 = safeInt(finalRow.current_price_minor);
+        const reserve0 = safeInt(finalRow.reserve_price_minor);
+        const sold = cleanId(finalRow.current_winner_id) !== null
           && (reserve0 === null || (price0 !== null && price0 >= reserve0));
         await db.prepare(
           'UPDATE listings SET status = ?, updated_at = ? WHERE id = ? ' +
           "AND country_code = ? AND status IN ('active', 'paused')",
         ).bind(sold ? 'sold' : 'expired', now, listingId,
-          row.country_code).run();
+          finalRow.country_code).run();
       } catch { /* archive best-effort beside the flip */ }
-      const country = row.country_code as string;
-      const winnerId = cleanId(row.current_winner_id);
-      const price = safeInt(row.current_price_minor);
-      const reserve = safeInt(row.reserve_price_minor);
+      const country = finalRow.country_code as string;
+      const winnerId = cleanId(finalRow.current_winner_id);
+      const price = safeInt(finalRow.current_price_minor);
+      const reserve = safeInt(finalRow.reserve_price_minor);
       const reserveMet = reserve === null
         || (price !== null && price >= reserve);
       const seller = await notifyUser(env, db, {
@@ -1798,7 +1841,12 @@ function segmentWhere(segment: Row, country: string): { sql: string; binds: unkn
       if (!ids.includes(v)) ids.push(v);
     }
     if (ids.length === 0) sql += ' AND 1 = 0';
-    else { sql += ` AND u.id IN (${ids.map(() => '?').join(',')})`; binds.push(...ids); }
+    else {
+      // json_each: segment allows 500 user_ids; per-id binds blew
+      // D1's 100-parameter cap for any segment past ~95 users.
+      sql += ' AND u.id IN (SELECT value FROM json_each(?))';
+      binds.push(JSON.stringify(ids));
+    }
   }
   return { sql, binds };
 }
@@ -2137,7 +2185,15 @@ export async function runPhase6Cron(
     try { await sweepMissedCalls(env, db, now); } catch { /* contained */ }
     try { await sweepEndedAuctions(env, db, now); } catch { /* contained */ }
     try { await processBroadcastJobs(env, db, now); } catch { /* contained */ }
-    try { await flushDeferredPushes(env, db, now); } catch { /* contained */ }
+    // Deferred-push flush scans notification_deliveries by
+    // (channel, status), which has no index until a future
+    // migration: on the minute tick run it every 5th minute
+    // (quiet-hours pushes land <=5 min after quiet end instead of
+    // <=1), cutting that full scan by 80%. Hourly/manual passes
+    // (digest enabled) always flush.
+    if (opts.digest !== false || Math.floor(now / 60_000) % 5 === 0) {
+      try { await flushDeferredPushes(env, db, now); } catch { /* contained */ }
+    }
     // Daily digest: enqueue once per country per local day (job dedupe
     // makes hourly re-runs a single lookup); minute cron drains chunks.
     if (opts.digest !== false) {

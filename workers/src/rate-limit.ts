@@ -240,6 +240,12 @@ export function abuseRateLimitFor(
     || pathname === '/api/auth/telegram/start'
     || pathname === '/api/auth/telegram/status'
   )) return { scope: 'auth-otp', limit: 30, windowMs: 60_000 };
+  // Staging-only test sign-in (D1-c): a single shared test secret
+  // is a guessing target, so its burst cap is tighter than OTP.
+  // The route 404s outside staging regardless; the cap binds first.
+  if (m === 'POST' && pathname === '/api/auth/staging/login') {
+    return { scope: 'auth-staging-login', limit: 10, windowMs: 60_000 };
+  }
   return null;
 }
 

@@ -41,6 +41,7 @@ test('GET /api/auth/providers: all false when nothing is configured', async () =
     mfa_user: false,
     sms_otp: false,
     whatsapp_otp: false,
+    staging_test_login: false,
   });
 });
 

@@ -95,7 +95,9 @@ export async function attachFullCards(
   const ids = [...new Set(cards.map((c) => cleanId(c.id))
     .filter((v): v is string => v !== null))].slice(0, 100);
   if (!ids.length) return cards;
-  const marks = ids.map(() => '?').join(',');
+  // json_each: 100 ids + country = 101 binds > D1 cap; both reads
+  // fail-soft, so a full 100-card page silently lost images/taxonomy.
+  const idsJson = JSON.stringify(ids);
   const images = new Map<string, string[]>();
   const taxonomy = new Map<string, Row>();
   // Media + taxonomy are independent: run both batched queries in
@@ -108,10 +110,10 @@ export async function attachFullCards(
       try {
         const media = await db.prepare(
           'SELECT listing_id, r2_key FROM media_assets ' +
-          `WHERE country_code = ? AND listing_id IN (${marks}) ` +
+          'WHERE country_code = ? AND listing_id IN (SELECT value FROM json_each(?)) ' +
           "AND kind = 'image' AND status = 'ready' AND deleted_at IS NULL " +
           'ORDER BY listing_id, sort_order ASC, created_at ASC LIMIT 2000',
-        ).bind(country, ...ids).all<Row>();
+        ).bind(country, idsJson).all<Row>();
         for (const m of safeRows<Row>(media?.results, 2000)) {
           if (!isPlainObj(m) || cleanId(m.listing_id) === null) continue;
           const url = mediaPublicUrl(
@@ -142,8 +144,8 @@ export async function attachFullCards(
           'AND reg.country_code = l.country_code ' +
           'LEFT JOIN locations dist ON dist.id = l.district_id ' +
           'AND dist.country_code = l.country_code ' +
-          `WHERE l.country_code = ? AND l.id IN (${marks})`,
-        ).bind(country, ...ids).all<Row>();
+          'WHERE l.country_code = ? AND l.id IN (SELECT value FROM json_each(?))',
+        ).bind(country, idsJson).all<Row>();
         for (const r of safeRows<Row>(rows?.results)) {
           if (isPlainObj(r) && cleanId(r.id) !== null) {
             taxonomy.set(r.id as string, r);

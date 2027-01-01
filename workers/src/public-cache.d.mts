@@ -19,3 +19,21 @@ export declare function localInvalidationKeys(origin: string, listingId: string)
 export declare function etagMatches(
   ifNoneMatch: string | null | undefined, etag: string,
 ): boolean;
+export interface SemiStaticPolicy {
+  freshSeconds: number;
+  staleSeconds: number;
+  countryIndependent: boolean;
+  kv: boolean;
+}
+export declare function semiStaticPolicy(
+  pathname: string,
+): SemiStaticPolicy | null;
+export declare const SEMI_STATIC_KEY_PREFIX: string;
+export declare function semiStaticCacheKey(
+  pathname: string, canonicalUrl: string,
+): string | null;
+export declare function semiStaticInvalidationPrefixes(
+  method: string, pathname: string,
+): string[];
+export declare function isD1LimitError(err: unknown): boolean;
+export declare function d1LimitRetryAfterSeconds(nowMs?: number): number;

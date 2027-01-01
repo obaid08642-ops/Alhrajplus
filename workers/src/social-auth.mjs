@@ -62,6 +62,10 @@ import {
   timingSafeEqualBytes,
 } from './auth.mjs';
 import { legacyHostOnlyClearCookies } from './auth-cookies.mjs';
+import {
+  isDbUnavailableError, SERVICE_BUSY_CODE, SERVICE_BUSY_MESSAGE_AR,
+  SERVICE_BUSY_MESSAGE_EN, SERVICE_BUSY_RETRY_AFTER_SECONDS,
+} from './service-busy.mjs';
 
 export const SOCIAL_PROVIDERS = Object.freeze(['google', 'apple', 'snapchat', 'x']);
 export const STATE_TTL_MS = 10 * 60 * 1000;
@@ -1196,8 +1200,8 @@ function jsonResponse(data, status = 200, headers = {}) {
   });
 }
 
-function errorResponse(status, code, extra = {}) {
-  return jsonResponse({ detail: code, code, ...extra }, status);
+function errorResponse(status, code, extra = {}, headers = {}) {
+  return jsonResponse({ detail: code, code, ...extra }, status, headers);
 }
 
 function resolveNowMs(deps) {
@@ -1490,6 +1494,35 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
           state: presentedState }
       : {}),
   });
+  // D1 outage / daily read limit: temporary busy state with a
+  // localized message + Retry-After, never a raw internal_error.
+  // Browser navigations carry only the code to /auth/callback,
+  // where the client maps it to the same localized message.
+  const failBusy = () => errorResponse(503, SERVICE_BUSY_CODE, {
+    provider: p,
+    detail: SERVICE_BUSY_MESSAGE_AR,
+    message_ar: SERVICE_BUSY_MESSAGE_AR,
+    message_en: SERVICE_BUSY_MESSAGE_EN,
+    retry_after_seconds: SERVICE_BUSY_RETRY_AFTER_SECONDS,
+    ...(mobileState
+      ? { mobile_redirect: mobileState.payload.mobileRedirect,
+          state: presentedState }
+      : {}),
+  }, { 'retry-after': String(SERVICE_BUSY_RETRY_AFTER_SECONDS) });
+  // Release the single-use state claim after a D1 outage so the
+  // same state can complete once the service recovers (the
+  // provider code is spent, but a fresh start is a new state --
+  // releasing only avoids a misleading state_replayed verdict).
+  let nonceClaimed = false;
+  const releaseNonce = async () => {
+    if (!nonceClaimed) return;
+    nonceClaimed = false;
+    const release = sget(d, 'releaseStateNonce');
+    if (typeof release !== 'function') return;
+    try {
+      await release({ provider: p, nonce: stateResult.payload.nonce });
+    } catch { /* best effort on a sick DB */ }
+  };
   if (params.has('error')) {
     const providerError = sanitizedProviderError({ error: params.get('error') });
     return fail(400, 'provider_error', { provider_error: providerError });
@@ -1526,12 +1559,14 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
         expiresAtMs: stateResult.payload.exp,
         nowMs,
       }) === true;
-    } catch {
+    } catch (err) {
+      if (isDbUnavailableError(err)) return failBusy();
       return fail(503, 'state_store_unavailable');
     }
     if (!claimed) {
       return fail(400, 'invalid_state', { reason: 'state_replayed' });
     }
+    nonceClaimed = true;
   }
   const fetchRaw = sget(d, 'fetchImpl');
   const fetchImpl = fetchRaw === undefined ? fetch : fetchRaw;
@@ -1602,7 +1637,11 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
       !identityUser && profile.email && findUserByEmail
         ? await findUserByEmail(profile.email)
         : null;
-  } catch {
+  } catch (err) {
+    if (isDbUnavailableError(err)) {
+      await releaseNonce();
+      return failBusy();
+    }
     return fail(500, 'internal_error');
   }
   // Without lookup callbacks we cannot honestly claim login/link/create:
@@ -1642,6 +1681,10 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
       user = await createUser(plan);
     }
   } catch (err) {
+    if (isDbUnavailableError(err)) {
+      await releaseNonce();
+      return failBusy();
+    }
     // Unique-index race (concurrent first login): re-resolve once
     // against the winner instead of 500ing or forking an account.
     if (!/unique|constraint/i.test(String(sget(err, 'message') ?? err))) {
@@ -1650,7 +1693,11 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
     let winner;
     try {
       winner = await findIdentityUser(p, profile.subject);
-    } catch {
+    } catch (winnerErr) {
+      if (isDbUnavailableError(winnerErr)) {
+        await releaseNonce();
+        return failBusy();
+      }
       return fail(500, 'internal_error');
     }
     if (!winner || !isObj(winner) || userIdValue(sget(winner, 'id')) == null) {
@@ -1671,7 +1718,11 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
     if (!issueSession) return fail(500, 'internal_error');
     try {
       session = await issueSession(user, plan);
-    } catch {
+    } catch (err) {
+      if (isDbUnavailableError(err)) {
+        await releaseNonce();
+        return failBusy();
+      }
       return fail(500, 'internal_error');
     }
     if (!session) {
@@ -1684,6 +1735,10 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
       // embedded by the wiring): surface it as the error it is,
       // never 200 ok:true with no token and no challenge.
       const status = sget(session, 'status');
+      if (tokenText(sget(session, 'code'), 80) === SERVICE_BUSY_CODE) {
+        await releaseNonce();
+        return failBusy();
+      }
       return fail(
         typeof status === 'number' && Number.isInteger(status) &&
           status >= 400 && status <= 599 ? status : 503,
