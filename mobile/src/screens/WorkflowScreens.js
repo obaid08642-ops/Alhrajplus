@@ -9,6 +9,7 @@ import LocationPicker, { selectionIds } from "../components/LocationPicker";
 import { WantedMatchesMobile } from "../components/NovelBitsMobile";
 import BuyMarketMobile from "../components/BuyMarketMobile";
 import { colors } from "../theme";
+import { toLatinDigits } from "../latinDigits";
 
 const safeGet=(o,k)=>{try{return o&&typeof o==="object"?o[k]:undefined;}catch(_){return undefined;}};
 const asObj=(v)=>v&&typeof v==="object"&&!Array.isArray(v)?v:null;
@@ -25,7 +26,7 @@ const cleanRow=(raw)=>{const o=asObj(raw);if(!o)return null;const id=idVal(safeG
 const cleanRows=(v)=>{if(!Array.isArray(v))return Object.freeze([]);const out=[];const seen=new Set();for(let i=0;i<Math.min(v.length,500)&&out.length<100;i++){let raw;try{raw=v[i];}catch(_){continue;}const r=cleanRow(raw);if(r&&(r.id===""||!seen.has(String(r.id)))){if(r.id!=="")seen.add(String(r.id));out.push(r);}}return Object.freeze(out);};
 const FORM_KEYS=Object.freeze(["title","category","subcategory","keywords","condition","city","description","budget_min","budget_max","subject","message","priority"]);
 const cleanForm=(v,buy)=>{const o=asObj(v)||{};const base=buy?{title:"",category:"",subcategory:"",keywords:"",condition:"",alerts_enabled:true,city:"",location:{},region_id:null,city_id:null,district_id:null,location_id:null,description:"",budget_min:"",budget_max:""}:{subject:"",message:"",category:"general",priority:"normal"};for(const k of FORM_KEYS){if(k in base){const max=k==="description"||k==="message"?2000:300;base[k]=str(safeGet(o,k),max)||base[k];}}if(!buy){if(base.priority==="urgent")base.priority="high";if(!["low","normal","high"].includes(base.priority))base.priority="normal";if(!["general","account","listing","chat","safety","technical","other"].includes(base.category))base.category="general";}if(buy){base.alerts_enabled=safeGet(o,"alerts_enabled")!==false;base.location=primFields(asObj(safeGet(o,"location"))||{});for(const k of ["region_id","city_id","district_id","location_id"])base[k]=idVal(safeGet(o,k));}return base;};
-const budgetVal=(v)=>{if(typeof v==="number")return Number.isFinite(v)&&v>=0?Math.min(1000000000000,v):null;const s=str(v,32).trim();if(!/^\d+(\.\d+)?$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?Math.min(1000000000000,n):null;};
+const budgetVal=(v)=>{if(typeof v==="number")return Number.isFinite(v)&&v>=0?Math.min(1000000000000,v):null;const s=toLatinDigits(str(v,32)).trim();if(!/^\d+(\.\d+)?$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?Math.min(1000000000000,n):null;};
 
 // FlatList perf defaults — defined once at module scope (same values as
 // MoreScreens/OtherScreens FLAT_PERF).

@@ -39,9 +39,12 @@ for (const route of ["ChatTab", "ForgotPassword", "ResetPassword", "VerifyEmail"
   assert.ok(fab.includes(`"${route}"`), `FAB hidden on ${route}`);
 }
 
-// 5. Notification routing: canonical country-prefixed URLs strip the
-//    {cc} segment; /free is explicit; /admin (web-only) opens web.
-assert.ok(notif.includes("(?:sa|ae|kw|qa|bh|om|eg)"), "country prefix strip");
+// 5. Notification routing: canonical country-prefixed URLs capture
+//    the {cc} segment (post-736: switch browsing for public
+//    surfaces, never discard it); /free is explicit; /admin
+//    (web-only) opens web.
+assert.ok(notif.includes("(sa|ae|kw|qa|bh|om|eg)"), "country prefix capture");
+assert.ok(notif.includes("setNotificationCountrySwitcher"), "country switcher");
 assert.ok(notif.includes('safeNavigate(url, "FreeSection")'), "free section explicit");
 assert.ok(notif.includes("https://www.shaary.net${url}"), "admin opens web admin");
 

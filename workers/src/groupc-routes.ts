@@ -37,7 +37,7 @@ import {
 import { publicListing, statusAfterEdit, type ListingDbRow } from './listings.mjs';
 import {
   linkListingMedia, platformMediaKey, runPublishPipeline,
-  validateListingMediaRefs, regulatedGateError,
+  validateListingMediaRefs, regulatedGateError, validateCategoryAttrs,
 } from './listings-routes.ts';
 import { majorToMinor, minorToMajor } from './currency.mjs';
 import { MEDIA_CAPS, mediaPublicUrl } from './media.mjs';
@@ -552,6 +552,7 @@ async function previewAutoReply(request: Request, env: Env): Promise<Response> {
 
 // --- Bulk import ------------------------------------------------------------
 interface ResolvedBulkRow extends BulkRow {
+  attrs: Record<string, unknown>;
   category_id: string | null;
   city_id: string | null;
   region_id: string | null;
@@ -622,7 +623,8 @@ async function prepareBulkRows(
       existingByExternal.set(row.bulk_external_id, { id: row.id, status: row.status, slug: row.slug });
     }
   }
-  const rows: ResolvedBulkRow[] = preview.rows.map((row) => {
+  const rows: ResolvedBulkRow[] = [];
+  for (const row of preview.rows) {
     const errors = [...row.errors];
     let categoryId: string | null = null;
     let cityId: string | null = null;
@@ -632,7 +634,13 @@ async function prepareBulkRows(
       const cat = catBySlug.get(row.category) ?? catById.get(row.category);
       if (row.subcategory && !sub) errors.push('subcategory_not_in_country');
       else if (!cat && !sub) errors.push('category_not_in_country');
-      else categoryId = (sub ?? cat)!.id;
+      // A subcategory from a different parent must not silently
+      // override the stated category (cars + boat subcategory
+      // filed the row under boats with car fields).
+      else if (sub && cat && sub.id !== cat.id &&
+          sub.parent_id !== cat.id) {
+        errors.push('subcategory_not_in_category');
+      } else categoryId = (sub ?? cat)!.id;
       if (!row.city) errors.push('city_required');
       else {
         cityId = locByKey.get(row.city) ??
@@ -647,9 +655,19 @@ async function prepareBulkRows(
         (u) => platformMediaKey(env, u, country) === null)) {
       errors.push('external_media_url');
     }
+    // Taxonomy single-source law: canonicalize brand/model/etc. to
+    // the DB value_keys search and filters use, and prune fields
+    // scoped to other subcategories. Bulk rows used to store raw
+    // custom_fields, so an imported car never appeared under the
+    // brand/model filter it was imported with. pruneOnly (like
+    // copy/story/relist): dealer feeds are not held to the full
+    // required spec set direct posting enforces. Runs in preview
+    // too, so the report shows the values that will be stored.
+    const attrs: Record<string, unknown> = { ...row.custom_fields };
     const existing = existingByExternal.get(row.external_id) ?? null;
-    return {
+    rows.push({
       ...row,
+      attrs,
       errors: [...new Set(errors)],
       valid: errors.length === 0,
       category_id: categoryId,
@@ -659,8 +677,23 @@ async function prepareBulkRows(
       existing_status: existing?.status ?? null,
       existing_slug: existing?.slug ?? null,
       planned: row.action === 'delete' ? 'delete' : existing ? 'update' : 'create',
-    };
-  });
+    });
+  }
+  // Validate in bounded parallel chunks: 200 sequential taxonomy
+  // gates would serialize ~3 D1 reads each into preview latency.
+  const toValidate = rows.filter((r) => r.action === 'upsert' &&
+    r.category_id !== null && r.errors.length === 0);
+  for (let i = 0; i < toValidate.length; i += 20) {
+    await Promise.all(toValidate.slice(i, i + 20).map(async (r) => {
+      const attrsError = await validateCategoryAttrs(
+        actor.db, country, r.category_id!, r.attrs,
+        { pruneOnly: true });
+      if (attrsError) {
+        r.errors = [...new Set([...r.errors, 'attrs_invalid'])];
+        r.valid = false;
+      }
+    }));
+  }
   return { rows, preview };
 }
 
@@ -718,7 +751,7 @@ async function bulkImportPreview(request: Request, env: Env): Promise<Response> 
       index: r.index, external_id: r.external_id, action: r.action,
       title: r.title, description: r.description, price: r.price,
       category: r.category, subcategory: r.subcategory, city: r.city,
-      district: r.district, images: r.images, custom_fields: r.custom_fields,
+      district: r.district, images: r.images, custom_fields: r.attrs,
       errors: r.errors, valid: r.valid,
       existing_listing_id: r.existing_listing_id, planned: r.planned,
     })),
@@ -775,7 +808,7 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
       if (row.action !== 'delete') {
         const gateError = await regulatedGateError(
           env, actor.db, country, row.category_id ?? '',
-          { ...row.custom_fields });
+          { ...row.attrs });
         if (gateError) {
           entry.status = 'invalid';
           entry.errors = ['regulated_category_blocked'];
@@ -827,7 +860,7 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
           : statusAfterEdit(row.existing_status ?? 'active', [
               'title', 'description', 'category_id', 'city_id',
             ]);
-        const attrs = { ...row.custom_fields };
+        const attrs = { ...row.attrs };
         if (row.images.length) attrs.images = row.images;
         const updated = await actor.db.prepare(
           'UPDATE listings SET title = ?, description = ?, title_norm = ?, desc_norm = ?, ' +
@@ -875,7 +908,7 @@ async function bulkImportCommit(request: Request, env: Env): Promise<Response> {
         const id = crypto.randomUUID();
         const slugTokens = tokenize(row.title).slice(0, 8).join('-').slice(0, 60);
         const slug = `${slugTokens ? `${slugTokens}-` : ''}${id.slice(0, 8)}`;
-        const attrs = { ...row.custom_fields };
+        const attrs = { ...row.attrs };
         if (row.images.length) attrs.images = row.images;
         if (row.district) attrs.district = row.district;
         const created = await actor.db.prepare(
