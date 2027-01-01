@@ -7,9 +7,14 @@
 // This helper is the one read every such path shares.
 //
 // Pre-0020 D1 has no is_demo column and therefore no demo marking:
-// the read fails open to "not demo" (same optional-column pattern as
-// stampDemoFlags / dispatchS15Alerts), never a 500 on old schemas.
-// Production is migrated past 0020, so the guard is live there.
+// only that exact missing-column error fails open to "not demo"
+// (same optional-column pattern as stampDemoFlags /
+// dispatchS15Alerts), never a 500 on old schemas. Any OTHER read
+// failure fails CLOSED (treated as demo): callers have usually
+// already loaded the listing (phone included on reveal), so a
+// transient D1 hiccup on this one read must not become a sample
+// phone/offer/bid disclosure. Production is migrated past 0020,
+// so the guard is live there.
 export const DEMO_LISTING_CODE = 'demo_listing_not_for_sale';
 
 interface DemoDb {
@@ -24,6 +29,12 @@ interface DemoDb {
 const isPlainObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
+/** Only a pre-0020 schema (no is_demo column) may fail open. */
+function isMissingDemoColumn(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return /(no such column|has no column named)[^\n]*is_demo/i.test(msg);
+}
+
 /** True only when the row exists in this country with is_demo = 1. */
 export async function isDemoListing(
   db: DemoDb, country: string, listingId: string | null | undefined,
@@ -36,8 +47,9 @@ export async function isDemoListing(
       'SELECT is_demo FROM listings WHERE id = ? AND country_code = ?',
     ).bind(listingId, country).first();
     return isPlainObj(row) && row.is_demo === 1;
-  } catch {
-    return false; // pre-0020: no demo marking exists
+  } catch (err) {
+    // pre-0020: no demo marking exists; anything else fails closed.
+    return !isMissingDemoColumn(err);
   }
 }
 
@@ -57,7 +69,8 @@ export async function anyDemoListing(
       `AND id IN (${marks}) LIMIT 1`,
     ).bind(country, ...ids).all<{ id: string }>();
     return Array.isArray(found?.results) && found.results.length > 0;
-  } catch {
-    return false; // pre-0020: no demo marking exists
+  } catch (err) {
+    // pre-0020: no demo marking exists; anything else fails closed.
+    return !isMissingDemoColumn(err);
   }
 }

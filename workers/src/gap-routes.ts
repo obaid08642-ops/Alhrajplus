@@ -674,20 +674,28 @@ async function watches(
     const rawLimit = Number(url.searchParams.get('limit') ?? 200);
     const limit = Number.isFinite(rawLimit)
       ? Math.max(1, Math.min(200, Math.trunc(rawLimit))) : 200;
+    // Post-737 web audit: offset paging (the collection page asked
+    // for limit=24&offset=N but offset was ignored and no total
+    // came back, so watches past the first 24 were unreachable).
+    // The block exclusion lives in SQL now: filtering after LIMIT
+    // made every page short and broke full-page has-more checks.
+    const rawOffset = Number(url.searchParams.get('offset') ?? 0);
+    const offset = Number.isFinite(rawOffset)
+      ? Math.max(0, Math.min(100000, Math.trunc(rawOffset))) : 0;
     const res = await db.prepare(
       'SELECT w.*, l.title AS l_title, l.price_minor AS l_price, ' +
       'l.currency_code AS l_currency, l.seller_id AS l_seller, l.status AS l_status ' +
       'FROM watches w JOIN listings l ON l.id = w.listing_id ' +
       "AND l.country_code = w.country_code AND l.status = 'active' AND l.deleted_at IS NULL " +
       'WHERE w.user_id = ? AND w.country_code = ? AND w.active = 1 ' +
-      'ORDER BY w.created_at DESC, w.id ASC LIMIT ?',
-    ).bind(user.id, country, limit).all();
+      'AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.country_code = w.country_code ' +
+      'AND ((b.blocker_id = w.user_id AND b.blocked_id = l.seller_id) ' +
+      'OR (b.blocker_id = l.seller_id AND b.blocked_id = w.user_id))) ' +
+      'ORDER BY w.created_at DESC, w.id ASC LIMIT ? OFFSET ?',
+    ).bind(user.id, country, limit, offset).all();
     const rows = (res.results ?? []).filter(isRow);
     const out: Row[] = [];
     for (const r of rows) {
-      if (await blockBetween(db, String(user.id), String(r.l_seller), country)) {
-        continue;
-      }
       out.push({
         id: r.id, user_id: r.user_id, listing_id: r.listing_id,
         country_code: r.country_code,

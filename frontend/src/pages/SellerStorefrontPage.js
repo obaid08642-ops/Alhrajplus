@@ -415,9 +415,10 @@ export default function SellerStorefrontPage() {
                             const url = window.location.href;
                             if (navigator.share) navigator.share({ title, url })
                                 .catch((e) => { if (e?.name !== "AbortError") toast.error(tr("تعذر تنفيذ الإجراء")); });
-                            else if (navigator.clipboard) navigator.clipboard.writeText(url)
+                            else if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url)
                                 .then(() => toast.success(tr("تم نسخ رابط الإعلان")))
                                 .catch(() => toast.error(tr("تعذر تنفيذ الإجراء")));
+                            else toast.error(tr("تعذر تنفيذ الإجراء"));
                         }}
                         className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">
                         <Share2 className="w-4 h-4" />{tr("مشاركة / نسخ الرابط")}

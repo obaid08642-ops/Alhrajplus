@@ -249,6 +249,12 @@ export default function PostListing() {
     // Abandoned-draft notification: /post?draft=<id> resumes THAT
     // draft, not whichever banner row the user happens to tap.
     const resumeDraftId = safeId(searchParams.get("draft"));
+    // Post-737 audit: demand/seller notifications heal to
+    // /post?category=<key>&sub=<key>&q=<words>; the form ignored
+    // all three, so the preselection the tap promised was lost.
+    const prefillCategory = safeKey(searchParams.get("category"));
+    const prefillSubcategory = safeKey(searchParams.get("sub"));
+    const prefillTitle = safeStr(searchParams.get("q"), 200).trim();
     const { user, loading } = useAuth();
     const { t, pickName, pickLabel, lang } = useI18n();
     const { country: ctxCountryCode, openPicker } = useCountry();
@@ -332,7 +338,7 @@ export default function PostListing() {
     const [rawForm, setRawForm] = useState({
         category: "",
         subcategory: "",
-        title: "",
+        title: (!editId && !resumeDraftId && prefillTitle) || "",
         description: "",
         price: "",
         currency: "", // from market country, never hard-coded
@@ -817,6 +823,23 @@ export default function PostListing() {
         }).catch(() => {});
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user && user.id, editId]);
+
+    // Apply the deep-link category once categories are known and
+    // only into an untouched classification (a resumed draft or
+    // edit always wins over the link).
+    const prefillDoneRef = useRef(false);
+    useEffect(() => {
+        if (prefillDoneRef.current || editId || resumeDraftId) return;
+        if (!prefillCategory || !safeCategories.length) return;
+        if (form.category) { prefillDoneRef.current = true; return; }
+        const match = safeCategories.find((c) => c.key === prefillCategory);
+        if (!match) { prefillDoneRef.current = true; return; }
+        prefillDoneRef.current = true;
+        const sub = (match.subcategories || []).some((s) => s.key === prefillSubcategory)
+            ? prefillSubcategory : "";
+        chooseCategory(prefillCategory, sub, {}, { skipConfirm: true, noScroll: true });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [safeCategories, prefillCategory, prefillSubcategory, editId, resumeDraftId]);
 
     // Keep a new listing's display currency aligned with the selected market.
     // Existing listings retain their stored value and can only be edited after

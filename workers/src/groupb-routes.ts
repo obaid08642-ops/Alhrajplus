@@ -974,8 +974,9 @@ async function createShareRoute(
     }
     return internalError();
   }
-  const shareRow = await loadListing(
-    actor.db, actor.user.country_code, id);
+  // Post-737 audit: result was unused (tsc TS6133, typecheck
+  // red); keep the validation read, drop the dead binding.
+  await loadListing(actor.db, actor.user.country_code, id);
   const cc = actor.user.country_code.toLowerCase();
   const key = id; // SPA listing route is id-keyed singular
   return jsonNoStore({

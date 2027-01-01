@@ -12,7 +12,9 @@
 name = "shaary-api"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
-workers_dev = true
+# Production serves only via the api.shaary.net custom domain below;
+# the workers.dev subdomain would bypass zone WAF/rate rules.
+workers_dev = false
 # Mobile + Pages /api proxy target (live custom domain). Top-level
 # keys must stay above every [table]: TOML assigns keys after a
 # table header to that table, so routes/account_id below [cache]

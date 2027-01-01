@@ -213,6 +213,20 @@ const READ_TTL_MS = 15 * 60 * 1000;
 const IMAGE_CACHE_MAX = 120;
 const READ_CACHE_MAX = 60;
 const PUBLIC_API_RE = /^\/api\/(listings(\/(trending|recommended|discovery-preview|short-videos|stories|map\/nearby))?|search(\/(suggest|trending|multi-location))?|categories|cities|countries|taxonomy|home|discovery)(\/|\?|$)/;
+// A personalized variant (e.g. signed-in /listings/recommended,
+// ranked from the viewer's own signals) answers private/no-store
+// even though its path is public for guests, and cookie auth is
+// invisible here (no Authorization header, Cookie unreadable).
+// The response's own Cache-Control is therefore the gate: only an
+// explicitly public, storable answer may enter the shared read
+// cache, or it would be served offline to the next account.
+function isStorablePublic(res) {
+    try {
+        const cc = (res.headers.get("cache-control") || "").toLowerCase();
+        return /(^|,)\s*public\b/.test(cc)
+            && !/(^|,)\s*(private|no-store|no-cache)\b/.test(cc);
+    } catch (_) { return false; }
+}
 function isPublicApiGet(req, url) {
     if (req.method !== "GET") return false;
     try { if (req.headers.get("authorization")) return false; } catch (_) { return false; }
@@ -317,7 +331,7 @@ self.addEventListener("fetch", (event) => {
             const cache = await caches.open(READ_CACHE);
             try {
                 const res = await fetch(req);
-                if (res && res.ok) {
+                if (res && res.ok && isStorablePublic(res)) {
                     cache.put(req, await stampedCopy(res)).then(() => trimCache(READ_CACHE, READ_CACHE_MAX)).catch(() => {});
                 }
                 return res;

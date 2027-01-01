@@ -12,6 +12,7 @@ import {
 import api, { formatApiError } from "../api";
 import { colors, radius } from "../theme";
 import { useI18n } from "../I18nContext";
+import { toLatinDigits } from "../latinDigits";
 import MyListingPickerMobile from "./MyListingPickerMobile";
 import QrScanModalMobile from "./QrScanModalMobile";
 
@@ -27,7 +28,7 @@ const strOf = (v, max = 500) => (typeof v === "string" ? v.slice(0, max)
 const idOf = (v) => strOf(v, 128) || "0";
 const numOf = (v) => {
     const n = typeof v === "number" ? v
-        : (typeof v === "string" && v.trim() ? Number(v) : NaN);
+        : (typeof v === "string" && v.trim() ? Number(toLatinDigits(v)) : NaN);
     return Number.isFinite(n) ? n : null;
 };
 const clampOf = (v, lo, hi, fallback = null) => {

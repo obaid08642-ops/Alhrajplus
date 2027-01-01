@@ -81,6 +81,10 @@ export default function AuctionsPage() {
     const [loadError, setLoadError] = useState("");
     const [active, setActive] = useState(null); // listing being bid on
     const [refreshKey, setRefreshKey] = useState(0);
+    // Post-737 audit: auctions past the first page were
+    // unreachable (fixed limit=30, no load-more).
+    const [hasMore, setHasMore] = useState(false);
+    const [loadingMore, setLoadingMore] = useState(false);
     // Deep-link: ?openBidFor=ID from the listing detail "مزايدة الآن" CTA.
     const openBidFor = safeId(searchParams.get("openBidFor"));
 
@@ -92,7 +96,7 @@ export default function AuctionsPage() {
         const failText = tr("تعذر تحميل المزادات. حاول مرة أخرى.");
         api.get("/auctions/active", { params })
             .then((res) => { if (cancelled) return; let cleaned = null; try { cleaned = cleanAuctionList(res?.data); } catch (_) { cleaned = null; }
-                if (!cleaned) { setItems([]); setLoadError(failText); return; } setItems(cleaned); })
+                if (!cleaned) { setItems([]); setLoadError(failText); return; } setItems(cleaned); setHasMore(cleaned.length >= 30); })
             .catch(() => { if (!cancelled) { setItems([]); setLoadError(failText); } })
             .finally(() => { if (!cancelled) setLoading(false); });
         return () => { cancelled = true; };
@@ -161,6 +165,28 @@ export default function AuctionsPage() {
             ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     {items.map((l) => <AuctionCard key={l.id} listing={l} onBid={() => setActive(l)} />)}
+                </div>
+            )}
+
+            {hasMore && !loading && !loadError && (
+                <div className="text-center mt-5">
+                    <button type="button" data-testid="auctions-load-more" disabled={loadingMore}
+                        onClick={async () => {
+                            if (loadingMore) return;
+                            setLoadingMore(true);
+                            try {
+                                const params = { limit: 30, offset: items.length };
+                                if (country) params.country_code = country;
+                                const res = await api.get("/auctions/active", { params });
+                                const cleaned = cleanAuctionList(res?.data) || [];
+                                setItems((prev) => [...prev, ...cleaned.filter((n) => !prev.some((x) => x.id === n.id))]);
+                                setHasMore(cleaned.length >= 30);
+                            } catch (_) { setLoadError(tr("تعذر تحميل المزادات. حاول مرة أخرى.")); }
+                            finally { setLoadingMore(false); }
+                        }}
+                        className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-6 text-sm font-arabic font-bold text-[var(--text)] disabled:opacity-50">
+                        {loadingMore ? tr("جاري التحميل...") : tr("عرض المزيد")}
+                    </button>
                 </div>
             )}
 

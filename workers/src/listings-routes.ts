@@ -5698,15 +5698,22 @@ async function revealContact(
 ): Promise<Response> {
   const actor = await requireActor(request, env, 'reveal_contact', `/api/listings/${id}/reveal-contact`);
   if (!isActor(actor)) return actor.error;
-  // Viewer country: explicit browse choice wins, else account home country.
-  // The listing must live in exactly that country or it does not exist here.
+  // Country isolation (100% law): phone reveal is an authenticated
+  // action, not public browsing. An explicit country that differs
+  // from the account home country is 409 country_switch_required --
+  // the same law chat/offers/engagement enforce -- never a silent
+  // cross-country phone disclosure to a foreign-country account.
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved.error;
-  const hasExplicitCountry = ['country', 'country_code', 'cc'].some(
-    (name) => (url.searchParams.get(name) ?? '').trim() !== '',
-  );
-  const country = hasExplicitCountry ? resolved.country : actor.user.country_code;
-  const db = dbForCountry(env, country) ?? actor.db;
+  if (resolved.explicit && resolved.country !== actor.user.country_code) {
+    return errorJson(409, 'country_switch_required',
+      'country_switch_required', {
+        account_country: actor.user.country_code,
+        requested_country: resolved.country,
+      });
+  }
+  const country = actor.user.country_code;
+  const db = actor.db;
   const now = Date.now();
   const row = await db
     .prepare(

@@ -1098,13 +1098,26 @@ async function myOffers(actor: Actor, url: URL): Promise<Response> {
   const binds = role === 'all'
     ? [actor.country, actor.user.id, actor.user.id]
     : [actor.country, actor.user.id];
+  // Post-737 web audit: limit/offset paging (defaults keep the
+  // legacy first-100 array for mobile/profile). The listing
+  // existence filter is in SQL so pages stay full-size.
+  const limit = limitOf(url, 100, 100);
+  if (limit === null) return err(400, 'limit_invalid');
+  const offsetRaw = url.searchParams.get('offset');
+  const offset = offsetRaw === null ? 0
+    : (/^\d{1,6}$/.test(offsetRaw) ? Number(offsetRaw) : null);
+  if (offset === null || repeatedDiffers(url, 'offset')) {
+    return err(400, 'offset_invalid');
+  }
   const { results } = await actor.db.prepare(
     `SELECT * FROM listing_offers WHERE country_code = ? AND ${where} ` +
-    'ORDER BY updated_at DESC LIMIT 100',
-  ).bind(...binds).all<OfferRow>();
+    'AND EXISTS (SELECT 1 FROM listings l WHERE l.id = listing_offers.listing_id ' +
+    'AND l.country_code = listing_offers.country_code AND l.deleted_at IS NULL) ' +
+    'ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?',
+  ).bind(...binds, limit, offset).all<OfferRow>();
   const now = Date.now();
   const items: Body[] = [];
-  for (const raw of safeResults<OfferRow>(results, 100)) {
+  for (const raw of safeResults<OfferRow>(results, limit)) {
     if (!offerRowSane(raw) || raw.country_code !== actor.country ||
         (raw.buyer_id !== actor.user.id &&
           raw.seller_id !== actor.user.id)) continue;
@@ -3142,6 +3155,19 @@ async function dealsToday(
   }
   const limit = limitOf(url, 20, 50);
   if (limit === null) return err(400, 'limit_invalid');
+  // Post-737 web audit: sort + offset. The web page used to sort
+  // only the first 30 discount-ranked deals client-side, so
+  // "cheapest" / "biggest savings" were wrong beyond that page
+  // and deals past 30 were unreachable.
+  const sortRaw = url.searchParams.get('sort') ?? 'discount';
+  if (!['discount', 'savings', 'price_asc'].includes(sortRaw) ||
+      repeatedDiffers(url, 'sort')) return err(400, 'sort_invalid');
+  const dealsOffsetRaw = url.searchParams.get('offset');
+  const dealsOffset = dealsOffsetRaw === null ? 0
+    : (/^\d{1,6}$/.test(dealsOffsetRaw) ? Number(dealsOffsetRaw) : null);
+  if (dealsOffset === null || repeatedDiffers(url, 'offset')) {
+    return err(400, 'offset_invalid');
+  }
   const now = Date.now();
   const { results } = await (db as D1Database).prepare(
     'SELECT id, country_code, seller_id, category_id, city_id, slug, ' +
@@ -3213,7 +3239,12 @@ async function dealsToday(
       savings_minor: savingsMinor,
       discount_pct: Math.trunc((1 - it.price_minor / median) * 100),
     }];
-  }).sort((a, b) => b.discount_pct - a.discount_pct).slice(0, limit);
+  }).sort((a, b) => sortRaw === 'savings'
+      ? (b.savings_minor - a.savings_minor) || (b.discount_pct - a.discount_pct)
+      : sortRaw === 'price_asc'
+        ? (a.price_minor - b.price_minor) || (b.discount_pct - a.discount_pct)
+        : b.discount_pct - a.discount_pct)
+    .slice(dealsOffset, dealsOffset + limit);
   const headers: Record<string, string> = resolved.source === 'explicit'
     && viewerId === null
     ? { 'cache-control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=300, stale-if-error=3600',

@@ -120,7 +120,14 @@ export default function AccountCollectionPage() {
   const performingRef = useRef(new Set());
   const loadSeqRef = useRef(0);
   const loadMoreBusyRef = useRef(false);
-  const [pageInfo, setPageInfo] = useState({ total: 0, offset: 0 });
+  // Post-737 audit: paging contract differs per kind and the page
+  // must speak each one -- mine is cursor-based (next_cursor, no
+  // total, offset ignored server-side), watches/offers are
+  // limit/offset arrays with no total (full page = maybe more),
+  // favorites/hidden carry total+offset, saved returns all.
+  // Previously every kind read data.total, so mine/watches past
+  // the first 24 rows were unreachable.
+  const [pageInfo, setPageInfo] = useState({ total: 0, offset: 0, nextCursor: null, fullPage: false });
   // S17 lifecycle views for my listings: live / archived / deleted
   // (deleted = inside the 30-day restore window).
   const [mineView, setMineView] = useState("live");
@@ -158,7 +165,12 @@ export default function AccountCollectionPage() {
       if (seq !== loadSeqRef.current) return; // tab/country switched mid-flight
       if (config.key === "following") setFollowing(cleanFollowing(data));
       else setRows(rowsOf(data, config.key));
-      setPageInfo({ total: safeNum(data?.total, 1e9), offset: 0 });
+      const firstRows = config.key === "following" ? [] : rowsOf(data, config.key);
+      setPageInfo({
+        total: safeNum(data?.total, 1e9), offset: 0,
+        nextCursor: typeof data?.next_cursor === "string" && data.next_cursor ? data.next_cursor : null,
+        fullPage: firstRows.length >= PAGE_SIZE,
+      });
     } catch (err) {
       if (seq !== loadSeqRef.current) return;
       setRows([]); setFollowing({ categories: [], sellers: [], locations: [], totals: {} }); setError(safeErrDetail(err, t("تعذر تحميل البيانات")));
@@ -171,7 +183,7 @@ export default function AccountCollectionPage() {
     const seq = loadSeqRef.current;
     const nextOffset = pageInfo.offset + PAGE_SIZE;
     try {
-      const res = await api.get(endpoint, { params: { country_code: country, limit: PAGE_SIZE, offset: nextOffset, ...(config.key === "mine" && mineView !== "live" ? { status: mineView } : {}) } });
+      const res = await api.get(endpoint, { params: { country_code: country, limit: PAGE_SIZE, offset: nextOffset, ...(config.key === "mine" && pageInfo.nextCursor ? { cursor: pageInfo.nextCursor } : {}), ...(config.key === "mine" && mineView !== "live" ? { status: mineView } : {}) } });
       if (seq !== loadSeqRef.current) return;
       const data = res?.data;
       if (config.key === "following") {
@@ -186,7 +198,12 @@ export default function AccountCollectionPage() {
         const more = rowsOf(data, config.key);
         setRows((prev) => [...prev, ...more.filter((r) => !prev.some((x) => x.id === r.id))]);
       }
-      setPageInfo({ total: safeNum(data?.total, 1e9) || pageInfo.total, offset: nextOffset });
+      const moreRows = config.key === "following" ? [] : rowsOf(data, config.key);
+      setPageInfo({
+        total: safeNum(data?.total, 1e9) || pageInfo.total, offset: nextOffset,
+        nextCursor: typeof data?.next_cursor === "string" && data.next_cursor ? data.next_cursor : null,
+        fullPage: moreRows.length >= PAGE_SIZE,
+      });
     } catch (err) {
       if (seq === loadSeqRef.current) setError(safeErrDetail(err, t("تعذر تحميل البيانات")));
     } finally { loadMoreBusyRef.current = false; }
@@ -195,7 +212,11 @@ export default function AccountCollectionPage() {
     ? (following.totals?.categories > following.categories.length
       || following.totals?.sellers > following.sellers.length
       || following.totals?.locations > (following.locations || []).length)
-    : pageInfo.total > rows.length;
+    : config.key === "mine"
+      ? Boolean(pageInfo.nextCursor)
+      : ["watches", "offers"].includes(config.key)
+        ? pageInfo.fullPage === true
+        : pageInfo.total > rows.length;
 
   const perform = async (id, task, after) => {
     const actionId = safeStr(typeof id === "string" ? id : String(id ?? ""), 200);
@@ -255,11 +276,11 @@ export default function AccountCollectionPage() {
       } catch (_) {}
       return;
     }
-    if (mineView === "live" && pageInfo.total <= rows.length) {
+    if (mineView === "live" && !pageInfo.nextCursor) {
       appealViewTriedRef.current = true;
       setMineView("deleted");
     }
-  }, [appealId, busy, rows, mineView, pageInfo.total]);
+  }, [appealId, busy, rows, mineView, pageInfo.nextCursor]);
   const savePrefillAlert = () => {
     if (!prefillQ) return undefined;
     return perform("save-prefill-alert", async () => {

@@ -1282,6 +1282,12 @@ async function publishDraft(
     ...(payload.custom_fields as Record<string, unknown> | undefined),
     ...(payload.attrs as Record<string, unknown> | undefined),
   };
+  // An edit draft "touches attrs" only when it actually carries
+  // custom_fields/attrs keys (a title/photo-only draft keeps the
+  // direct-edit exemption); when it does, the merged attrs must
+  // pass the same taxonomy gate as direct edit (below, isEdit).
+  const touchesAttrs = [payload.custom_fields, payload.attrs].some(
+    (v) => isPlainObj(v) && Object.keys(v).length > 0);
   for (const key of ['images', 'videos', 'post_type', 'listing_mode',
     'barter', 'rental_terms', 'short_video', 'min_offer_amount',
     'min_offer_visibility', 'listing_format', 'video_captions',
@@ -1495,7 +1501,13 @@ async function publishDraft(
       country, sellerId: actor.user.id, refs: mediaRefs });
     if (mediaError) return fail(mediaError, 'external_media_url');
   }
-  if (!isEdit || value.category_id) {
+  // Create drafts validate here; edit drafts validate the MERGED
+  // attrs in the isEdit branch (the existing row is not loaded
+  // yet, and validating the partial payload alone would both
+  // false-fail required fields the listing already carries and --
+  // the old bug -- skip canonicalize/prune entirely when the
+  // draft changed brand/model without naming a category).
+  if (!isEdit) {
     const attrsError = await validateCategoryAttrs(
       actor.db, country,
       (value.category_id ?? categoryId)!, attrs);
@@ -1559,12 +1571,24 @@ async function publishDraft(
         existingAttrs = parsed as Record<string, unknown>;
       }
     } catch { existingAttrs = {}; }
+    const mergedAttrs: Record<string, unknown> =
+      { ...existingAttrs, ...attrs };
+    // Taxonomy single-source law, same as direct edit: an edit
+    // draft that touches attrs or category canonicalizes/prunes/
+    // validates the merged set against the effective category, so
+    // a brand/model change without a category field can no longer
+    // store raw labels the search filters cannot match. A draft
+    // touching neither keeps the legacy exemption.
+    if (touchesAttrs || value.category_id) {
+      const attrsError = await validateCategoryAttrs(
+        actor.db, country, nextCategory, mergedAttrs);
+      if (attrsError) return fail(attrsError, 'attrs_invalid');
+    }
     // S30: draft-publish is publication -- same regulated gate,
     // on the effective (next) category + merged attrs.
     if (statusAfterEdit(existing.status, changed) !== 'draft') {
       const gateError = await regulatedGateError(
-        env, actor.db, country, nextCategory,
-        { ...existingAttrs, ...attrs });
+        env, actor.db, country, nextCategory, mergedAttrs);
       if (gateError) {
         return fail(gateError, 'regulated_category_blocked');
       }
@@ -1605,7 +1629,7 @@ async function publishDraft(
         // defect-disclosure signals stayed unobserved on the
         // draft-publish path (and no score could derive).
         categoryId: nextCategory,
-        attrs: { ...existingAttrs, ...attrs },
+        attrs: mergedAttrs,
         // Draft-publish photo observation (watch-0042):
         // payload.images ride the same draft gate as create
         // (#571) / risk-preview; absent -> [] -> attached
@@ -1660,7 +1684,7 @@ async function publishDraft(
       auctionTerms ? 'auction'
         : (value.price_type ?? existing.price_type),
       value.condition !== undefined ? value.condition : existing.condition,
-      JSON.stringify({ ...existingAttrs, ...attrs }),
+      JSON.stringify(mergedAttrs),
       value.lat !== undefined ? value.lat : existing.lat,
       value.lng !== undefined ? value.lng : existing.lng,
       value.contact_hidden ?? existing.contact_hidden,
