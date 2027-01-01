@@ -32599,23 +32599,23 @@
     "fr": "Comparer les annonces"
   },
   "السعر والموقع": {
-    "en": "Price and location",
+    "en": "Price & location",
     "ur": "قیمت اور مقام",
     "hi": "कीमत और स्थान",
     "bn": "দাম ও অবস্থান",
     "fr": "Prix et lieu"
   },
   "العنوان والوصف": {
-    "en": "Title and description",
+    "en": "Title & description",
     "ur": "عنوان اور تفصیل",
     "hi": "शीर्षक और विवरण",
     "bn": "শিরোনাম ও বিবরণ",
     "fr": "Titre et description"
   },
   "التواصل والنشر": {
-    "en": "Contact and publish",
+    "en": "Contact & publish",
     "ur": "رابطہ اور اشاعت",
-    "hi": "संपर्क और प्रकाशन",
+    "hi": "संपर्क और प्रकाशित करें",
     "bn": "যোগাযোগ ও প্রকাশ",
     "fr": "Contact et publication"
   },
@@ -32780,7 +32780,13 @@
     "bn": "অনুসারী",
     "fr": "Abonnés"
   },
-  "robots.txt يُولَّد تلقائيًا من الخادم ولا يُحرَّر يدويًا": "robots.txt is generated automatically by the server and cannot be edited manually",
+  "robots.txt يُولَّد تلقائيًا من الخادم ولا يُحرَّر يدويًا": {
+    "en": "robots.txt is generated automatically by the server and cannot be edited manually",
+    "ur": "robots.txt سرور کی طرف سے خودکار طور پر بنتا ہے اور اسے دستی طور پر تبدیل نہیں کیا جا سکتا",
+    "hi": "robots.txt सर्वर द्वारा स्वचालित रूप से बनता है और इसे मैन्युअल रूप से संपादित नहीं किया जा सकता",
+    "bn": "robots.txt সার্ভার দ্বারা স্বয়ংক্রিয়ভাবে তৈরি হয় এবং ম্যানুয়ালি সম্পাদনা করা যায় না",
+    "fr": "robots.txt est généré automatiquement par le serveur et ne peut pas être modifié manuellement"
+  },
   "الخدمة مشغولة مؤقتًا. حاول مرة أخرى بعد قليل.": {
     "en": "The service is temporarily busy. Please try again in a few minutes.",
     "ur": "سروس عارضی طور پر مصروف ہے۔ براہ کرم کچھ دیر بعد دوبارہ کوشش کریں۔",

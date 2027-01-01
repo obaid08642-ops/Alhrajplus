@@ -63,6 +63,19 @@ describe("Arabic dialect by country", () => {
       .toBe("شاري, بيع, شراء, مصر, إعلانات");
   });
 
+  test("possessive phone words follow each market (web/mobile parity)", () => {
+    // Mobile lacked جواله/هاتفك/موبايلك rules and AE/KW/QA/BH/OM
+    // overrides never matched possessives, so AE read جوالك and
+    // KW read جوالك instead of موبايلك/هاتفك.
+    const src = "رقم جوالك وهاتفك وموبايلك وموبايله";
+    expect(dialectize(src, "EG")).toBe("رقم موبايلك وموبايلك وموبايلك وموبايله");
+    expect(dialectize(src, "SA")).toBe("رقم جوالك وهاتفك وجوالك وجواله");
+    expect(dialectize(src, "AE")).toBe("رقم موبايلك وهاتفك وموبايلك وموبايله");
+    for (const cc of ["KW", "QA", "BH", "OM"]) {
+      expect(dialectize(src, cc)).toBe("رقم هاتفك وهاتفك وهاتفك وهاتفه");
+    }
+  });
+
   test("unknown country stays neutral, other input untouched", () => {
     expect(dialectize(sentence, "FR")).toBe(sentence);
     expect(dialectize(sentence, "")).toBe(sentence);

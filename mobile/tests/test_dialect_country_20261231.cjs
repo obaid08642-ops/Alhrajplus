@@ -55,4 +55,16 @@ const webI18n = read("frontend/src/contexts/I18nContext.js");
 assert(webI18n.includes("hp:country-changed"), "web i18n listens");
 assert(webI18n.includes("[lang, dialectCountry]"), "web t depends on dialect country");
 
+// Possessive phone words: mobile dictionary parity + per-market
+// overrides (AE موبايلك, KW/QA/BH/OM هاتفك, SA جوالك, EG موبايلك).
+for (const [name, d] of [["mobile", mobile], ["web", web]]) {
+  const src = "رقم جوالك وهاتفك وموبايلك وموبايله";
+  assert(d.dialectize(src, "EG") === "رقم موبايلك وموبايلك وموبايلك وموبايله", `${name} EG possessive`);
+  assert(d.dialectize(src, "SA") === "رقم جوالك وهاتفك وجوالك وجواله", `${name} SA possessive`);
+  assert(d.dialectize(src, "AE") === "رقم موبايلك وهاتفك وموبايلك وموبايله", `${name} AE possessive`);
+  for (const cc of ["KW", "QA", "BH", "OM"]) {
+    assert(d.dialectize(src, cc) === "رقم هاتفك وهاتفك وهاتفك وهاتفه", `${name} ${cc} possessive`);
+  }
+}
+
 console.log("dialect country contract PASS");
