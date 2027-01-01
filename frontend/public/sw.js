@@ -116,6 +116,13 @@ const PRIVATE_PREFIXES = [
     "/watchlist", "/hidden-listings", "/saved-searches",
     "/buy-requests", "/viewings", "/price-alerts", "/adjacent",
     "/support", "/compare",
+    // Account/token pages the prefix list missed (post-748 audit):
+    // "/verify" never matched /verify-email or /verify-seller
+    // (exact-or-slash rule), and coins/referral/wallet, the emailed
+    // deletion links and ban-appeal were absent entirely.
+    "/coins", "/referral", "/wallet", "/delete-account",
+    "/cancel-deletion", "/verify-email", "/verify-seller",
+    "/ban-appeal",
 ];
 function stripCountry(pathname) {
     return pathname.replace(/^\/(sa|ae|kw|qa|bh|om|eg)(?=\/|$)/, "") || "/";
@@ -412,8 +419,23 @@ self.addEventListener("fetch", (event) => {
                 const res = await fetch(req);
                 const type = (res && res.headers && res.headers.get("content-type")) || "";
                 if (res && res.ok && type.includes("text/html") && !isPrivatePath(url.pathname)) {
-                    const cache = await caches.open(SHELL_CACHE);
-                    cache.put(SHELL_KEY, res.clone()).catch(() => {});
+                    // Only a real SPA shell may become the offline
+                    // shell: a Worker SEO snapshot (the middleware's
+                    // merge-failure fallback serves it verbatim) has
+                    // no #root/bundle, and caching it would pin every
+                    // offline navigation to a dead static document.
+                    const copy = res.clone();
+                    event.waitUntil(copy.text().then(async (body) => {
+                        if (!body.includes('id="root"')) return;
+                        const cache = await caches.open(SHELL_CACHE);
+                        // Content-type only: replaying the stored
+                        // response's set-cookie/cache/robots headers
+                        // on an unrelated offline navigation is wrong.
+                        await cache.put(SHELL_KEY, new Response(body, {
+                            status: 200,
+                            headers: { "content-type": "text/html; charset=utf-8" },
+                        }));
+                    }).catch(() => {}));
                 }
                 return res;
             } catch (_) {

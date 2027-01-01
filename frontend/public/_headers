@@ -58,6 +58,10 @@
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /favicon-512.png
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/favicon-maskable-512.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/chat-bg.svg
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /apple-touch-icon.png
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /logo-shaary.png
@@ -72,11 +76,15 @@
 # sw.js so a fix propagates immediately (304s are cheap).
 /boot.js
   Cache-Control: no-cache
+/config.js
+  Cache-Control: no-cache
 /posthog-loader.js
   Cache-Control: no-cache
 /voice-call.js
   Cache-Control: no-cache
 /voice-call.css
+  Cache-Control: no-cache
+/voice-call.html
   Cache-Control: no-cache
 
 # Self-hosted MapLibre RTL text plugin (Arabic basemap shaping);
