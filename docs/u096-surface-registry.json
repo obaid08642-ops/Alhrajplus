@@ -1205,6 +1205,8 @@
   "support_ticket_attachments",
   "support_ticket_messages",
   "support_tickets",
+  "taxonomy_option_sets",
+  "taxonomy_options",
   "telegram_login_nonces",
   "trust_identity_verifications",
   "user_interests",
