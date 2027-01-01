@@ -87,6 +87,17 @@ export function FavoritesScreen({ navigation }) {
     load(false);
   };
   const loadMore = async () => {
+    if (loadingMore || !nextCursor) return;
+    setLoadingMore(true);
+    try {
+      const { data } = await api.get("/listings/me/mine", { params: { limit: 24, cursor: nextCursor, ...(mineView !== "live" ? { status: mineView } : {}) } });
+      const rows = rowsOf(data);
+      setItems((prev) => [...prev, ...rows.filter((n) => !prev.some((x) => String(x.id) === String(n.id)))]);
+      const cur = typeof data?.next_cursor === "string" && data.next_cursor.length <= 512 ? data.next_cursor : null;
+      setNextCursor(cur && cur !== nextCursor ? cur : null);
+    } catch (_) { setLoadError(true); } finally { setLoadingMore(false); }
+  };
+  const loadMore = async () => {
     if (loadingMore || items.length >= total) return;
     setLoadingMore(true);
     try {
@@ -126,15 +137,27 @@ export function WatchlistScreen({ navigation }) {
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState("");
   const [loadError, setLoadError] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const seqRef = useRef(0); const busyRef = useRef("");
   const load = useCallback(async (showSpinner = true) => {
     const seq = ++seqRef.current;
     if (showSpinner) setLoading(true);
-    try { const { data } = await api.get("/watches"); if (seq !== seqRef.current) return; setItems(rowsOf(data)); setLoadError(false); }
+    try { const { data } = await api.get("/watches", { params: { limit: 50, offset: 0 } }); if (seq !== seqRef.current) return; const rows = rowsOf(data); setItems(rows); setHasMore(rows.length >= 50); setLoadError(false); }
     catch (_) { if (seq === seqRef.current) setLoadError(true); }
     finally { if (seq === seqRef.current) { setLoading(false); setRefreshing(false); } }
   }, []);
   useEffect(() => { if (user) load(); }, [load, dataVersion, user]);
+  const loadMore = async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const { data } = await api.get("/watches", { params: { limit: 50, offset: items.length } });
+      const rows = rowsOf(data);
+      setItems((prev) => [...prev, ...rows.filter((n) => !prev.some((x) => safeIdOf(x?.listing_id ?? x?.listing?.id) === safeIdOf(n?.listing_id ?? n?.listing?.id)))]);
+      setHasMore(rows.length >= 50);
+    } catch (_) { setLoadError(true); } finally { setLoadingMore(false); }
+  };
   const remove = async (listingId) => {
     const id = safeIdOf(listingId);
     if (!id || busyRef.current) return;
@@ -152,7 +175,7 @@ export function WatchlistScreen({ navigation }) {
   </View>);
   return <SafeAreaView testID="watchlist-screen" style={[styles.wrap, { backgroundColor: palette.bg }]}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingTop: 8 }}><Bell size={23} color={palette.primary} /><Text style={[styles.title, { color: palette.text, paddingHorizontal: 0 }]}>{t("قائمة المتابعة")}</Text></View>
-    {loading ? <LoadingBlock /> : <FlatList data={items} numColumns={2} keyExtractor={keyExtractor} renderItem={({ item }) => {  const listing = item.listing && typeof item.listing === "object" && !Array.isArray(item.listing) ? item.listing : item; const id = safeIdOf(item.listing_id ?? listing?.id) || ""; return <View style={{ flex: 1, margin: 4 }}><ListingCard listing={listing} /><TouchableOpacity testID={`watch-remove-${id}`} accessibilityRole="button" accessibilityLabel={t("إلغاء المتابعة")} accessibilityState={{ disabled: busy === id, busy: busy === id }} disabled={busy === id} onPress={() => remove(id)} style={{ marginTop: 4, padding: 8, borderRadius: 9, backgroundColor: palette.dangerBg, flexDirection: "row", justifyContent: "center", gap: 5, alignItems: "center" }}><Trash2 size={16} color={palette.danger} /><Text style={{ color: palette.danger, fontWeight: "700", fontSize: 12 }}>{t("إلغاء المتابعة")}</Text></TouchableOpacity></View>; }} contentContainerStyle={{ padding: 8, paddingBottom: 130 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(false); }} />} ListEmptyComponent={<EmptyBlock text={loadError ? t("تعذر تحميل البيانات، اسحب للتحديث") : t("لا توجد إعلانات في قائمة المتابعة")} />} {...FLAT_PERF} />}
+    {loading ? <LoadingBlock /> : <FlatList data={items} numColumns={2} keyExtractor={keyExtractor} renderItem={({ item }) => {  const listing = item.listing && typeof item.listing === "object" && !Array.isArray(item.listing) ? item.listing : item; const id = safeIdOf(item.listing_id ?? listing?.id) || ""; return <View style={{ flex: 1, margin: 4 }}><ListingCard listing={listing} /><TouchableOpacity testID={`watch-remove-${id}`} accessibilityRole="button" accessibilityLabel={t("إلغاء المتابعة")} accessibilityState={{ disabled: busy === id, busy: busy === id }} disabled={busy === id} onPress={() => remove(id)} style={{ marginTop: 4, padding: 8, borderRadius: 9, backgroundColor: palette.dangerBg, flexDirection: "row", justifyContent: "center", gap: 5, alignItems: "center" }}><Trash2 size={16} color={palette.danger} /><Text style={{ color: palette.danger, fontWeight: "700", fontSize: 12 }}>{t("إلغاء المتابعة")}</Text></TouchableOpacity></View>; }} contentContainerStyle={{ padding: 8, paddingBottom: 130 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(false); }} />} onEndReached={loadMore} onEndReachedThreshold={0.4} ListFooterComponent={loadingMore ? <ActivityIndicator color={palette.primary} /> : null} ListEmptyComponent={<EmptyBlock text={loadError ? t("تعذر تحميل البيانات، اسحب للتحديث") : t("لا توجد إعلانات في قائمة المتابعة")} />} {...FLAT_PERF} />}
   </SafeAreaView>;
 }
 
@@ -174,14 +197,17 @@ export function MyListingsScreen({
   const [upgradeItem, setUpgradeItem] = useState(null);
   // S17 lifecycle views: live / archived / deleted (restore window).
   const [mineView, setMineView] = useState("live");
+  const [nextCursor, setNextCursor] = useState(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const seqRef = useRef(0); const busyRef = useRef("");
   const load = useCallback(async (showSpinner = true) => {
     const seq = ++seqRef.current;
     if (showSpinner) setLoading(true);
     try {
-      const { data } = await api.get("/listings/me/mine", { params: mineView !== "live" ? { status: mineView } : {} });
+      const { data } = await api.get("/listings/me/mine", { params: { limit: 24, ...(mineView !== "live" ? { status: mineView } : {}) } });
       if (seq !== seqRef.current) return;
       setItems(rowsOf(data)); setLoadError(false);
+      setNextCursor(typeof data?.next_cursor === "string" && data.next_cursor.length <= 512 ? data.next_cursor : null);
       // Batch 3: still-available prompts keyed by listing id (web
       // AccountCollectionPage parity; was fetched in Favorites where
       // setReconfirmDue does not exist and never rendered).
@@ -270,7 +296,7 @@ export function MyListingsScreen({
             {loading ? <LoadingBlock /> : <FlatList data={items} numColumns={2} keyExtractor={keyExtractor} renderItem={renderItem} contentContainerStyle={{
       padding: 8,
       paddingBottom: 130
-    }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />} ListEmptyComponent={<EmptyBlock text={loadError ? t("تعذر تحميل البيانات، اسحب للتحديث") : t("لا توجد إعلانات بعد")} />} {...FLAT_PERF} />}
+    }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />} onEndReached={loadMore} onEndReachedThreshold={0.4} ListFooterComponent={loadingMore ? <ActivityIndicator color={palette.primary} /> : null} ListEmptyComponent={<EmptyBlock text={loadError ? t("تعذر تحميل البيانات، اسحب للتحديث") : t("لا توجد إعلانات بعد")} />} {...FLAT_PERF} />}
         </SafeAreaView>;
 }
 
@@ -286,17 +312,20 @@ export function DealsScreen() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  // Post-738 parity: server-side sort + paging like web (#737);
+  // mobile showed only the first 30 discount-ranked deals.
+  const [sortBy, setSortBy] = useState("discount");
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   useEffect(() => {
     let alive = true;
     setLoading(true);
     api.get("/deals/today", {
-      params: {
-        limit: 30
-      }
+      params: { limit: 30, sort: sortBy, offset: 0 }
     }).then(({
       data
     }) => {
-      if (alive) { setItems(rowsOf(data)); setLoadError(false); }
+      if (alive) { const rows = rowsOf(data); setItems(rows); setHasMore(rows.length >= 30); setLoadError(false); }
     }).catch(() => {
       if (alive) setLoadError(true);
     }).finally(() => {
@@ -305,7 +334,18 @@ export function DealsScreen() {
     return () => {
       alive = false;
     };
-  }, [dataVersion]);
+  }, [dataVersion, sortBy]);
+  const loadMore = async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const { data } = await api.get("/deals/today",
+        { params: { limit: 30, sort: sortBy, offset: items.length } });
+      const rows = rowsOf(data);
+      setItems((prev) => [...prev, ...rows.filter((n) => !prev.some((x) => String(x.id) === String(n.id)))]);
+      setHasMore(rows.length >= 30);
+    } catch (_) { setLoadError(true); } finally { setLoadingMore(false); }
+  };
   const renderItem = useCallback(({
     item
   }) => <View style={{
@@ -327,10 +367,17 @@ export function DealsScreen() {
                     <Text style={styles.heroSub}>{t("أفضل الأسعار تحت متوسط السوق")}</Text>
                 </View>
             </View>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 12, paddingVertical: 8 }} testID="deals-sort">
+              {[["discount", "الأعلى خصمًا"], ["savings", "الأكبر توفيرًا"], ["price_asc", "الأرخص"]].map(([key, label]) => (
+                <TouchableOpacity key={key} testID={`deals-sort-${key}`} accessibilityRole="button" accessibilityLabel={t(label)} accessibilityState={{ selected: sortBy === key }} onPress={() => setSortBy(key)} style={{ minHeight: 48, paddingHorizontal: 16, borderRadius: 999, justifyContent: "center", borderWidth: 1, borderColor: palette.border, backgroundColor: sortBy === key ? palette.primary : palette.surface }}>
+                  <Text style={{ fontWeight: "800", color: sortBy === key ? palette.onPrimary : palette.text }}>{t(label)}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
             {loading ? <LoadingBlock /> : <FlatList data={items} numColumns={2} keyExtractor={keyExtractor} renderItem={renderItem} contentContainerStyle={{
       padding: 4,
       paddingBottom: 130
-    }} ListEmptyComponent={<EmptyBlock text={loadError ? t("تعذر تحميل البيانات") : t("لا توجد صفقات بارزة الآن")} />} {...FLAT_PERF} />}
+    }} onEndReached={loadMore} onEndReachedThreshold={0.4} ListFooterComponent={loadingMore ? <ActivityIndicator color={palette.primary} /> : null} ListEmptyComponent={<EmptyBlock text={loadError ? t("تعذر تحميل البيانات") : t("لا توجد صفقات بارزة الآن")} />} {...FLAT_PERF} />}
         </SafeAreaView>;
 }
 const makeStyles_styles = (palette) => StyleSheet.create({

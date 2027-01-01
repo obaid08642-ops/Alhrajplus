@@ -24,6 +24,7 @@ import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUni
 import { columnsForWidth, cardWidthFor } from "../responsive";
 import { zeroResultActionsMobile } from "../searchRecovery";
 import { toLatinDigits } from "../latinDigits";
+import { majorToMinor } from "../currency";
 import { cleanFacets, conditionLabelAr, facetCategoryTarget, CONDITION_VALUES } from "../searchFacets";
 import { reportGuestSearchEvent } from "../routeParity";
 import { createPendingAction, PENDING_ACTION_KEY } from "../guestGate";
@@ -292,9 +293,13 @@ export default function SearchScreen({
     if (idOf(filters.category)) p.category = idOf(filters.category);
     if (idOf(filters.locationId)) p.location_id = idOf(filters.locationId);
     else if (textOf(filters.city, 120)) p.city = textOf(filters.city, 120);
-    // Browse contract is minor units; inputs are major.
-    if (moneyOf(filters.priceMin) != null && filters.priceMin) p.min_price = Math.round(moneyOf(filters.priceMin) * 100);
-    if (moneyOf(filters.priceMax) != null && filters.priceMax) p.max_price = Math.round(moneyOf(filters.priceMax) * 100);
+    // Browse contract is minor units; inputs are major. KWD/BHD/OMR
+    // minor is x1000, not x100 (web parity, post-738 audit).
+    let lo = filters.priceMin ? majorToMinor(moneyOf(filters.priceMin), country?.code) : null;
+    let hi = filters.priceMax ? majorToMinor(moneyOf(filters.priceMax), country?.code) : null;
+    if (lo != null && hi != null && lo > hi) [lo, hi] = [hi, lo];
+    if (lo != null) p.min_price = lo;
+    if (hi != null) p.max_price = hi;
     if (idOf(filters.category) && idOf(filters.subcategory)) p.subcategory = idOf(filters.subcategory);
     if (idOf(filters.category)) { try { Object.assign(p, recOf(cfParams(recOf(filters.cf)))); } catch {} }
     if (SORT_KEYS.some((o) => o.key === filters.sort) && filters.sort !== "newest") p.sort = filters.sort; // sort whitelist
@@ -309,7 +314,7 @@ export default function SearchScreen({
     if (["3","3.5","4","4.5"].includes(filters.minRating)) p.min_rating = filters.minRating;
     if (CONDITION_VALUES.includes(filters.condition)) p.condition = filters.condition;
     return p;
-  }, [q, filtersState]);
+  }, [q, filtersState, country?.code]);
   const runSearch = useCallback(async (term, filtersOverride) => {
     const query = textOf(term ?? q, 200);
     setLoading(true);
@@ -419,6 +424,38 @@ export default function SearchScreen({
   useEffect(() => {
     if (initialQ || initialCat) runSearch(initialQ); /* eslint-disable-next-line */
   }, []);
+
+  // Post-738 parity (web category URL adoption, #737): navigating
+  // to Search again with new params (notification /search?q=,
+  // home category chip, city link) reuses this mounted screen;
+  // params were seeded once at mount, so the new query/category
+  // was silently ignored and stale results stayed. Adopt external
+  // param changes (signature differs from the last adopted one).
+  const adoptedParamsRef = useRef(null);
+  const paramsSig = [textOf(routeParams.q, 200), idOf(routeParams.category),
+    idOf(routeParams.slug), textOf(routeParams.city, 120)].join("|");
+  useEffect(() => {
+    if (adoptedParamsRef.current === null) {
+      adoptedParamsRef.current = paramsSig; return;
+    }
+    if (adoptedParamsRef.current === paramsSig) return;
+    adoptedParamsRef.current = paramsSig;
+    const nextQ = textOf(routeParams.q, 200);
+    const nextFilters = {
+      ...filtersState,
+      category: idOf(routeParams.category),
+      subcategory: "",
+      cf: {},
+      city: textOf(routeParams.city, 120),
+      location: {},
+      locationId: idOf(routeParams.slug) || null,
+      locationLabel: textOf(routeParams.slug, 120),
+    };
+    setQ(nextQ);
+    setFilters(nextFilters);
+    runSearch(nextQ, nextFilters);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paramsSig]);
 
   // Re-run last search whenever the user switches country, so results never
   // leak across regions.

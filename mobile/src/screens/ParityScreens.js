@@ -145,18 +145,42 @@ export function HiddenListingsScreen(props) { const { palette } = useThemeMode()
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState("");
+    const [total, setTotal] = useState(0);
+    const [loadingMore, setLoadingMore] = useState(false);
     const load = useCallback(async () => {
         const seq = ++loadSeqRef.current;
         const current = () => aliveRef.current && loadSeqRef.current === seq;
         if (aliveRef.current) { setLoading(true); setError(""); }
         try {
-            const response = await api.get("/hidden-listings", { params: { country_code: country } });
+            const response = await api.get("/hidden-listings", { params: { limit: 50, offset: 0 } });
             const data = field(response, "data");
-            if (current()) setItems(Array.isArray(data) ? rowsOf(data) : itemsOf(data));
+            if (current()) {
+                const rows = Array.isArray(data) ? rowsOf(data) : itemsOf(data);
+                setItems(rows);
+                const tot = field(data, "total");
+                setTotal(Number.isSafeInteger(tot) && tot >= 0 ? tot : rows.length);
+            }
         } catch (e) {
             if (current()) setError(errorTextOf(e, t("تعذر تحميل البيانات")));
         } finally { if (current()) setLoading(false); }
-    }, [country, t, aliveRef]);
+    }, [t, aliveRef]);
+    const loadMore = useCallback(async () => {
+        if (loadingMore || items.length >= total) return;
+        setLoadingMore(true);
+        try {
+            const response = await api.get("/hidden-listings",
+                { params: { limit: 50, offset: items.length } });
+            if (!aliveRef.current) return;
+            const data = field(response, "data");
+            const rows = Array.isArray(data) ? rowsOf(data) : itemsOf(data);
+            setItems((prev) => [...prev,
+                ...rows.filter((n) => !prev.some((x) => hiddenIdOf(x) === hiddenIdOf(n)))]);
+            const tot = field(data, "total");
+            if (Number.isSafeInteger(tot) && tot >= 0) setTotal(tot);
+        } catch (e) {
+            if (aliveRef.current) setError(errorTextOf(e, t("تعذر تحميل البيانات")));
+        } finally { if (aliveRef.current) setLoadingMore(false); }
+    }, [items.length, loadingMore, total, t, aliveRef]);
     useEffect(() => { if (userId) load(); }, [load, dataVersion, userId]);
     const unhide = async (rawId) => {
         const id = idOf(rawId);
@@ -205,6 +229,8 @@ export function HiddenListingsScreen(props) { const { palette } = useThemeMode()
                         </View>
                     );
                 }}
+                onEndReached={loadMore} onEndReachedThreshold={0.4}
+                ListFooterComponent={loadingMore ? <ActivityIndicator color={primaryColor} /> : null}
                 ListEmptyComponent={<Text style={s.muted}>{t("لا توجد بيانات بعد")}</Text>}
                 {...FLAT_PERF}
             />
