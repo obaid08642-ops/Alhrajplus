@@ -141,10 +141,13 @@ export default function BottomNav() {
     // Country-prefixed routes (/eg, /eg/profile) are the same tabs:
     // matching the raw pathname left the pill unmeasured there.
     const bareForTabs = barePathOf(pathname);
-    const activeKey = bareForTabs === "/" ? "home"
+    const activeKey = bareForTabs === "/" || bareForTabs.startsWith("/category/")
+        || bareForTabs === "/search" || bareForTabs === "/map" ? "home"
         : bareForTabs.startsWith("/reels") ? "reels"
         : bareForTabs.startsWith("/chat") ? "messages"
-        : bareForTabs.startsWith("/profile") ? "more" : null;
+        : bareForTabs.startsWith("/profile") || bareForTabs.startsWith("/settings")
+        || bareForTabs.startsWith("/my-") || bareForTabs.startsWith("/favorites")
+        || bareForTabs.startsWith("/notifications") ? "more" : null;
     useLayoutEffect(() => {
         const measure = () => {
             const bar = barRef.current;
@@ -157,7 +160,7 @@ export default function BottomNav() {
         if (typeof window === "undefined") return undefined;
         window.addEventListener("resize", measure);
         return () => window.removeEventListener("resize", measure);
-    }, [activeKey, pathname, keyboardOpen, aiOpen, chatActive]);
+    }, [activeKey, pathname, keyboardOpen, aiOpen, chatActive, compact]);
 
     const onReels = pathname.startsWith("/reels");
     // Chat list keeps the bar (it is a top-level tab); only an open
@@ -270,7 +273,7 @@ export default function BottomNav() {
     };
 
     return (
-        <nav data-testid="bottom-nav-pill" className="fixed inset-x-3 z-50 mx-auto w-auto max-w-xl lg:hidden" dir={isRTL ? "rtl" : "ltr"}
+        <nav data-testid="bottom-nav" className="fixed inset-x-3 z-50 mx-auto w-auto max-w-xl lg:hidden" dir={isRTL ? "rtl" : "ltr"}
             style={{ bottom: "calc(12px + env(safe-area-inset-bottom, 0px))" }}>
             <div className="relative">
                 <div
@@ -309,7 +312,7 @@ export default function BottomNav() {
                         bottom: 16,
                         backgroundColor: "var(--lime)",
                         color: "var(--on-lime)",
-                        boxShadow: "0 0 0 7px var(--bg), 0 10px 22px -8px var(--media-overlay)",
+                        boxShadow: "0 0 0 7px color-mix(in srgb, var(--bg) 55%, transparent), 0 10px 22px -8px var(--media-overlay)",
                     }}
                 >
                     <Plus className="h-7 w-7" strokeWidth={3} aria-hidden="true" />

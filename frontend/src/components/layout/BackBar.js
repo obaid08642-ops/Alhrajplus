@@ -20,6 +20,8 @@ const OWN_BACK = [
     /^\/chat\/?$/,
     /^\/profile\/?$/,
     /^\/reels/,
+    /^\/category\/[^/]+/,
+    /^\/(map|search)\/?$/,
     /^\/(terms|privacy|refunds|safety|about|contact|settings)\/?$/,
 ];
 

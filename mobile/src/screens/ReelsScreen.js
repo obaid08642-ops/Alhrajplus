@@ -57,7 +57,9 @@ function rowsOf(v) {
   return out;
 }
 function itemsOf(data) {
-  return rowsOf(field(data, "items"));
+  // /meta/categories returns a bare list on direct backend; the
+  // edge wraps {items}. Accept both (web parity).
+  return rowsOf(Array.isArray(data) ? data : field(data, "items"));
 }
 function finiteOf(v, fallback = 0) {
   try {

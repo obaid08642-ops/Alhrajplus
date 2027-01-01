@@ -245,7 +245,13 @@ export function resolveCategoryIcon(key, isSubcategory = false) {
  * it as an image with that accessible name.
  */
 export function PremiumCategoryIcon({ categoryKey, subcategoryKey, size = 22, className = "", label }) {
-  const Icon = resolveCategoryIcon(subcategoryKey || categoryKey, Boolean(subcategoryKey));
+  // Unknown subcategory keys fall back to the parent category icon,
+  // never the generic Shapes glyph (live defect: new DB taxonomy
+  // keys rendered as meaningless shapes).
+  const subName = subcategoryKey ? SUBCATEGORY_ICON_NAMES[subcategoryKey] : null;
+  const Icon = subName
+    ? resolveCategoryIcon(subcategoryKey, true)
+    : resolveCategoryIcon(categoryKey, false);
   return (
     <span
       className={`category-icon-premium ${className}`}

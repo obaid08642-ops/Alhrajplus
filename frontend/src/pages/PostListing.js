@@ -482,7 +482,7 @@ export default function PostListing() {
     const releaseAction = (key) => { actionBusyRef.current.delete(key); };
 
     useEffect(() => {
-        if (loading !== true && !user) { try { stashPendingAction(window.localStorage, "publish", {}); } catch (_) {} const search = typeof window !== "undefined" && window.location ? safeStr(window.location.search, 500) : ""; nav(`/login?returnTo=${encodeURIComponent(`/post${search}`)}`); }
+        if (loading !== true && !user) { try { stashPendingAction(window.localStorage, "publish", {}); } catch (_) {} const search = typeof window !== "undefined" && window.location ? safeStr(window.location.search, 500) : ""; const here = typeof window !== "undefined" && window.location ? safeStr(window.location.pathname, 200) : "/post"; nav(`/login?returnTo=${encodeURIComponent(`${here}${search}`)}`); }
     }, [loading, user, nav]);
 
     useEffect(() => {

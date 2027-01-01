@@ -4,6 +4,7 @@ import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { useI18n, tr } from "@/contexts/I18nContext";
+import { getAnalyticsConsent } from "@/lib/analytics";
 import {
     INTERESTS_MAX, cleanInterestSlugs, readGuestInterests,
     writeGuestInterests, markInterestsPickerDone,
@@ -29,7 +30,17 @@ export default function InterestsOnboarding() {
 
     const storage = typeof window !== "undefined"
         ? window.localStorage : null;
-    const open = !loading && !dismissed && shouldShowInterestsPicker({
+    // Sequence after the cookie-consent banner: both anchored to the
+    // same bottom spot, and this card (higher z) covered consent on
+    // first visit, making consent unanswerable.
+    const [consentDecided, setConsentDecided] = useState(
+        () => getAnalyticsConsent() !== null);
+    useEffect(() => {
+        const onConsent = () => setConsentDecided(true);
+        window.addEventListener("hp-analytics-consent", onConsent);
+        return () => window.removeEventListener("hp-analytics-consent", onConsent);
+    }, []);
+    const open = consentDecided && !loading && !dismissed && shouldShowInterestsPicker({
         storage, country: cc, user: user || null, accountSlugs,
     });
 
@@ -44,7 +55,7 @@ export default function InterestsOnboarding() {
                             data?.category_slugs));
                     }
                 })
-                .catch(() => { if (!cancelled) setAccountSlugs([]); });
+                .catch(() => { /* keep null: a failed fetch is not "no interests" */ });
         } else {
             setAccountSlugs(null);
         }
