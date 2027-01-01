@@ -353,7 +353,15 @@ run_preflight() {
 # flow's non-optional show-number assertion is unchanged either way.
 E2E_PHONE_LISTING_ID="${E2E_PHONE_LISTING_ID:-}"
 if [ -z "$E2E_PHONE_LISTING_ID" ]; then
-  E2E_PHONE_LISTING_ID="$(node mobile/scripts/resolve-phone-listing.mjs 2>maestro-output/resolve-phone-listing.log || true)"
+  # Resolve against the SAME backend the app was built with
+  # (EXPO_PUBLIC_BACKEND_URL from the workflow = staging). Without
+  # this the resolver defaulted to production api.shaary.net and
+  # returned a listing id that does not exist in staging. A retired
+  # Render URL is rejected by mobile/src/api.js and falls through
+  # to production there, so mirror that here.
+  E2E_API_BASE="${E2E_API_BASE:-${EXPO_PUBLIC_BACKEND_URL:-https://api.shaary.net}}"
+  case "$E2E_API_BASE" in *onrender.com*) E2E_API_BASE="https://api.shaary.net" ;; esac
+  E2E_PHONE_LISTING_ID="$(E2E_API_BASE="$E2E_API_BASE" node mobile/scripts/resolve-phone-listing.mjs 2>maestro-output/resolve-phone-listing.log || true)"
   cat maestro-output/resolve-phone-listing.log || true
 fi
 if [ -z "$E2E_PHONE_LISTING_ID" ]; then
