@@ -1,6 +1,6 @@
 # فهرس المسارات والجداول (U-101) — مولّد آليًا، لا يُحرَّر يدويًا
 
-المسارات: 634 | الجداول: 180 | يتيم بلا تصنيف: 0
+المسارات: 634 | الجداول: 181 | يتيم بلا تصنيف: 0
 
 التوليد والفحص: `python3 tools/route_table_index.py --write|--check`.
 مسار أو جدول جديد بلا بند/مالك (وجدول بلا فئة احتفاظ) يُفشل الفحص.
@@ -75,7 +75,7 @@
 | free-entities | U-082 | account | 2 |
 | free-entities | U-082 | audit | 1 |
 | free-section | U-083 | content | 1 |
-| listings | U-037 | content | 19 |
+| listings | U-037 | content | 20 |
 | moderation | U-016 | audit | 11 |
 | notifications-support | U-029 | content | 9 |
 | offers | U-039 | content | 16 |

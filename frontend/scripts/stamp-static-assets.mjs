@@ -77,17 +77,35 @@ stampFile('voice-call.html', ['voice-call.js', 'voice-call.css']);
 // script URL keeps scope "/" and makes each changed worker a fresh
 // edge cache key; getRegistration("/sw.js?v=...") still resolves by
 // scope. Rewrite every bundle that carries the literal.
+//
+// Post-753 audit: the runtime og:image fallback (components/SEO.js
+// `${SITE}/og-image.png`, lib/siteConfig.js "/og-image.png") also
+// lives in the bundles as the exact literal "/og-image.png" and
+// was the one unstamped reference #753 left behind: social
+// crawlers executing JS (or reading the runtime meta) could keep
+// the pre-logo edge copy for 30 days. Stamp it the same way. The
+// Workers SEO pages cannot read this build hash, so they carry a
+// pinned constant (workers/src/og-image.ts) tied to the same
+// content hash by test.
 const jsDir = join(buildDir, 'static', 'js');
 let swRefs = 0;
+let ogRefs = 0;
 for (const file of readdirSync(jsDir)) {
   if (!file.endsWith('.js')) continue;
   const path = join(jsDir, file);
   const text = readFileSync(path, 'utf8');
-  const next = text.replace(/"\/sw\.js(?:\?v=[0-9a-f]{12})?"/g,
-    `"/sw.js?v=${stamps.get('sw.js')}"`);
+  const next = text
+    .replace(/"\/sw\.js(?:\?v=[0-9a-f]{12})?"/g,
+      `"/sw.js?v=${stamps.get('sw.js')}"`)
+    // Covers "/og-image.png", '/og-image.png' and the template
+    // form `${SITE}/og-image.png` (closing backtick lookahead).
+    .replace(/\/og-image\.png(?:\?v=[0-9a-f]{12})?(?=["'`])/g,
+      `/og-image.png?v=${stamps.get('og-image.png')}`);
   swRefs += (text.match(/"\/sw\.js(?:\?v=[0-9a-f]{12})?"/g) || []).length;
+  ogRefs += (text.match(/\/og-image\.png(?:\?v=[0-9a-f]{12})?(?=["'`])/g) || []).length;
   if (next !== text) writeFileSync(path, next);
 }
 if (!swRefs) throw new Error('stamp-static-assets: no "/sw.js" registration found in bundles');
+if (!ogRefs) throw new Error('stamp-static-assets: no "/og-image.png" runtime reference found in bundles');
 
-console.log(`stamp-static-assets: ${stamps.size} assets stamped, ${swRefs} SW reference(s) rewritten`);
+console.log(`stamp-static-assets: ${stamps.size} assets stamped, ${swRefs} SW + ${ogRefs} og-image reference(s) rewritten`);

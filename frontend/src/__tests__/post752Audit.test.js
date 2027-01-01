@@ -39,7 +39,7 @@ describe("stamp-static-assets postbuild step", () => {
       '<script src="/posthog-loader.js"></script>',
     ].join("\n"));
     put("voice-call.html", '<link href="/voice-call.css" /><script src="/voice-call.js"></script>');
-    put("static/js/main.abc.js", 'navigator.serviceWorker.register("/sw.js")');
+    put("static/js/main.abc.js", 'navigator.serviceWorker.register("/sw.js");const og="/og-image.png";');
 
     const script = path.join(ROOT, "frontend/scripts/stamp-static-assets.mjs");
     execFileSync("node", [script, dir], { stdio: "pipe" });

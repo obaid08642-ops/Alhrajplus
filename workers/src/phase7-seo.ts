@@ -18,6 +18,7 @@ import { enqueueJobWake } from './queue-messages.ts';
 import { mediaPublicUrl } from './media.mjs';
 import { isMissingDemoColumn } from './demo-guard.ts';
 import { STATIC_PAGES_CONTENT } from './static-pages-content.ts';
+import { OG_IMAGE_PATH } from './og-image.ts';
 
 type Row = Record<string, unknown>;
 export const PHASE7_ROUTES = [
@@ -314,7 +315,7 @@ async function textResponse(
 }
 function page(c: Ctx, title: string, desc: string, path: string, inner: string, jsonLd?: unknown, noindex = false, extraHead = '', ogImage?: string, ogType = 'website'): string {
   const url = canon(c, path);
-  const shareImage = ogImage && /^https:\/\/[^\s"'<>]+$/.test(ogImage) ? ogImage : `${c.base}/og-image.png`;
+  const shareImage = ogImage && /^https:\/\/[^\s"'<>]+$/.test(ogImage) ? ogImage : `${c.base}${OG_IMAGE_PATH}`;
   const dir = c.lang === 'ar' ? 'rtl' : 'ltr';
   return `<!doctype html><html lang="${c.lang}" dir="${dir}"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title.slice(0, 300))}</title>` +
@@ -887,7 +888,12 @@ async function sitemapIndex(request: Request, c: Ctx): Promise<Response> {
   const landingCount = countOf(ln);
   if (landingCount === null) throw new Error('db_shape');
   const pages = Math.min(100000, Math.max(1, Math.ceil(count / PAGE_SIZE)));
-  const landingPages = Math.max(1, Math.ceil(landingCount / PAGE_SIZE));
+  // Landing/seller part files are listed directly in this index
+  // (no shard level), so cap each at 1,000 parts (1M URLs): an
+  // uncapped count minted 100,000 index entries, past the 50,000
+  // sitemap-index ceiling and invalidating the whole index.
+  const landingPages = Math.min(1000,
+    Math.max(1, Math.ceil(landingCount / PAGE_SIZE)));
   // S20: seller store sitemaps (slug stores with >=1 active listing).
   let sellerPages = 1;
   try {
@@ -902,7 +908,8 @@ async function sitemapIndex(request: Request, c: Ctx): Promise<Response> {
       'AND COALESCE(l.is_demo, 0) = 0 ' +
       'AND (l.expires_at IS NULL OR l.expires_at > ?))',
     ).bind(c.country, Date.now()).first<Row>();
-    sellerPages = Math.max(1, Math.ceil((countOf(sn) ?? 0) / PAGE_SIZE));
+    sellerPages = Math.min(1000,
+      Math.max(1, Math.ceil((countOf(sn) ?? 0) / PAGE_SIZE)));
   } catch { sellerPages = 1; }
   const cc = c.country.toLowerCase();
   const maps: Array<string | { loc: string; lastmod?: number | null }> =
@@ -1283,7 +1290,7 @@ async function htmlListing(request: Request, c: Ctx, ref: string, env: Env): Pro
   const allKeywords = [...kw.ar, ...kw.en];
   const ld = { '@context': 'https://schema.org', '@graph': [
     { '@type': 'Product', name: r.title, description: r.description,
-      url: canon(c, path), image: images.length ? images : `${c.base}/og-image.png`,
+      url: canon(c, path), image: images.length ? images : `${c.base}${OG_IMAGE_PATH}`,
       sku: String(r.id), category: r.category_name ?? undefined,
       keywords: allKeywords.length ? allKeywords.join(', ') : undefined,
       inLanguage: 'ar',
@@ -2560,7 +2567,7 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
       guidePath, `<h1>${esc(gTitle)}</h1><article>${esc(gBody)}</article>`,
       { '@context': 'https://schema.org', '@type': 'Article', headline: gTitle,
         description: gBody.slice(0, 300), url: canon(c, guidePath),
-        image: `${c.base}/og-image.png`, inLanguage: 'ar',
+        image: `${c.base}${OG_IMAGE_PATH}`, inLanguage: 'ar',
         dateModified: safeDate(g.updated_at) ? new Date(safeDate(g.updated_at) as number).toISOString() : undefined }));
   }
   m = seg(/^\/answer\/([^/]+)\/([^/]+)\/([^/]+)$/);
@@ -3124,7 +3131,7 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
         site_title: '\u0634\u0627\u0631\u064a | \u0628\u064a\u0639 \u0648\u0627\u0634\u062a\u0631\u064a | \u062c\u062f\u064a\u062f \u0623\u0648 \u0645\u0633\u062a\u0639\u0645\u0644',
         site_description: '\u0645\u0646\u0635\u0629 \u0625\u0639\u0644\u0627\u0646\u0627\u062a \u0645\u0628\u0648\u0628\u0629 \u0639\u0631\u0628\u064a\u0629 \u0644\u0644\u0628\u064a\u0639 \u0648\u0627\u0644\u0634\u0631\u0627\u0621 \u0645\u0628\u0627\u0634\u0631\u0629 \u0628\u064a\u0646 \u0627\u0644\u0628\u0627\u0626\u0639 \u0648\u0627\u0644\u0645\u0634\u062a\u0631\u064a \u0641\u064a \u0633\u0628\u0639 \u062f\u0648\u0644',
         meta_keywords: '\u0634\u0627\u0631\u064a, \u0628\u064a\u0639, \u0634\u0631\u0627\u0621, \u0625\u0639\u0644\u0627\u0646\u0627\u062a \u0645\u0628\u0648\u0628\u0629, \u062c\u062f\u064a\u062f, \u0645\u0633\u062a\u0639\u0645\u0644',
-        og_image: '/og-image.png',
+        og_image: OG_IMAGE_PATH,
         robots_txt: robotsBody({ ...c, country: admin.country }),
       };
       const seoCaps: Record<string, number> = { site_title: 200, site_description: 500,

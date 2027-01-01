@@ -43,6 +43,7 @@
 //   target is ignored (no open redirect).
 // - Finance calculator: illustrative arithmetic on the caller's numbers.
 import { applyAdminMfaDowngrade } from './admin-gate.ts';
+import { OG_IMAGE_PATH } from './og-image.ts';
 import type { Env } from './env.ts';
 import { jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { formatMinor } from './currency.mjs';
@@ -710,7 +711,7 @@ async function dealPost(
     configured,
     text,
     url: listingUrl,
-    image: configured ? `${base}/og-image.png` : null,
+    image: configured ? `${base}${OG_IMAGE_PATH}` : null,
     share_intents: {
       whatsapp: `https://wa.me/?text=${enc}`,
       facebook: `https://www.facebook.com/sharer/sharer.php?u=${encUrl}`,
