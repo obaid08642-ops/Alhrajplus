@@ -919,7 +919,7 @@ export default function ListingDetail() {
     );
 
     return (
-        <div className="max-w-7xl mx-auto px-[14px] sm:px-6 py-4 sm:py-6 pb-32">
+        <div className="max-w-7xl mx-auto px-[14px] sm:px-6 py-4 sm:py-6 pb-6">
             <ListingSEO listing={listing} language={lang} />
 
             {isOwner && (

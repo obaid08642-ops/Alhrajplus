@@ -608,7 +608,7 @@ export function SearchPage() {
                     <SearchIcon className="w-4 h-4 text-[var(--text-muted)]" />
                     <input type="search" enterKeyHint="search" aria-label={t("search_placeholder")} data-testid="search-page-input" value={safeQ} onChange={(e) => setQ(safeStr(e.target.value, 200))} onFocus={() => setShowSugg(true)} onBlur={() => setTimeout(() => setShowSugg(false), 150)} onKeyDown={(e) => { if (e.key === "Enter") { setShowSugg(false); setRetryNonce((n) => n + 1); } if (e.key === "Escape") setShowSugg(false); }} placeholder={t("search_placeholder")} className="bg-transparent flex-1 min-w-0 mx-3 outline-none text-[16px] text-[var(--text)] font-arabic-body" />
                     {safeQ && <button type="button" data-testid="search-clear-btn" className="me-1 min-w-11 min-h-11 -my-1 rounded-full text-[var(--text-muted)] hover:bg-[var(--danger)]/10 hover:text-[var(--danger)] flex items-center justify-center" onClick={() => setQ("")} aria-label={tr("حذف البحث")}><X className="w-4 h-4" /></button>}
-                    {voiceSearchEnabled && <button type="button" data-testid="voice-search-btn-page" onClick={startVoice} className={`me-2 p-2 -my-1 text-[var(--text-muted)] hover:text-[var(--primary-text)] ${voiceActive ? "text-[var(--danger)] ring-2 ring-[var(--danger)]/40 rounded-full" : ""}`} title={tr("البحث الصوتي")} aria-label={tr("البحث الصوتي")}><Mic className="w-4 h-4" /></button>}
+                    {voiceSearchEnabled && <button type="button" data-testid="voice-search-btn-page" onClick={startVoice} className={`me-2 flex min-h-11 min-w-11 items-center justify-center -my-1 text-[var(--text-muted)] hover:text-[var(--primary-text)] ${voiceActive ? "text-[var(--danger)] ring-2 ring-[var(--danger)]/40 rounded-full" : ""}`} title={tr("البحث الصوتي")} aria-label={tr("البحث الصوتي")}><Mic className="w-4 h-4" /></button>}
                 </div>
                 {showSugg && suggestions.length > 0 && (
                     <div data-testid="search-page-suggestions" className="absolute inset-x-0 top-full z-40 mt-2 max-h-[50vh] overflow-y-auto rounded-[20px] border border-[var(--border)] bg-[var(--surface)] py-2 shadow-2xl">
@@ -1091,7 +1091,7 @@ export function MapPage() {
                         {safeQuery && (
                             <button type="button" aria-label={tr("مسح")} data-testid="map-search-clear"
                                 onClick={() => setQuery("")}
-                                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)]">
+                                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)]">
                                 <X className="h-4 w-4" aria-hidden="true" />
                             </button>
                         )}
@@ -1101,7 +1101,7 @@ export function MapPage() {
                         className="relative flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)]/95 text-[var(--text)] shadow-lg backdrop-blur">
                         <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
                         {activeFilterCount > 0 && (
-                            <span className="absolute -top-1 -end-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[11px] font-black text-[var(--on-primary)]">{activeFilterCount}</span>
+                            <span className="absolute -top-1 -end-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[12px] font-black text-[var(--on-primary)]">{activeFilterCount}</span>
                         )}
                     </button>
                 </div>
@@ -1135,7 +1135,7 @@ export function MapPage() {
                             <span className="font-arabic text-[15px] font-black text-[var(--text)]">{tr("الفلاتر")}</span>
                             <button type="button" data-testid="map-filters-clear"
                                 onClick={() => { setCityId(""); setCategoryId(""); setSubcategoryId(""); setQuery(""); setMinPrice(""); setMaxPrice(""); setRadiusKm(0); }}
-                                className="min-h-9 rounded-full px-3 text-[13px] font-bold font-arabic text-[var(--primary-text)]">
+                                className="min-h-11 rounded-full px-3 text-[13px] font-bold font-arabic text-[var(--primary-text)]">
                                 {tr("مسح كل الفلاتر")}
                             </button>
                         </div>
@@ -1209,7 +1209,7 @@ export function MapPage() {
                                 )}
                                 <span className="flex min-w-0 flex-1 flex-col justify-center gap-1 py-0.5">
                                     {it.is_demo ? (
-                                        <span className="w-fit rounded-full bg-[var(--warning)] px-2 py-0.5 text-[11px] font-black font-arabic text-[var(--on-warning)]">{tr("عيّنة للعرض — ليست للبيع")}</span>
+                                        <span className="w-fit rounded-full bg-[var(--warning)] px-2 py-0.5 text-[12px] font-black font-arabic text-[var(--on-warning)]">{tr("عيّنة للعرض — ليست للبيع")}</span>
                                     ) : null}
                                     <span className="truncate text-[14px] font-bold font-arabic text-[var(--text)]">{it.title}</span>
                                     <span className="text-[15px] font-black text-[var(--primary-text)]">
