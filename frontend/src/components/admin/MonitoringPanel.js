@@ -53,7 +53,18 @@ export default function MonitoringPanel() {
         finally { if (seq === seqRef.current) setLoading(false); }
     }, []);
     const invalidate = useCallback(() => { seqRef.current++; }, []);
-    useEffect(() => { load(); const id = window.setInterval(load, 60000); return () => { invalidate(); window.clearInterval(id); }; }, [load, invalidate]);
+    useEffect(() => {
+        load();
+        // Hidden tabs never poll (3 endpoints/min of pure waste);
+        // returning to the tab refreshes immediately.
+        const tick = () => { if (!(typeof document !== "undefined" && document.hidden)) load(); };
+        const id = window.setInterval(tick, 60000);
+        if (typeof document !== "undefined") document.addEventListener("visibilitychange", tick);
+        return () => {
+            invalidate(); window.clearInterval(id);
+            if (typeof document !== "undefined") document.removeEventListener("visibilitychange", tick);
+        };
+    }, [load, invalidate]);
     const run = async () => {
         if (runningRef.current) return; runningRef.current = true;
         setRunning(true); setError("");

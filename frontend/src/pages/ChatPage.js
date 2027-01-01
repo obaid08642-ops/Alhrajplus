@@ -1510,6 +1510,7 @@ export default function ChatPage() {
                 watchers.push(watchId);
             } else {
                 const poll = () => {
+                    if (typeof document !== "undefined" && document.hidden) return;
                     api.get(`/chat/location-share/${shareId}`, { retry: false }).then(({ data }) => {
                         if (cancelled) return;
                         const share = parseLiveShare(data);
@@ -1521,12 +1522,20 @@ export default function ChatPage() {
                 };
                 poll();
                 timers.push(setInterval(poll, 15000));
+                if (typeof document !== "undefined") {
+                    document.addEventListener("visibilitychange", poll);
+                    timers.push({ __visibilityPoll: poll });
+                }
             }
         }
         return () => {
             cancelled = true;
             watchers.forEach((id) => { try { if (typeof navigator !== "undefined" && navigator.geolocation) navigator.geolocation.clearWatch(id); } catch (_) {} });
-            timers.forEach((id) => { clearInterval(id); clearTimeout(id); });
+            timers.forEach((id) => {
+                if (id && id.__visibilityPoll) {
+                    if (typeof document !== "undefined") document.removeEventListener("visibilitychange", id.__visibilityPoll);
+                } else { clearInterval(id); clearTimeout(id); }
+            });
         };
     }, [liveShareKey, activeConvoId]);
 

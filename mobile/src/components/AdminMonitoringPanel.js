@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, AppState, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { AlertTriangle, CheckCircle2, Database, Globe2, ListChecks, Mail, RefreshCw, ServerCog, ShieldAlert } from "lucide-react-native";
 import api from "../api";
 import { useI18n } from "../I18nContext";
@@ -119,11 +119,15 @@ export default function AdminMonitoringPanel() { const { palette } = useThemeMod
   useEffect(() => {
     aliveRef.current = true;
     load();
-    const interval = setInterval(() => load({ silent: true }), 60000);
+    // Backgrounded app never polls; returning refreshes immediately.
+    const tick = () => { if (AppState.currentState === "active") load({ silent: true }); };
+    const interval = setInterval(tick, 60000);
+    const subState = AppState.addEventListener("change", (state) => { if (state === "active") tick(); });
     return () => {
       aliveRef.current = false;
       loadSeqRef.current += 1;
       clearInterval(interval);
+      subState.remove();
     };
   }, [load]);
 

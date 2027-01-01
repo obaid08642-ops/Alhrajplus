@@ -2512,7 +2512,11 @@ function MessageBubble({
     let ticking = false;
     const stop = () => { if (!cancelled) setShareStopped(true); };
     const tick = async () => {
-      if (cancelled || ticking) return;
+      // Backgrounded: no receiver poll, no GPS read, no PATCH. The
+      // share is foreground-permission only, so background ticks
+      // could only fail or burn battery/requests; the next active
+      // tick (<=15s after return) resumes both directions.
+      if (cancelled || ticking || AppState.currentState !== "active") return;
       ticking = true;
       try {
         if (isMine) {
