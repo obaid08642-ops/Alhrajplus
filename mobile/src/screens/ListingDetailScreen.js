@@ -1250,7 +1250,7 @@ export default function ListingDetailScreen({
                 onDone={() => goNav(navigation, "Viewings")} />
             <Modal visible={priceAlertOpen} transparent animationType="fade" onRequestClose={() => setPriceAlertOpen(false)}>
                 <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.priceModalBg}>
-                    <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={() => setPriceAlertOpen(false)} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
+                    <Pressable accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={() => setPriceAlertOpen(false)} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
                     <View style={styles.priceModalSheet}>
                         <Text style={styles.priceModalTitle}>{t("تنبيه انخفاض السعر")}</Text>
                         <Text style={styles.priceModalSub}>{priceLabel(listing, t)}</Text>
@@ -1272,7 +1272,7 @@ export default function ListingDetailScreen({
 
             <Modal visible={offerOpen} transparent animationType="fade" onRequestClose={() => setOfferOpen(false)}>
                 <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.priceModalBg}>
-                    <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={() => setOfferOpen(false)} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
+                    <Pressable accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={() => setOfferOpen(false)} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
                     <View style={styles.priceModalSheet}>
                         <Text style={styles.priceModalTitle}>{t("قدم عرض سعر")}</Text>
                         <Text style={styles.priceModalSub}>{priceLabel(listing, t)}</Text>

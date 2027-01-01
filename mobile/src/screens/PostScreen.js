@@ -3068,7 +3068,7 @@ function PreviewModal({ visible, onClose, form, cat, user }) {
     }).filter(Boolean).slice(0, 10);
   return <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
     <View style={s.modalBg}>
-      <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={onClose} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
+      <Pressable accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
       <View style={[s.modalSheet, { maxHeight: "88%" }]}>
         <Text style={s.modalTitle}>{t("معاينة الإعلان")}</Text>
         <ScrollView>
@@ -3746,7 +3746,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   mpConfMid: {
     backgroundColor: palette.primaryTintBg,
-    color: palette.primaryDeep
+    color: palette.primaryText
   },
   mpConfLow: {
     backgroundColor: palette.primaryTintBg,

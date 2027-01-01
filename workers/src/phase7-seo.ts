@@ -262,8 +262,32 @@ const isCtx = (v: Ctx | { error: Response }): v is Ctx => !('error' in v);
 // pointed at the redirecting URL (live audit 2026-12-31).
 const canon = (c: Ctx, path: string): string =>
   `${c.base}/${c.country.toLowerCase()}${path === '/' ? '' : path}`;
-function cacheHead(c: Ctx, etag: string): Record<string, string> {
-  return { ...publicCacheHeaders(c.country, c.explicit), etag: `"${etag}"`, vary: 'Accept-Language' };
+// No Vary: Accept-Language: ctxOf reads lang from the query only,
+// so the header never changes a phase7 body -- the old Vary only
+// fragmented every shared cache and made varyIsShareable refuse
+// the Cache API copy outright. Sitemap/robots/llms/feed bodies
+// change on listing writes, which purge the listings-<cc> tag
+// (cacheTagsFor) and delete the nameable local keys, so they take
+// the long taxonomy edge TTL instead of re-running their aggregate
+// scans every 60s per crawler; expiry-only changes (no write, no
+// purge) can linger in a sitemap up to that TTL, while the listing
+// HTML page itself stays on the 60s listings tier. forcePublic is
+// only for bodies proven country-independent (bare sitemap index,
+// robots, global sitemap): an IP/default-resolved request must
+// otherwise stay private so countries never cross.
+interface TextCacheOpts {
+  tier?: 'listings' | 'taxonomy' | 'meta';
+  forcePublic?: boolean;
+}
+function cacheHead(
+  c: Ctx, etag: string, opts?: TextCacheOpts,
+): Record<string, string> {
+  return {
+    ...publicCacheHeaders(
+      c.country, c.explicit || opts?.forcePublic === true,
+      opts?.tier ?? 'listings'),
+    etag: `"${etag}"`,
+  };
 }
 async function htmlResponse(request: Request, c: Ctx, body: string): Promise<Response> {
   const etag = await sha256(body);
@@ -275,14 +299,17 @@ async function htmlResponse(request: Request, c: Ctx, body: string): Promise<Res
     headers: { 'content-type': 'text/html; charset=utf-8', ...cacheHead(c, etag) },
   });
 }
-async function textResponse(request: Request, c: Ctx, body: string, type: string): Promise<Response> {
+async function textResponse(
+  request: Request, c: Ctx, body: string, type: string,
+  opts?: TextCacheOpts,
+): Promise<Response> {
   const etag = await sha256(body);
   const inm = request.headers.get('if-none-match');
   if (inm && inm.replace(/"/g, '').trim() === etag) {
-    return new Response(null, { status: 304, headers: cacheHead(c, etag) });
+    return new Response(null, { status: 304, headers: cacheHead(c, etag, opts) });
   }
   return new Response(request.method === 'HEAD' ? null : body, {
-    headers: { 'content-type': type, ...cacheHead(c, etag) },
+    headers: { 'content-type': type, ...cacheHead(c, etag, opts) },
   });
 }
 function page(c: Ctx, title: string, desc: string, path: string, inner: string, jsonLd?: unknown, noindex = false, extraHead = '', ogImage?: string, ogType = 'website'): string {
@@ -838,10 +865,17 @@ const sitemapIndexBody = (maps: Array<string | { loc: string; lastmod?: number |
   }).join('') + '</sitemapindex>';
 async function sitemapIndex(request: Request, c: Ctx): Promise<Response> {
   if (!c.db) return dbNotConfigured();
-  const n = await c.db.prepare(`SELECT COUNT(*) AS n FROM listings l WHERE l.country_code = ? AND ${ACTIVE}`)
-    .bind(c.country, Date.now()).first<Row>();
+  // Count + index lastmod in ONE aggregate: both scan every active
+  // listing of the country (the ACTIVE predicate's deleted/expires/
+  // is_demo columns are not in the sitemap index, so each scanned
+  // row is a table lookup in D1 rows-read billing). Two statements
+  // paid that scan twice per uncached index fetch.
+  const n = await c.db.prepare(
+    `SELECT COUNT(*) AS n, MAX(l.updated_at) AS lastmod FROM listings l WHERE l.country_code = ? AND ${ACTIVE}`,
+  ).bind(c.country, Date.now()).first<Row>();
   const count = countOf(n);
   if (count === null) throw new Error('db_shape');
+  const listingsLastmod = isRow(n) ? safeDate(n.lastmod) : null;
   // Landings paginate too: count only city x category groups that clear
   // MIN_SAMPLE, exactly the set sitemapPart('landings') publishes.
   const ln = await c.db.prepare(
@@ -852,12 +886,6 @@ async function sitemapIndex(request: Request, c: Ctx): Promise<Response> {
   ).bind(c.country, Date.now(), MIN_SAMPLE).first<Row>();
   const landingCount = countOf(ln);
   if (landingCount === null) throw new Error('db_shape');
-  // Index-level lastmod = newest listing change, so crawlers can tell
-  // the listings sitemaps moved the moment a listing is published.
-  const newest = await c.db.prepare(
-    `SELECT MAX(l.updated_at) AS lastmod FROM listings l WHERE l.country_code = ? AND ${ACTIVE}`,
-  ).bind(c.country, Date.now()).first<Row>();
-  const listingsLastmod = isRow(newest) ? safeDate(newest.lastmod) : null;
   const pages = Math.min(100000, Math.max(1, Math.ceil(count / PAGE_SIZE)));
   const landingPages = Math.max(1, Math.ceil(landingCount / PAGE_SIZE));
   // S20: seller store sitemaps (slug stores with >=1 active listing).
@@ -896,7 +924,7 @@ async function sitemapIndex(request: Request, c: Ctx): Promise<Response> {
     const shards = Math.ceil(pages / PAGE_SIZE);
     for (let i = 1; i <= shards; i += 1) maps.push(`${c.base}/${cc}/sitemaps/listings-index/${i}.xml`);
   }
-  return textResponse(request, c, sitemapIndexBody(maps), 'application/xml; charset=utf-8');
+  return textResponse(request, c, sitemapIndexBody(maps), 'application/xml; charset=utf-8', { tier: 'taxonomy' });
 }
 async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: string, env?: Env): Promise<Response> {
   if (!c.db) return dbNotConfigured();
@@ -950,7 +978,7 @@ async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: stri
       { loc: canon(c, '/deals'), lastmod: null },
       ...slugUrls(cats, '/category'), ...slugUrls(cities, '/city'), ...slugUrls(guides, '/guides'),
     ];
-    return textResponse(request, c, urlset(urls), 'application/xml; charset=utf-8');
+    return textResponse(request, c, urlset(urls), 'application/xml; charset=utf-8', { tier: 'taxonomy' });
   }
   if (kind === 'global') {
     // Indexable global pages (canonical unprefixed) were in no
@@ -961,7 +989,8 @@ async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: stri
       '/privacy', '/refunds'];
     return textResponse(request, c, urlset(paths.map((path) => ({
       loc: c.base + (path === '/' ? '/' : path), lastmod: null,
-    }))), 'application/xml; charset=utf-8');
+    }))), 'application/xml; charset=utf-8',
+    { tier: 'taxonomy', forcePublic: true });
   }
   if (kind === 'listings-index') {
     // Shard page N indexes listings sitemaps (N-1)*1000+1 .. N*1000.
@@ -979,7 +1008,7 @@ async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: stri
     for (let i = start; i < Math.min(start + PAGE_SIZE, pages + 1); i += 1) {
       maps.push(`${c.base}/${c.country.toLowerCase()}/sitemaps/listings/${i}.xml`);
     }
-    return textResponse(request, c, sitemapIndexBody(maps), 'application/xml; charset=utf-8');
+    return textResponse(request, c, sitemapIndexBody(maps), 'application/xml; charset=utf-8', { tier: 'taxonomy' });
   }
   if (kind === 'landings') {
     const min = MIN_SAMPLE;
@@ -998,7 +1027,7 @@ async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: stri
       .map((r) => ({
         loc: canon(c, `/city/${encodeURIComponent(String(r.city_slug))}/${encodeURIComponent(String(r.category_slug))}`),
         lastmod: safeDate(r.lastmod),
-      }))), 'application/xml; charset=utf-8');
+      }))), 'application/xml; charset=utf-8', { tier: 'taxonomy' });
   }
   if (kind === 'sellers') {
     // Only indexable stores: slug + active seller + >=1 active
@@ -1022,7 +1051,7 @@ async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: stri
       .map((r) => ({
         loc: canon(c, `/store/${encodeURIComponent(String(r.slug))}`),
         lastmod: safeDate(r.updated_at),
-      }))), 'application/xml; charset=utf-8');
+      }))), 'application/xml; charset=utf-8', { tier: 'taxonomy' });
   }
   const results = rowsOf(await c.db.prepare(
     `SELECT id, slug, updated_at FROM listings l WHERE l.country_code = ? AND ${ACTIVE} ORDER BY l.sort_at DESC, l.id DESC LIMIT ? OFFSET ?`,
@@ -1033,14 +1062,18 @@ async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: stri
   const imagesByListing = new Map<string, string[]>();
   if (env && results.length) {
     try {
+      // json_each over the ids already fetched: the old subquery
+      // re-ran the listings page scan (OFFSET page N walks N*1000
+      // index rows) a second time just to name the same ids.
+      const pageIds = results.map((r) => String(r.id ?? ''))
+        .filter((id) => id.length > 0 && id.length <= 128);
       const media = rowsOf(await c.db.prepare(
         'SELECT m.listing_id AS listing_id, m.r2_key AS r2_key FROM media_assets m ' +
         "WHERE m.country_code = ? AND m.status = 'ready' AND m.deleted_at IS NULL " +
-        "AND m.kind = 'image' AND m.listing_id IN (" +
-        `SELECT id FROM listings l WHERE l.country_code = ? AND ${ACTIVE} ` +
-        'ORDER BY l.sort_at DESC, l.id DESC LIMIT ? OFFSET ?) ' +
+        "AND m.kind = 'image' " +
+        'AND m.listing_id IN (SELECT value FROM json_each(?)) ' +
         'ORDER BY m.listing_id, m.sort_order ASC, m.created_at ASC LIMIT 5000',
-      ).bind(c.country, c.country, Date.now(), PAGE_SIZE, (pageNo - 1) * PAGE_SIZE).all<Row>());
+      ).bind(c.country, JSON.stringify(pageIds)).all<Row>());
       for (const m of media) {
         const id = String(m.listing_id ?? '');
         const url = mediaPublicUrl(env as unknown as Record<string, unknown>,
@@ -1058,7 +1091,7 @@ async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: stri
       loc: canon(c, `/listing/${encodeURIComponent(String(r.slug ?? r.id))}`),
       lastmod: safeDate(r.updated_at),
       images: imagesByListing.get(String(r.id)) ?? [],
-    }))), 'application/xml; charset=utf-8');
+    }))), 'application/xml; charset=utf-8', { tier: 'taxonomy' });
 }
 function robotsBody(c: Ctx): string {
   const lines = [
@@ -1091,7 +1124,8 @@ async function feed(request: Request, c: Ctx, atom: boolean): Promise<Response> 
   const body = atom
     ? `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Shaary ${c.country}</title><link href="${xmlEsc(canon(c, '/'))}"/><id>${xmlEsc(canon(c, '/'))}</id><updated>${new Date().toISOString()}</updated>${items}</feed>`
     : `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Shaary ${c.country}</title><link>${xmlEsc(canon(c, '/'))}</link><description>Latest listings ${c.country}</description>${items}</channel></rss>`;
-  return textResponse(request, c, body, 'application/xml; charset=utf-8');
+  return textResponse(request, c, body, 'application/xml; charset=utf-8',
+    { tier: 'meta' });
 }
 // Backend _agent_skill_public_listing_search artifact, with the tool
 // list stating only what Workers POST /api/mcp actually serves
@@ -1354,8 +1388,9 @@ async function aggregates(db: D1Database, c: Ctx, categoryKey: string | null): P
 // fixed/negotiable, currency_code = the country's currency (D1 has
 // no symbol/free-text currency), and no auction/free/on-request
 // attrs flags. Aggregation caps fail closed with empty guides, like
-// the backend truncated-aggregation law. Deviations: no is_demo /
-// banned-seller exclusion (Workers public predicate has neither),
+// the backend truncated-aggregation law. Samples are excluded via
+// ACTIVE (COALESCE(is_demo, 0) = 0). Deviation: no banned-seller
+// exclusion (the Workers public predicate has none),
 // city path segments use the location slug Workers routes resolve
 // (city_id still carries the real location id), lastmod is the ISO
 // form of MAX(updated_at), and the country is the Workers-resolved
@@ -2218,11 +2253,11 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
   }
   if (path === '/.well-known/agent-skills/public-listing-search/SKILL.md') {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
-    return textResponse(request, c, SKILL_MD, 'text/markdown; charset=utf-8');
+    return textResponse(request, c, SKILL_MD, 'text/markdown; charset=utf-8', { tier: 'taxonomy' });
   }
   if (path === '/agent/home.md') {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
-    return textResponse(request, c, llmsBody(c, true), 'text/markdown; charset=utf-8');
+    return textResponse(request, c, llmsBody(c, true), 'text/markdown; charset=utf-8', { tier: 'taxonomy' });
   }
   if (path === '/.well-known/apple-app-site-association') {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
@@ -2336,7 +2371,8 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
   // ---- robots / sitemaps / feeds / llms ----
   if (/^\/(api\/)?robots\.txt$/.test(path)) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
-    return textResponse(request, c, robotsBody(c), 'text/plain; charset=utf-8');
+    return textResponse(request, c, robotsBody(c), 'text/plain; charset=utf-8',
+      { tier: 'taxonomy', forcePublic: true });
   }
   if (/^\/(api\/)?sitemap\.xml$/.test(path)) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
@@ -2347,7 +2383,8 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     if (!c.explicit) {
       const maps = [`${c.base}/sitemaps/global.xml`,
         ...SUPPORTED_COUNTRIES.map((cc) => `${c.base}/${cc.toLowerCase()}/sitemap.xml`)];
-      return textResponse(request, c, sitemapIndexBody(maps), 'application/xml; charset=utf-8');
+      return textResponse(request, c, sitemapIndexBody(maps), 'application/xml; charset=utf-8',
+        { tier: 'taxonomy', forcePublic: true });
     }
     return sitemapIndex(request, c);
   }
@@ -2364,7 +2401,7 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
   }
   if (/^\/llms(-full)?\.txt$/.test(path)) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
-    return textResponse(request, c, llmsBody(c, path.includes('full')), 'text/plain; charset=utf-8');
+    return textResponse(request, c, llmsBody(c, path.includes('full')), 'text/plain; charset=utf-8', { tier: 'taxonomy' });
   }
 
   // ---- HTML pages ----

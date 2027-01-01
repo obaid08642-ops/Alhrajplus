@@ -219,6 +219,21 @@ def main() -> int:
         ("success", "success-bg", 4.5, ".dark"),
         ("warning", "warning-bg", 4.5, ":root"),
         ("warning", "warning-bg", 4.5, ".dark"),
+        # Always-dark surfaces: on-media-* must stay readable on
+        # brand-black in BOTH themes (theme-flipping tokens collapse
+        # there; dark on-danger is black-on-black).
+        ("on-media", "brand-black", 4.5, ":root"),
+        ("on-media", "brand-black", 4.5, ".dark"),
+        ("on-media-muted", "brand-black", 4.5, ":root"),
+        ("on-media-muted", "brand-black", 4.5, ".dark"),
+        ("on-media-accent", "brand-black", 4.5, ":root"),
+        ("on-media-accent", "brand-black", 4.5, ".dark"),
+        ("on-media-danger", "brand-black", 4.5, ":root"),
+        ("on-media-danger", "brand-black", 4.5, ".dark"),
+        ("on-media-warning", "brand-black", 4.5, ":root"),
+        ("on-media-warning", "brand-black", 4.5, ".dark"),
+        ("on-media-success", "brand-black", 4.5, ":root"),
+        ("on-media-success", "brand-black", 4.5, ".dark"),
     ]
     ratios = []
     for fg, bg, floor, selector in contrast_checks:

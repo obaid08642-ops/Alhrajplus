@@ -194,7 +194,7 @@ export default function CoinsPage() {
                   {fill(tr("تكلفة الباقة: {n} عملة"), { n: num(pkg.cost) })}
                 </div>
                 {coins.balance != null && coins.balance < pkg.cost && (
-                  <div className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">
+                  <div className="text-xs text-[var(--danger)] font-arabic-body mt-1">
                     {tr("رصيدك غير كافٍ لهذه الباقة. ادعُ أصدقاءك لكسب المزيد.")}
                   </div>
                 )}
@@ -290,7 +290,7 @@ export default function CoinsPage() {
               className="min-h-[44px] px-6 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm disabled:opacity-50">
               {ledgerBusy ? tr("جاري التحميل...") : tr("عرض المزيد")}
             </button>
-            <p className="text-[11px] text-[var(--text-muted)] font-arabic-body mt-1 tabular-nums">
+            <p className="text-xs text-[var(--text-muted)] font-arabic-body mt-1 tabular-nums">
               {num(ledger.length)} / {num(ledgerTotal)}
             </p>
           </div>

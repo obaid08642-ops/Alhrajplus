@@ -117,7 +117,7 @@ export default function EarnedCoinsUpgradeModal({ listing, visible, onClose, onD
     <Modal visible={Boolean(visible)} transparent animationType="none" onRequestClose={onClose}>
       <View style={[styles.backdrop, { backgroundColor: "transparent" }]}>
         <Animated.View style={[{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0, backgroundColor: palette.mediaOverlay }, backdropStyle]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={onClose} style={{ flex: 1 }} />
+          <Pressable accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={{ flex: 1 }} />
         </Animated.View>
         <Animated.View style={[styles.sheet, { backgroundColor: palette.surface }, sheetStyle]} testID="earned-coins-upgrade-modal">
           <ScrollView>
@@ -250,7 +250,7 @@ export default function EarnedCoinsUpgradeModal({ listing, visible, onClose, onD
                   style={[styles.confirmBtn,
                     (busy || loading || !product || insufficient || balance === null) && { opacity: 0.5 }]}>
                   {busy
-                    ? <ActivityIndicator color={palette.onMedia} />
+                    ? <ActivityIndicator color={palette.onWarning} />
                     : <Text style={styles.confirmText}>{t("أكّد الترقية")}</Text>}
                 </TouchableOpacity>
               )}

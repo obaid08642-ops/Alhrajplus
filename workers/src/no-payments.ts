@@ -73,6 +73,19 @@ function cleanPath(pathname: unknown): string | null {
   return pathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '') || '/';
 }
 
+/** Removed-surface matching only: case and percent-encoded spellings
+ *  (/api/WALLET, /api/%77allet, /api/coins%2fgrant) are the same
+ *  removed surface and must answer the same explicit 410, never a
+ *  retryable-looking 404. The earned-coins allowlist stays exact-case
+ *  (checked first), so this can only widen the 410, never an allow. */
+function removedMatchPath(clean: string): string {
+  const decoded = clean.split('/').map((seg) => {
+    try { return decodeURIComponent(seg); } catch { return seg; }
+  }).join('/');
+  return decoded.replace(/\/{2,}/g, '/').replace(/\/+$/, '')
+    .toLowerCase() || '/';
+}
+
 /** True for the exact earned-referral-coins allowlist. */
 export function isEarnedCoinsPath(pathname: unknown): boolean {
   const clean = cleanPath(pathname);
@@ -84,7 +97,8 @@ export function isRemovedEconomyPath(pathname: unknown): boolean {
   const clean = cleanPath(pathname);
   if (clean === null) return false;
   if (ALLOWED_PATTERNS.some((re) => re.test(clean))) return false;
-  return REMOVED_PATTERNS.some((re) => re.test(clean));
+  const match = removedMatchPath(clean);
+  return REMOVED_PATTERNS.some((re) => re.test(match));
 }
 
 /** Explicit 410 for every removed surface, any method/auth. */

@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useThemeMode } from "../../ThemeContext";
+import { useI18n } from "../../I18nContext";
 import { font, PAGE_MARGIN, shadow, state as stateTokens } from "../../theme";
 import { hapticSelection, hapticSuccess } from "../../haptics";
 import { Button, useReducedMotion } from "./primitives";
@@ -185,6 +186,7 @@ export function Dialog({ open, onClose, title, children, actions, testID, closeL
 export function Toast({ message, tone = "info", actionLabel, onAction,
                         onDismiss, duration = 4200, testID }) {
     const { palette } = useThemeMode();
+    const { t } = useI18n();
     useEffect(() => {
         if (!duration) return undefined;
         const id = setTimeout(() => onDismiss?.(), duration);
@@ -218,7 +220,7 @@ export function Toast({ message, tone = "info", actionLabel, onAction,
                     }}>{actionLabel}</Text>
                 </Pressable>
             ) : null}
-            <Pressable accessibilityRole="button" accessibilityLabel="إغلاق"
+            <Pressable accessibilityRole="button" accessibilityLabel={t("إغلاق")}
                        onPress={onDismiss}
                        style={({ pressed }) => ({
                            minWidth: 44, minHeight: 48, alignItems: "center",

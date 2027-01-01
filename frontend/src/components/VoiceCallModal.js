@@ -96,7 +96,7 @@ function CallControl(props) {
     const disabled = props?.disabled === true;
     const tones = {
         neutral: "bg-[var(--media-overlay)] text-[var(--on-media)] hover:bg-[var(--media-overlay)]",
-        active: "bg-[var(--primary-tint)] text-[var(--brand-black)] hover:bg-[var(--primary-tint)]",
+        active: "bg-[var(--on-media-accent)] text-[var(--brand-black)] hover:bg-[var(--on-media-accent)]",
         accept: "bg-[var(--success)] text-[var(--on-success)] hover:bg-[var(--success)]",
         end: "bg-[var(--danger)] text-[var(--on-danger)] hover:bg-[var(--danger)]",
     };
@@ -967,9 +967,9 @@ export default function VoiceCallModal(props) {
             <div className="flex items-center gap-2">
                 <button type="button" onClick={() => setMinimized(false)} className="min-h-[48px] min-w-0 flex-1 text-start px-2 py-1" aria-label={tr("العودة إلى المكالمة")}>
                     <span className="block truncate text-sm font-bold">{peerName || tr("مكالمة صوتية")}</span>
-                    <span className="block text-xs text-[var(--primary-tint)]">{label}{(status === "connected" || status === "reconnecting") ? ` · ${duration}` : ""}</span>
+                    <span className="block text-xs text-[var(--on-media-accent)]">{label}{(status === "connected" || status === "reconnecting") ? ` · ${duration}` : ""}</span>
                 </button>
-                <button type="button" onClick={toggleMute} className={`h-12 w-12 rounded-xl grid place-items-center ${muted ? "bg-[var(--primary-tint)] text-[var(--brand-black)]" : "bg-[var(--media-overlay)] text-[var(--on-media)]"}`} aria-label={muted ? tr("تشغيل الميكروفون") : tr("كتم الميكروفون")}>{muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}</button>
+                <button type="button" onClick={toggleMute} className={`h-12 w-12 rounded-xl grid place-items-center ${muted ? "bg-[var(--on-media-accent)] text-[var(--brand-black)]" : "bg-[var(--media-overlay)] text-[var(--on-media)]"}`} aria-label={muted ? tr("تشغيل الميكروفون") : tr("كتم الميكروفون")}>{muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}</button>
                 <button type="button" onClick={() => cleanup(true)} className="h-12 w-12 rounded-xl bg-[var(--danger)] text-[var(--on-danger)] grid place-items-center" aria-label={tr("إنهاء المكالمة")}><PhoneOff className="w-4 h-4" /></button>
             </div>
         </div>;
@@ -983,14 +983,14 @@ export default function VoiceCallModal(props) {
             {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
             <audio ref={audioRef} autoPlay playsInline />
             <div className="relative w-full max-w-sm text-center py-8 px-5">
-                <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--media-overlay)] px-4 py-2 text-xs text-[var(--on-media)]"><ShieldCheck className="w-4 h-4 text-[var(--primary-tint)]" />{tr("مكالمة صوتية آمنة")}</div>
-                <div className={`w-32 h-32 rounded-full mx-auto my-8 grid place-items-center bg-[var(--media-overlay)] ring-1 ring-[var(--primary-tint)]/55 shadow-2xl ${status === "calling" || status === "incoming" ? "animate-pulse" : ""}`}><UserRound className="w-14 h-14 text-[var(--primary-tint)]" /></div>
+                <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--media-overlay)] px-4 py-2 text-xs text-[var(--on-media)]"><ShieldCheck className="w-4 h-4 text-[var(--on-media-accent)]" />{tr("مكالمة صوتية آمنة")}</div>
+                <div className={`w-32 h-32 rounded-full mx-auto my-8 grid place-items-center bg-[var(--media-overlay)] ring-1 ring-[var(--on-media-accent)]/55 shadow-2xl ${status === "calling" || status === "incoming" ? "animate-pulse" : ""}`}><UserRound className="w-14 h-14 text-[var(--on-media-accent)]" /></div>
                 <h2 className="text-2xl font-bold tracking-tight">{peerName || tr("مكالمة صوتية")}</h2>
-                <p className="text-sm text-[var(--text-muted)] mt-2">{label}{(status === "connected" || status === "reconnecting") ? ` · ${duration}` : ""}</p>
+                <p className="text-sm text-[var(--on-media-muted)] mt-2">{label}{(status === "connected" || status === "reconnecting") ? ` · ${duration}` : ""}</p>
                 {(status === "connected" || status === "reconnecting") && <div className="mt-4 flex items-center justify-center gap-2">
                     <span className="inline-flex items-center gap-2 rounded-full border border-[var(--success)]/35 bg-[var(--success)]/10 px-3 py-1.5 text-xs text-[var(--lime)]"><span className="h-2 w-2 rounded-full bg-[var(--success)]" />{tr("اتصال محمي")}</span>
                     {peerMuted && <span data-testid="peer-muted" className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--media-overlay)] px-3 py-1.5 text-xs text-[var(--on-media)]"><MicOff className="w-4 h-4" />{tr("كتم الميكروفون")}</span>}
-                    {quality && <span data-testid="call-quality" className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs ${quality === "poor" ? "border-[var(--danger)]/40 bg-[var(--danger)]/10 text-[var(--on-danger)]" : quality === "fair" ? "border-[var(--warning)]/40 bg-[var(--warning)]/10 text-[var(--warning)]" : "border-[var(--border-strong)] bg-[var(--media-overlay)] text-[var(--on-danger)]"}`}>
+                    {quality && <span data-testid="call-quality" className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs ${quality === "poor" ? "border-[var(--on-media-danger)]/40 bg-[var(--on-media-danger)]/10 text-[var(--on-media-danger)]" : quality === "fair" ? "border-[var(--on-media-warning)]/40 bg-[var(--on-media-warning)]/10 text-[var(--on-media-warning)]" : "border-[var(--border-strong)] bg-[var(--media-overlay)] text-[var(--on-media-success)]"}`}>
                         <span className={`h-2 w-2 rounded-full ${quality === "poor" ? "bg-[var(--danger)]" : quality === "fair" ? "bg-[var(--warning)]" : "bg-[var(--success)]"}`} />
                         {quality === "poor" ? tr("جودة الاتصال ضعيفة") : quality === "fair" ? tr("جودة الاتصال متوسطة") : tr("جودة الاتصال جيدة")}
                     </span>}
@@ -1006,7 +1006,7 @@ export default function VoiceCallModal(props) {
                         <CallControl label={tr("المحادثة")} onClick={() => setMinimized(true)} tone="neutral" disabled={status === "failed" || status === "ended"}><MessageCircle className="w-6 h-6" /></CallControl>
                         <CallControl label={tr("إنهاء")} onClick={() => cleanup(true)} tone="end"><PhoneOff className="w-6 h-6" /></CallControl>
                     </div>
-                    <button type="button" onClick={() => setMinimized(true)} disabled={status === "failed" || status === "ended"} className="mt-7 inline-flex min-h-[48px] items-center gap-2 px-3 text-sm text-[var(--primary-tint)] disabled:opacity-40"><MessageCircle className="w-4 h-4" />{tr("العودة إلى المحادثة")}</button>
+                    <button type="button" onClick={() => setMinimized(true)} disabled={status === "failed" || status === "ended"} className="mt-7 inline-flex min-h-[48px] items-center gap-2 px-3 text-sm text-[var(--on-media-accent)] disabled:opacity-40"><MessageCircle className="w-4 h-4" />{tr("العودة إلى المحادثة")}</button>
                 </>}
             </div>
         </div>

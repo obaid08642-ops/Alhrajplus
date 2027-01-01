@@ -120,6 +120,12 @@ export function chatBgDimensionsOf(v) {
     height: Math.round(clampOf(r.height, 1, 4096)) || 844,
   });
 }
+// Dark twin: same pattern, identity dark bg + deep-orange strokes
+// (the light SVG was dropped entirely in dark mode, leaving a flat
+// background unlike web/light).
+export const CHAT_BG_SVG_DARK = CHAT_BG_SVG
+  .replace("#F5F5F7", "#0F0F10")
+  .split("#FFB88A").join("#7A3D12");
 export const CHAT_BG_DIMENSIONS = chatBgDimensionsOf({ width: 390, height: 844 });
 export const CHAT_BG_SAFE_SVG = chatBgSvgOf(CHAT_BG_SVG);
 export const CHAT_BG_META = Object.freeze({

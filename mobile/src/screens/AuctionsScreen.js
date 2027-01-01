@@ -277,7 +277,7 @@ export default function AuctionsScreen(props) { const { palette } = useThemeMode
                     <Text style={styles.listTitle}>{t("المزادات النشطة")} <Text style={styles.muted}>({items.length})</Text></Text>
                 </View>
                 <TouchableOpacity testID="auctions-create" accessibilityRole="button" accessibilityLabel={t("أنشئ مزاد")} onPress={() => { const now = Date.now(); if (now - createRef.current < 600) return; createRef.current = now; navigateOf(nav, "Post"); }} style={styles.createBtn}>
-                    <Plus size={16} color={palette.onMedia} strokeWidth={2.8} /><Text style={styles.createBtnText}>{t("أنشئ مزاد")}</Text>
+                    <Plus size={16} color={palette.onPrimary} strokeWidth={2.8} /><Text style={styles.createBtnText}>{t("أنشئ مزاد")}</Text>
                 </TouchableOpacity>
             </View>
 
@@ -364,7 +364,7 @@ function AuctionCard(props) { const { palette } = useThemeMode(); const styles =
                         <Text style={styles.cardPrice}>{numberTextOf(currentPrice)} <Text style={styles.cardCurrency}>{currency}</Text></Text>
                     </View>
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={scheduled ? t("يبدأ قريبًا") : t("زايد الآن")} accessibilityState={{ disabled: !listingId || scheduled }} disabled={!listingId || scheduled} onPress={() => { const now = Date.now(); if (now - bidRef.current < 600 || !listingId) return; bidRef.current = now; try { if (typeof onBidRaw === "function") onBidRaw(); } catch (_) {} }} style={styles.bidBtn}>
-                        <Gavel size={16} color={palette.onMedia} />
+                        <Gavel size={16} color={palette.onPrimary} />
                         <Text style={styles.bidBtnText}>{scheduled ? t("يبدأ قريبًا") : t("زايد الآن")}</Text>
                     </TouchableOpacity>
                 </View>
@@ -522,7 +522,7 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
   };
   return <Modal animationType="slide" transparent visible onRequestClose={onClose}>
             <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.modalBg}>
-                <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={onClose} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
+                <Pressable accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
                 <View style={[styles.modalSheet, {
         paddingBottom: Math.max(finiteOf(field(insets, "bottom"), 0), 16)
       }]}>
@@ -575,7 +575,7 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("أكد المزايدة")} accessibilityState={{ disabled: busy || !amount.trim(), busy }} onPress={submit} disabled={busy || !amount.trim()} style={[styles.submitBtn, (busy || !amount) && {
             opacity: 0.5
           }]}>
-                            {busy ? <ActivityIndicator color={palette.onMedia} /> : <><Gavel size={16} color={palette.onMedia} /><Text style={styles.submitBtnText}>{t("أكد المزايدة")}</Text></>}
+                            {busy ? <ActivityIndicator color={palette.onPrimary} /> : <><Gavel size={16} color={palette.onPrimary} /><Text style={styles.submitBtnText}>{t("أكد المزايدة")}</Text></>}
                         </TouchableOpacity>
                         {sortedBids.length > 0 && <View style={{
             marginTop: 6
@@ -722,10 +722,10 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     width: 5,
     height: 5,
     borderRadius: 999,
-    backgroundColor: palette.surface
+    backgroundColor: palette.onNotify
   },
   liveText: {
-    color: palette.onMedia,
+    color: palette.onNotify,
     fontSize: 12,
     fontWeight: "800"
   },
@@ -783,7 +783,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   cardPrice: {
     fontSize: 18,
     fontWeight: "900",
-    color: palette.accent
+    color: palette.primaryText
   },
   cardCurrency: {
     fontSize: 12,
@@ -847,7 +847,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   modalPrice: {
     fontSize: 26,
     fontWeight: "900",
-    color: palette.accent,
+    color: palette.primaryText,
     marginTop: 2
   },
   modalBidsCount: {

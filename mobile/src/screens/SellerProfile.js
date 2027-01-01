@@ -523,7 +523,7 @@ export default function SellerProfileScreen(props) {
             </View>)}
             <Modal visible={showRate} transparent animationType="fade" onRequestClose={closeRate}>
                 <KeyboardAvoidingView behavior={platformOS === "ios" ? "padding" : undefined} style={s.modalBg}>
-                    <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={closeRate} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
+                    <Pressable accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={closeRate} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
                     <View style={s.modalCard}>
                         <Text style={s.modalTitle}>{t("قيّم البائع")}</Text>
                         {listings.slice(0,rateShown).map(it=><TouchableOpacity key={String(it.id)} accessibilityRole="button" accessibilityState={{selected:String(rateListingId)===String(it.id)}} onPress={()=>setRateListing(it.id)} testID={`mobile-rating-listing-${it.id}`} style={{minHeight:48,justifyContent:"center",paddingHorizontal:12,borderRadius:12,marginBottom:6,backgroundColor:String(rateListingId)===String(it.id)?themeColors.primary:themeColors.surfaceElevated}}><Text numberOfLines={1} style={{color:String(rateListingId)===String(it.id)?themeColors.primaryFg:themeColors.text,fontWeight:"800"}}>{it.title||String(it.id)}</Text></TouchableOpacity>)}

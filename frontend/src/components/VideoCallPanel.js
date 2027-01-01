@@ -39,7 +39,7 @@ function DockButton({ testId, label, onClick, active, danger, accept, disabled, 
         : accept
             ? "bg-[var(--success)] text-[var(--on-success)] hover:bg-[var(--success)]"
             : active
-                ? "bg-[var(--primary-tint)] text-[var(--brand-black)] hover:bg-[var(--primary-tint)]"
+                ? "bg-[var(--on-media-accent)] text-[var(--brand-black)] hover:bg-[var(--on-media-accent)]"
                 : "bg-[var(--media-overlay)] text-[var(--on-media)] hover:bg-[var(--media-overlay)] backdrop-blur";
     return (
         <button type="button" data-testid={testId} onClick={safeHandler(onClick)}
@@ -83,8 +83,8 @@ export default function VideoCallPanel({ call, iceResponse, localRef, remoteRef,
                 className={`${swapped ? pipCls : mainCls} object-cover`} />
             {(!call.cameraOn || ringing) && !swapped && (
                 <div className="absolute inset-0 grid place-items-center bg-[var(--brand-black)]">
-                    <div className={`grid h-36 w-36 place-items-center rounded-full bg-[var(--media-overlay)] ring-1 ring-[var(--primary-tint)]/55 shadow-2xl ${ringing ? "animate-pulse" : ""}`}>
-                        <UserRound className="h-16 w-16 text-[var(--primary-tint)]" aria-hidden="true" />
+                    <div className={`grid h-36 w-36 place-items-center rounded-full bg-[var(--media-overlay)] ring-1 ring-[var(--on-media-accent)]/55 shadow-2xl ${ringing ? "animate-pulse" : ""}`}>
+                        <UserRound className="h-16 w-16 text-[var(--on-media-accent)]" aria-hidden="true" />
                     </div>
                 </div>
             )}
@@ -114,7 +114,7 @@ export default function VideoCallPanel({ call, iceResponse, localRef, remoteRef,
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1.5">
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--media-overlay)] px-2.5 py-1 text-[12px] backdrop-blur">
-                            <ShieldCheck className="h-3.5 w-3.5 text-[var(--primary-tint)]" aria-hidden="true" />
+                            <ShieldCheck className="h-3.5 w-3.5 text-[var(--on-media-accent)]" aria-hidden="true" />
                             {tr("رقمك مخفي")}
                         </span>
                         {inCall && measuredQuality && (
@@ -129,13 +129,13 @@ export default function VideoCallPanel({ call, iceResponse, localRef, remoteRef,
                 </div>
                 {call.status === "reconnecting" && (
                     <p data-testid="video-call-reconnecting" role="status"
-                        className="mt-3 inline-flex rounded-full bg-[var(--warning)]/90 px-3 py-1 text-xs font-semibold text-[var(--warning)]">
+                        className="mt-3 inline-flex rounded-full bg-[var(--on-media-warning)] px-3 py-1 text-xs font-semibold text-[var(--brand-black)]">
                         {tr("الاتصال ضعيف، جارٍ إعادة التوصيل…")}
                     </p>
                 )}
                 {!turn.configured && (
                     <p data-testid="video-call-turn-note"
-                        className="mt-3 max-w-md rounded-xl bg-[var(--media-overlay)] px-3 py-2 text-[12px] text-[var(--warning)] backdrop-blur">
+                        className="mt-3 max-w-md rounded-xl bg-[var(--media-overlay)] px-3 py-2 text-[12px] text-[var(--on-media-warning)] backdrop-blur">
                         {tr("TURN غير مهيأ بعد: قد تفشل المكالمة على بعض الشبكات (STUN فقط)")}
                     </p>
                 )}

@@ -78,16 +78,19 @@ export default function FavoriteFoldersMobile({ favorites }) { const { palette }
                     <View style={s.row}>
                         <TouchableOpacity onPress={() => open(f.id)}
                             accessibilityRole="button" style={s.flex}
+                            accessibilityLabel={f.name || t("مجلداتي الخاصة")}
+                            accessibilityState={{ expanded: openId === f.id }}
                             testID={`folder-open-${f.id}`}>
-                            <Text style={s.folderName}>
+                            <Text style={s.folderName} numberOfLines={2}>
                                 {f.name} ({f.item_count ?? 0})
                             </Text>
                         </TouchableOpacity>
-                        <TouchableOpacity onPress={() => addAll(f.id)}
-                            accessibilityRole="button" testID={`folder-add-${f.id}`}>
+                        <TouchableOpacity onPress={() => addAll(f.id)} style={s.action}
+                            accessibilityRole="button" accessibilityLabel={t("أضف مفضلتي الحالية")} testID={`folder-add-${f.id}`}>
                             <Text style={s.link}>{t("أضف مفضلتي الحالية")}</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity accessibilityRole="button"
+                        <TouchableOpacity accessibilityRole="button" style={s.action}
+                            accessibilityLabel={t("إعادة تسمية")}
                             testID={`folder-rename-${f.id}`}
                             onPress={() => {
                                 if (!name.trim()) { showFeedback(t("اكتب الاسم الجديد في حقل اسم المجلد أولًا")); return; }
@@ -98,7 +101,8 @@ export default function FavoriteFoldersMobile({ favorites }) { const { palette }
                             }}>
                             <Text style={s.link}>{t("إعادة تسمية")}</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity accessibilityRole="button"
+                        <TouchableOpacity accessibilityRole="button" style={s.action}
+                            accessibilityLabel={t("حذف")}
                             testID={`folder-delete-${f.id}`}
                             onPress={() => run(() => api.delete(
                                 `/favorites/folders/${encodeURIComponent(f.id)}`))}>
@@ -108,7 +112,8 @@ export default function FavoriteFoldersMobile({ favorites }) { const { palette }
                     {openId === f.id && items.map((item) => (
                         <View key={item.id} style={s.itemRow}>
                             <View style={s.flex}><ListingCard listing={item} wide /></View>
-                            <TouchableOpacity accessibilityRole="button"
+                            <TouchableOpacity accessibilityRole="button" style={s.action}
+                                accessibilityLabel={t("إزالة")}
                                 testID={`folder-item-remove-${item.id}`}
                                 onPress={() => run(async () => {
                                     await api.delete(
@@ -128,10 +133,11 @@ export default function FavoriteFoldersMobile({ favorites }) { const { palette }
 const makeStyles_s = (palette) => StyleSheet.create({
     box: { paddingHorizontal: 14, paddingBottom: 8 },
     title: { fontSize: 16, fontWeight: "900", color: palette.text, marginBottom: 8 },
-    row: { flexDirection: "row", alignItems: "center", gap: 10 },
-    flex: { flex: 1 },
-    input: { flex: 1, borderWidth: 1, borderColor: palette.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, color: palette.text },
-    btn: { minHeight: 44, justifyContent: "center", backgroundColor: palette.primary, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10 },
+    row: { flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" },
+    action: { minHeight: 48, justifyContent: "center", paddingHorizontal: 6 },
+    flex: { flex: 1, minHeight: 48, justifyContent: "center" },
+    input: { flex: 1, minHeight: 48, borderWidth: 1, borderColor: palette.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, color: palette.text, fontSize: 16 },
+    btn: { minHeight: 48, justifyContent: "center", backgroundColor: palette.primary, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10 },
     btnText: { color: palette.onPrimary, fontWeight: "800" },
     folder: { borderWidth: 1, borderColor: palette.border, borderRadius: 14, padding: 12, marginTop: 10 },
     folderName: { fontSize: 14, fontWeight: "700", color: palette.text },

@@ -454,7 +454,7 @@ export function SessionsScreen(props) {
           <TouchableOpacity onPress={logoutAll} disabled={busyId === "all"} style={[s.dangerBtn, busyId === "all" && s.disabled]} testID="sessions-logout-all"
             accessibilityRole="button" accessibilityLabel={t("تسجيل الخروج من كل الأجهزة")}
             accessibilityState={{ disabled: busyId === "all", busy: busyId === "all" }}>
-            <LogOut size={18} color={palette.onMedia} /><Text style={s.dangerBtnText}>{t("تسجيل الخروج من كل الأجهزة")}</Text>
+            <LogOut size={18} color={palette.onDanger} /><Text style={s.dangerBtnText}>{t("تسجيل الخروج من كل الأجهزة")}</Text>
           </TouchableOpacity>
         ) : null}
         renderItem={({ item }) => {
@@ -651,7 +651,7 @@ export function SupportTicketDetailScreen(props) {
             <TouchableOpacity onPress={sendReply} disabled={sending || !textOf(reply, 4000).trim()} style={[s.primaryBtn, (sending || !textOf(reply, 4000).trim()) && s.disabled]} testID="support-reply-send"
               accessibilityRole="button" accessibilityLabel={t("إرسال الرد")}
               accessibilityState={{ disabled: sending || !textOf(reply, 4000).trim(), busy: sending }}>
-              {sending ? <ActivityIndicator color={palette.onMedia} size="small" /> : <Text style={s.primaryBtnText}>{t("إرسال الرد")}</Text>}
+              {sending ? <ActivityIndicator color={palette.onPrimary} size="small" /> : <Text style={s.primaryBtnText}>{t("إرسال الرد")}</Text>}
             </TouchableOpacity>
           </View>}
         </>
@@ -918,7 +918,7 @@ export function StorefrontSettingsScreen(props) {
             accessibilityRole="button"
             accessibilityLabel={kind === "logo" ? t("رفع الشعار") : t("رفع الغلاف")}>
             {uploading === kind
-              ? <ActivityIndicator color={palette.onMedia} size="small" />
+              ? <ActivityIndicator color={palette.onPrimary} size="small" />
               : <Text style={s.primaryBtnText}>{kind === "logo" ? t("رفع الشعار") : t("رفع الغلاف")}</Text>}
           </TouchableOpacity>
           {!!url && (
@@ -1028,7 +1028,7 @@ export function StorefrontSettingsScreen(props) {
             <TouchableOpacity onPress={save} disabled={saving} style={[s.primaryBtn, s.saveBtn, saving && s.disabled]} testID="storefront-save"
               accessibilityRole="button" accessibilityLabel={t("حفظ إعدادات المتجر")}
               accessibilityState={{ disabled: saving, busy: saving }}>
-              {saving ? <ActivityIndicator color={palette.onMedia} size="small" /> : <Text style={s.primaryBtnText}>{t("حفظ إعدادات المتجر")}</Text>}
+              {saving ? <ActivityIndicator color={palette.onPrimary} size="small" /> : <Text style={s.primaryBtnText}>{t("حفظ إعدادات المتجر")}</Text>}
             </TouchableOpacity>
             <TouchableOpacity onPress={() => { const ownId = idOf(field(user, "id")); if (ownId) navTo("SellerProfile", { sellerId: ownId }); }} style={s.linkBtn} testID="storefront-preview"
               accessibilityRole="button" accessibilityLabel={t("معاينة متجري")}>
@@ -1146,7 +1146,7 @@ export function BanAppealScreen() {
                   testID="ban-appeal-submit" accessibilityRole="button"
                   accessibilityLabel={t("إرسال الاستئناف")}
                   accessibilityState={{ disabled: busy || textOf(reason, 2000).trim().length < 10, busy }}>
-                  {busy ? <ActivityIndicator color={palette.onMedia} size="small" /> : <Text style={s.primaryBtnText}>{t("إرسال الاستئناف")}</Text>}
+                  {busy ? <ActivityIndicator color={palette.onPrimary} size="small" /> : <Text style={s.primaryBtnText}>{t("إرسال الاستئناف")}</Text>}
                 </TouchableOpacity>
               </View>
             )}
@@ -1182,17 +1182,17 @@ const makeStyles_s = (palette) => StyleSheet.create({
   stateCard: { borderWidth: 1, borderRadius: 16, padding: 22, alignItems: "center", gap: 12 },
   stateText: { fontSize: 14, textAlign: "center", lineHeight: 20 },
   retryBtn: { minHeight: 44, justifyContent: "center", backgroundColor: field(safeColors, "primary"), borderRadius: 999, paddingHorizontal: 18, paddingVertical: 8 },
-  retryText: { color: palette.onMedia, fontWeight: "700", fontSize: 12 },
+  retryText: { color: palette.onPrimary, fontWeight: "700", fontSize: 12 },
   primaryBtn: { minHeight: 44,
     backgroundColor: field(safeColors, "primary"), borderRadius: 999, paddingHorizontal: 18,
     paddingVertical: 10, alignItems: "center", justifyContent: "center",
   },
-  primaryBtnText: { color: palette.onMedia, fontWeight: "700", fontSize: 14 },
+  primaryBtnText: { color: palette.onPrimary, fontWeight: "700", fontSize: 14 },
   dangerBtn: {
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
     backgroundColor: palette.danger, borderRadius: 16, paddingVertical: 14, marginTop: 6,
   },
-  dangerBtnText: { color: palette.onMedia, fontWeight: "700", fontSize: 14 },
+  dangerBtnText: { color: palette.onDanger, fontWeight: "700", fontSize: 14 },
   disabled: { opacity: 0.55 },
   revokeBtn: { minHeight: 44, justifyContent: "center", paddingHorizontal: 10, paddingVertical: 8 },
   revokeText: { color: palette.danger, fontWeight: "700", fontSize: 12 },

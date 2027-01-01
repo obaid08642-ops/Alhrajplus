@@ -16,7 +16,7 @@ import ListingCard from "../components/ListingCard";
 import LocationPicker, { selectionIds } from "../components/LocationPicker";
 import { OptionSheet } from "../components/ui/primitives";
 import { SkeletonListingGrid, SkeletonCategoryGrid } from "../components/Skeleton";
-import { MessageCircle, MessageSquare, HelpCircle, Bell, FileText, Megaphone, Sparkles, Settings, Globe, Flag, Search, Users, Moon, Sun, Trash2, FolderOpen, User, CheckCheck, ShieldCheck, Car, Eye, ClipboardList, Mail } from "lucide-react-native";
+import { MessageCircle, MessageSquare, HelpCircle, Bell, FileText, Megaphone, Sparkles, Settings, Globe, Flag, Search, Users, Moon, Sun, Trash2, FolderOpen, User, CheckCheck, ShieldCheck, Car, Eye, ClipboardList, Mail, LogOut, Phone } from "lucide-react-native";
 import { routeFromUrl, onNotificationReceived, getPushPermissionState } from "../notifications";
 import { resolveIntentKeys, intentHeading } from "../intentResolve";
 import { toLatinDigits } from "../latinDigits";
@@ -435,18 +435,18 @@ export function SettingsScreen({
                 </TouchableOpacity>}
                 <View style={s.menuSection} testID="settings-section-account" accessibilityRole="header"><Text style={s.menuSectionLabel}>{t("الحساب والخصوصية والأمان")}</Text></View>
                 {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "AccountSettings")} testID="mobile-account-settings"><User size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("إعدادات الحساب")}</Text></TouchableOpacity>}
-                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "MfaSecurity")} testID="mobile-mfa-settings"><Settings size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("التحقق بخطوتين")}</Text></TouchableOpacity>}
+                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "MfaSecurity")} testID="mobile-mfa-settings"><ShieldCheck size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("التحقق بخطوتين")}</Text></TouchableOpacity>}
                 {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "Sessions")} testID="mobile-sessions-settings"><ShieldCheck size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("جلسات تسجيل الدخول")}</Text></TouchableOpacity>}
                 {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "PriceAlerts")} testID="mobile-price-alerts-settings"><Bell size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("تنبيهات الأسعار")}</Text></TouchableOpacity>}
                 {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "MyCars")} testID="mobile-my-cars"><Car size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("ملف سيارتي")}</Text></TouchableOpacity>}
                 {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StorefrontSettings")} testID="mobile-storefront-settings"><Settings size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("إعدادات واجهة المتجر")}</Text></TouchableOpacity>}
-                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "CallHistory")} testID="mobile-call-history-settings"><Bell size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("سجل المكالمات الصوتية")}</Text></TouchableOpacity>}
+                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "CallHistory")} testID="mobile-call-history-settings"><Phone size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("سجل المكالمات الصوتية")}</Text></TouchableOpacity>}
                 <View style={s.menuSection} testID="settings-section-notifications" accessibilityRole="header"><Text style={s.menuSectionLabel}>{t("الإشعارات")}</Text></View>
                 {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "NotifSettings")}>
                     <Bell size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("إعدادات الإشعارات")}</Text>
                 </TouchableOpacity>}
                 {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "Notifications")}>
-                    <Text style={s.menuLabel}>{t("الإشعارات")}</Text>
+                    <Bell size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("الإشعارات")}</Text>
                 </TouchableOpacity>}
                 {user && !user.email_verified && <TouchableOpacity style={s.menuItem} testID="mobile-resend-verification" onPress={() => onceAsync("resend-verification", async () => {
                     try {
@@ -461,25 +461,25 @@ export function SettingsScreen({
                     <Bell size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("إعادة إرسال بريد التحقق")}</Text>
                 </TouchableOpacity>}
                 {user && <TouchableOpacity style={s.menuItem} onPress={requestAccountDeletion} testID="mobile-delete-account">
-                    <Trash2 size={20} color={palette.notify} /><Text style={[s.menuLabel, { color: palette.notify }]}>{t("طلب حذف الحساب")}</Text>
+                    <Trash2 size={20} color={palette.danger} /><Text style={[s.menuLabel, { color: palette.danger }]}>{t("طلب حذف الحساب")}</Text>
                 </TouchableOpacity>}
-                {user && <TouchableOpacity style={s.menuItem} accessibilityRole="button" accessibilityLabel={t("تسجيل الخروج")} onPress={async () => { await logout(); goNav(navigation, "Main"); }} testID="settings-logout"><Trash2 size={20} color={palette.notify} /><Text style={[s.menuLabel, { color: palette.notify }]}>{t("تسجيل الخروج")}</Text></TouchableOpacity>}
+                {user && <TouchableOpacity style={s.menuItem} accessibilityRole="button" accessibilityLabel={t("تسجيل الخروج")} onPress={async () => { await logout(); goNav(navigation, "Main"); }} testID="settings-logout"><LogOut size={20} color={palette.danger} /><Text style={[s.menuLabel, { color: palette.danger }]}>{t("تسجيل الخروج")}</Text></TouchableOpacity>}
                 <View style={s.menuSection} testID="settings-section-legal" accessibilityRole="header"><Text style={s.menuSectionLabel}>{t("المساعدة والسياسات")}</Text></View>
-                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, user ? "Support" : "StaticPage", user ? undefined : { slug: "contact" })} testID="mobile-support-settings"><Settings size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("الدعم والمساعدة")}</Text></TouchableOpacity>
+                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, user ? "Support" : "StaticPage", user ? undefined : { slug: "contact" })} testID="mobile-support-settings"><HelpCircle size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("الدعم والمساعدة")}</Text></TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
         key: "safety"
       })} testID="mobile-safety-settings">
-                    <Text style={s.menuLabel}>{t("مركز السلامة")}</Text>
+                    <ShieldCheck size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("مركز السلامة")}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
         key: "terms"
       })} testID="mobile-terms-settings">
-                    <Text style={s.menuLabel}>{t("الشروط والأحكام")}</Text>
+                    <FileText size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("الشروط والأحكام")}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
         key: "privacy"
       })} testID="mobile-privacy-settings">
-                    <Text style={s.menuLabel}>{t("سياسة الخصوصية")}</Text>
+                    <ShieldCheck size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("سياسة الخصوصية")}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
         key: "refunds"

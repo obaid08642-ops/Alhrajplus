@@ -289,7 +289,7 @@ export function EntitiesPage() {
                                 className="min-h-12 px-6 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm disabled:opacity-50">
                                 {loadingMore ? tr("جاري التحميل...") : tr("عرض المزيد")}
                             </button>
-                            <p className="text-[11px] text-[var(--text-muted)] font-arabic-body mt-1 tabular-nums">
+                            <p className="text-xs text-[var(--text-muted)] font-arabic-body mt-1 tabular-nums">
                                 {items.length} / {total}
                             </p>
                         </div>
@@ -597,7 +597,7 @@ export function EntityPage() {
                         className="min-h-12 px-6 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm disabled:opacity-50">
                         {listingsBusy ? tr("جاري التحميل...") : tr("عرض المزيد")}
                     </button>
-                    <p className="text-[11px] text-[var(--text-muted)] font-arabic-body mt-1 tabular-nums">
+                    <p className="text-xs text-[var(--text-muted)] font-arabic-body mt-1 tabular-nums">
                         {allListings.length} / {listingsTotal}
                     </p>
                 </div>

@@ -219,7 +219,7 @@ export default function CompanyPage() {
                                 className="min-h-[44px] px-6 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm disabled:opacity-50">
                                 {jobsBusy ? tr("جاري التحميل...") : tr("عرض المزيد")}
                             </button>
-                            <p className="text-[11px] text-[var(--text-muted)] font-arabic-body mt-1 tabular-nums">
+                            <p className="text-xs text-[var(--text-muted)] font-arabic-body mt-1 tabular-nums">
                                 {company.active_jobs.length} / {company.active_jobs_count}
                             </p>
                         </div>

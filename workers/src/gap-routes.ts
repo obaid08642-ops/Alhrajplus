@@ -23,6 +23,7 @@
 // to guest. Prices cross the boundary in legacy major units and are
 // stored in minor units like the rest of Workers.
 import { applyAdminMfaDowngrade } from './admin-gate.ts';
+import { isMissingDemoColumn } from './demo-guard.ts';
 import type { Env } from './env.ts';
 import { jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
@@ -1335,11 +1336,28 @@ async function riskPreview(
   let percentile: Row | null = null;
   let percentileJson: string | null = null;
   if (price !== null && categoryId) {
-    const res = await db.prepare(
-      "SELECT price_minor FROM listings WHERE country_code = ? AND category_id = ? " +
-      "AND status = 'active' AND deleted_at IS NULL AND price_minor IS NOT NULL " +
-      'ORDER BY price_minor ASC LIMIT 2000',
-    ).bind(country, categoryId).all();
+    // Samples, expired rows and non-active sellers never move the
+    // percentile (owner law); only a pre-0020 schema may drop the
+    // demo clause.
+    const percentileSql = (demo: string) =>
+      'SELECT l.price_minor FROM listings l ' +
+      'JOIN users u ON u.id = l.seller_id ' +
+      'AND u.country_code = l.country_code ' +
+      'WHERE l.country_code = ? AND l.category_id = ? ' +
+      "AND l.status = 'active' AND l.deleted_at IS NULL " +
+      'AND (l.expires_at IS NULL OR l.expires_at > ?) ' +
+      'AND l.price_minor IS NOT NULL ' +
+      "AND u.status = 'active' AND u.deleted_at IS NULL" + demo + ' ' +
+      'ORDER BY l.price_minor ASC LIMIT 2000';
+    let res;
+    try {
+      res = await db.prepare(percentileSql(' AND l.is_demo = 0'))
+        .bind(country, categoryId, Date.now()).all();
+    } catch (err) {
+      if (!isMissingDemoColumn(err)) throw err;
+      res = await db.prepare(percentileSql(''))
+        .bind(country, categoryId, Date.now()).all();
+    }
     const prices = (res.results ?? []).filter(isRow)
       .map((r) => r.price_minor)
       .filter((p): p is number => typeof p === 'number' &&

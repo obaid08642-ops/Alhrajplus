@@ -722,9 +722,12 @@ async function mapNearby(request: Request, env: Env, url: URL): Promise<Response
       }
     } catch { /* honest no-cover */ }
     try {
+      // json_each PK probes (see stampDemoFlags): country+IN let
+      // the planner scan the country partition for one page.
       const demo = await db.prepare(
-        `SELECT id, is_demo FROM listings WHERE country_code = ? AND id IN (${marks})`,
-      ).bind(country, ...chunk).all();
+        'SELECT l.id AS id, l.is_demo AS is_demo FROM json_each(?) j ' +
+        'CROSS JOIN listings l ON l.id = j.value WHERE l.country_code = ?',
+      ).bind(JSON.stringify(chunk), country).all();
       for (const r of rowsOf(demo, chunk.length)) {
         if (typeof r.id === 'string' && (r.is_demo === 0 || r.is_demo === 1)) {
           demoById.set(r.id, r.is_demo);
@@ -1709,9 +1712,11 @@ async function listingNeighbors(request: Request, env: Env, url: URL, id: string
 // fixed/negotiable is the no-free/on-request/auction law, and the
 // sold scope swaps active+expiry for status='sold' + sold_at +
 // renewed_at IS NULL (backend republish exclusion; D1 has no
-// republish_count). Deviations: no is_demo/banned-seller exclusion
-// (the Workers public predicate has neither; is_demo is not in every
-// DB), configured/reason stay the native AI-provider keys while
+// republish_count). Sample (is_demo) and non-active-seller rows are
+// excluded like every other market-stat surface (owner law: samples
+// never move the market; only a pre-0020 schema may drop the demo
+// clause). Deviations: configured/reason stay the native
+// AI-provider keys while
 // estimate_reason/expected_days_reason carry the backend values.
 interface ValuationTarget {
   categoryId: string | null;
@@ -1869,16 +1874,27 @@ async function valuationBody(
     for (const scope of widened) {
       if (scope.city && !target.cityId) continue;
       const where = scopeWhere(scope);
-      const rows = rowsOf(await db.prepare(
+      const activeSql = (demo: string) =>
         'SELECT l.seller_id, l.price_minor FROM listings l ' +
+        'JOIN users u ON u.id = l.seller_id ' +
+        'AND u.country_code = l.country_code ' +
         "WHERE l.country_code = ? AND l.status = 'active' " +
         'AND l.deleted_at IS NULL ' +
         'AND (l.expires_at IS NULL OR l.expires_at > ?) ' +
         'AND l.price_minor > 100 AND l.price_minor <= 100000000000000 ' +
         'AND l.currency_code = ? ' +
-        "AND l.price_type IN ('fixed', 'negotiable')" + where.sql +
-        ' ORDER BY l.created_at DESC, l.id DESC LIMIT 500',
-      ).bind(country, now, currency, ...where.binds).all(), 500);
+        "AND u.status = 'active' AND u.deleted_at IS NULL" + demo +
+        " AND l.price_type IN ('fixed', 'negotiable')" + where.sql +
+        ' ORDER BY l.created_at DESC, l.id DESC LIMIT 500';
+      let rows;
+      try {
+        rows = rowsOf(await db.prepare(activeSql(' AND l.is_demo = 0'))
+          .bind(country, now, currency, ...where.binds).all(), 500);
+      } catch (err) {
+        if (!isMissingDemoColumn(err)) throw err;
+        rows = rowsOf(await db.prepare(activeSql(''))
+          .bind(country, now, currency, ...where.binds).all(), 500);
+      }
       for (const row of rows) {
         if (!cleanId(row.seller_id) ||
             !cleanInt(row.price_minor, 101, 100000000000000)) {
@@ -1931,16 +1947,27 @@ async function valuationBody(
     for (const scope of widened) {
       if (scope.city && !target.cityId) continue;
       const where = scopeWhere(scope);
-      const rows = rowsOf(await db.prepare(
+      const soldSql = (demo: string) =>
         'SELECT l.seller_id, l.created_at, l.sold_at FROM listings l ' +
+        'JOIN users u ON u.id = l.seller_id ' +
+        'AND u.country_code = l.country_code ' +
         "WHERE l.country_code = ? AND l.status = 'sold' " +
         'AND l.deleted_at IS NULL AND l.sold_at IS NOT NULL ' +
         'AND l.sold_at <= ? AND l.renewed_at IS NULL ' +
         'AND l.price_minor > 100 AND l.price_minor <= 100000000000000 ' +
         'AND l.currency_code = ? ' +
-        "AND l.price_type IN ('fixed', 'negotiable')" + where.sql +
-        ' ORDER BY l.sold_at DESC, l.id DESC LIMIT 500',
-      ).bind(country, now + 3600000, currency, ...where.binds).all(), 500);
+        "AND u.status = 'active' AND u.deleted_at IS NULL" + demo +
+        " AND l.price_type IN ('fixed', 'negotiable')" + where.sql +
+        ' ORDER BY l.sold_at DESC, l.id DESC LIMIT 500';
+      let rows;
+      try {
+        rows = rowsOf(await db.prepare(soldSql(' AND l.is_demo = 0'))
+          .bind(country, now + 3600000, currency, ...where.binds).all(), 500);
+      } catch (err) {
+        if (!isMissingDemoColumn(err)) throw err;
+        rows = rowsOf(await db.prepare(soldSql(''))
+          .bind(country, now + 3600000, currency, ...where.binds).all(), 500);
+      }
       const durations: number[] = [];
       for (const row of capPerSeller(rows)) {
         if (!cleanTs(row.created_at) || !cleanTs(row.sold_at)) continue;

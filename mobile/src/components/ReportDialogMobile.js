@@ -59,7 +59,7 @@ export default function ReportDialogMobile(props) { const { palette } = useTheme
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.backdrop} testID="report-dialog">
-        <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={onClose} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
+        <Pressable accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
         <ScrollView style={styles.cardScroll} contentContainerStyle={styles.card}>
           <Text style={styles.title}>{title || t("إبلاغ")}</Text>
           <Text style={styles.label}>{t("اختر سبب الإبلاغ")}</Text>

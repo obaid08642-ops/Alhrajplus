@@ -183,14 +183,14 @@ export default function AdminMonitoringPanel() { const { palette } = useThemeMod
 
   return <View style={styles.root} testID="admin-monitoring-panel">
     <View style={[styles.header, shadowCard]}>
-      <View style={styles.headerIcon}><ServerCog size={23} color={palette.onMedia} /></View>
+      <View style={styles.headerIcon}><ServerCog size={23} color={palette.onPrimary} /></View>
       <View style={styles.headerCopy}><Text style={styles.title}>{t("مراقبة المنصة والفهرسة")}</Text><Text style={styles.subtitle}>{t("API وMongo وRedis وrobots وsitemap وSchema الإعلان")}</Text></View>
       <StatusPill status={latestStatus} />
     </View>
 
     <View style={styles.actionRow}>
       <TouchableOpacity onPress={() => load()} style={styles.secondaryButton} disabled={refreshing || running} accessibilityRole="button" accessibilityState={{ disabled: refreshing || running, busy: refreshing }} accessibilityLabel={t("تحديث حالة المراقبة")}><RefreshCw size={18} color={palette.primary} /><Text style={styles.secondaryText}>{refreshing ? t("جاري التحديث...") : t("تحديث")}</Text></TouchableOpacity>
-      <TouchableOpacity onPress={runNow} style={styles.primaryButton} disabled={running} accessibilityRole="button" accessibilityState={{ disabled: running, busy: running }} accessibilityLabel={t("فحص الآن")} testID="admin-monitoring-run"><ListChecks size={18} color={palette.onMedia} /><Text style={styles.primaryText}>{running ? t("جاري الفحص...") : t("فحص الآن")}</Text></TouchableOpacity>
+      <TouchableOpacity onPress={runNow} style={styles.primaryButton} disabled={running} accessibilityRole="button" accessibilityState={{ disabled: running, busy: running }} accessibilityLabel={t("فحص الآن")} testID="admin-monitoring-run"><ListChecks size={18} color={palette.onPrimary} /><Text style={styles.primaryText}>{running ? t("جاري الفحص...") : t("فحص الآن")}</Text></TouchableOpacity>
     </View>
 
     <View style={styles.metricsGrid}>

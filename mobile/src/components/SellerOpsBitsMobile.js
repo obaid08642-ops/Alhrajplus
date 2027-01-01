@@ -353,7 +353,7 @@ export function AppealBlockMobile(props) { const { palette } = useThemeMode(); c
                             onPress={submit}
                             style={[s.primaryBtn, (busy || message.trim().length < 10) && s.btnDisabled]}>
                             {busy
-                                ? <ActivityIndicator size="small" color={palette.onMedia} />
+                                ? <ActivityIndicator size="small" color={palette.onPrimary} />
                                 : <Text style={s.primaryBtnText}>{t("إرسال الاستئناف")}</Text>}
                         </TouchableOpacity>
                         <TouchableOpacity onPress={() => setOpen(false)} style={s.ghostBtn}>
@@ -424,8 +424,8 @@ export function ReconfirmPromptMobile(props) { const { palette } = useThemeMode(
                     disabled={!!busy} onPress={() => act("still_available")}
                     style={[s.successBtn, !!busy && s.btnDisabled]}>
                     {busy === "still_available"
-                        ? <ActivityIndicator size="small" color={palette.onMedia} />
-                        : <Text style={s.primaryBtnText}>{t("ما زال متاحًا")}</Text>}
+                        ? <ActivityIndicator size="small" color={palette.onSuccess} />
+                        : <Text style={[s.primaryBtnText, { color: palette.onSuccess }]}>{t("ما زال متاحًا")}</Text>}
                 </TouchableOpacity>
                 <TouchableOpacity testID={`reconfirm-sold-${idOf(item.id)}`}
                     disabled={!!busy} onPress={confirmSold}

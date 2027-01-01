@@ -17,7 +17,7 @@ import {
 } from "lucide-react-native";
 import api, { formatApiError } from "../api";
 import { colors, radius } from "../theme";
-import { useI18n } from "../I18nContext";
+import { tr, useI18n } from "../I18nContext";
 import {
     DEFECT_LABELS, RISK_LEVEL_LABELS, RISK_REASON_LABELS,
     SAFETY_TIP_LABELS, defectCodesFor, labelOf, percentileScopeKey,
@@ -710,7 +710,7 @@ export function ViewingProposeModal(props) { const { palette } = useThemeMode();
         <Modal visible={visible} transparent animationType="slide"
             onRequestClose={closeOf}>
             <View style={s.modalBg}>
-                <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={closeOf} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
+                <Pressable accessibilityRole="button" accessibilityLabel={tr("إغلاق")} onPress={closeOf} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }} />
                 <ScrollView style={s.modalSheet}
                     contentContainerStyle={{ padding: 18, gap: 10 }}>
                     <View style={[s.titleRow, { justifyContent: "space-between" }]}>
