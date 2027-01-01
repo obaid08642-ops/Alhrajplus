@@ -1,6 +1,7 @@
 // AuctionsScreen — mirrors web /app/frontend/src/pages/AuctionsPage.js
 import { useEffect, useState, useCallback, useRef } from "react";
 import { showFeedback } from "../feedbackStore";
+import { toLatinDigits } from "../latinDigits";
 import { bidSummary, confirmWith } from "../bidGuard";
 import { View, Text, ScrollView, TouchableOpacity, Pressable, ActivityIndicator, RefreshControl, StyleSheet, Modal, TextInput, FlatList, Image, KeyboardAvoidingView, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -440,7 +441,7 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
       navigateOf(nav, "Login");
       return;
     }
-    const amountText = textOf(amount, 30).trim();
+    const amountText = toLatinDigits(textOf(amount, 30)).trim();
     const val = /^\d+(\.\d+)?$/.test(amountText) ? Number(amountText) : NaN;
     const amountMinor = Number.isFinite(val) ? Math.round(val * minorFactor) : NaN;
     if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0
@@ -523,7 +524,7 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
                               </TouchableOpacity>
                             ))}
                         </View>
-                        <TextInput accessibilityLabel={t("مبلغ المزايدة")} value={amount} onChangeText={(v) => setAmount(textOf(v, 30))} keyboardType="numeric" placeholder={String(minRequired)} placeholderTextColor={palette.textMuted} style={styles.bidInput} returnKeyType="go" onSubmitEditing={submit} />
+                        <TextInput accessibilityLabel={t("مبلغ المزايدة")} value={amount} onChangeText={(v) => setAmount(toLatinDigits(textOf(v, 30)))} keyboardType="numeric" placeholder={String(minRequired)} placeholderTextColor={palette.textMuted} style={styles.bidInput} returnKeyType="go" onSubmitEditing={submit} />
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("أكد المزايدة")} accessibilityState={{ disabled: busy || !amount.trim(), busy }} onPress={submit} disabled={busy || !amount.trim()} style={[styles.submitBtn, (busy || !amount) && {
             opacity: 0.5
           }]}>

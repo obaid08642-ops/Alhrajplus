@@ -31,7 +31,7 @@ import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import TaxonomyFieldsMobile, { missingRequiredField, missingRequiredFields } from "../components/TaxonomyFieldsMobile";
-import { POST_STEP_KEYS, stepPartForField } from "../pickerFields";
+import { POST_STEP_KEYS, migrateWizardStep, stepPartForField } from "../pickerFields";
 import { categoriesFromPayload } from "../filterFields";
 import { LIQUID_MOTION, hexWithAlpha } from "../motionMath";
 import { DuplicateWarningPanelMobile, QualityScorePanelMobile } from "../components/SellerOpsBitsMobile";
@@ -58,7 +58,8 @@ import MediaStorageCapsMobile from "../components/MediaStorageCapsMobile";
 import { hapticSelection, hapticSuccess, hapticError } from "../haptics";
 import { ButtonProgressBar, Select, useReducedMotion } from "../components/ui";
 import LocationPicker, { selectionIds, selectionPathLabel, selectionFromPath, fetchSelectionById, resolveLegacySelection } from "../components/LocationPicker";
-import { allowedPriceModes, buildDraftPayload, coerceTaxonomyPatch, contactFormFields, droppedFieldLabels, formFromDraft, fullCustomPhone, generatedDescription, isMeaningfulDraft, makeClientId, nextPostingSection, normalizeSearchText, preparePostingCategories, preserveCompatibleFields, priceModeOf, readinessItems, sellerTypeDefault, suggestedTitle, validateAiFieldSuggestion, visibleFieldErrors } from "../postingJourney";
+import ListingMap from "../components/ListingMap";
+import { DIAL_CODES, allowedPriceModes, buildDraftPayload, coerceTaxonomyPatch, contactFormFields, droppedFieldLabels, formFromDraft, fullCustomPhone, generatedDescription, isMeaningfulDraft, makeClientId, nextPostingSection, normalizeSearchText, preparePostingCategories, preserveCompatibleFields, priceModeOf, readinessItems, sellerTypeDefault, suggestedTitle, validateAiFieldSuggestion, visibleFieldErrors } from "../postingJourney";
 // --- watch-0457 hardening helpers (correct-data behaviour preserved) ---
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const arrOf = (v) => (Array.isArray(v) ? v : []);
@@ -281,15 +282,14 @@ const s = makeStyles(palette);
   // the draft-storage value (1 = no category yet, 2 = details shown)
   // so older builds restore the same draft sensibly.
   const step = form.category || editId ? 2 : 1;
-  // 8-step journey: photos, category, brand/model/year,
-  // condition/specs, price, location, description/defects,
-  // review/publish. Draft step 1/2 kept for compatibility.
+  // 6-step journey: photos, category, details, price+location,
+  // title+description, contact+review. Draft step 1/2 kept.
   const [wizardStep, setWizardStepRaw] = useState(0);
   const wizardRef = useRef(0);
   const setWizardStep = (v) => setWizardStepRaw(prev => {
     const next = typeof v === "function" ? v(prev) : v;
     const clamped = Number.isInteger(next)
-      ? Math.min(7, Math.max(0, next)) : prev;
+      ? Math.min(5, Math.max(0, next)) : prev;
     wizardRef.current = clamped;
     return clamped;
   });
@@ -364,7 +364,11 @@ const s = makeStyles(palette);
     stepRef.current = nextStep;
     const savedWizard = draft.ai_state?.mobile?.wizard_step
       ?? draft.ai_state?.web?.wizard_step;
-    setWizardStep(Number.isInteger(savedWizard) ? savedWizard
+    const savedSteps = draft.ai_state?.mobile?.wizard_steps
+      ?? draft.ai_state?.web?.wizard_steps;
+    setWizardStep(Number.isInteger(savedWizard)
+      ? (savedSteps === 6 ? Math.min(5, savedWizard)
+        : migrateWizardStep(savedWizard))
       : next.category ? 2 : 0);
     publishKeyRef.current = draft.ai_state?.publish_key || publishKeyRef.current;
     if (draft.ai_state?.ai_review) setAiReview(draft.ai_state.ai_review);
@@ -499,7 +503,9 @@ const s = makeStyles(palette);
           const restoredStep = local.step === 2 || restored.category ? 2 : 1;
           stepRef.current = restoredStep;
           setWizardStep(Number.isInteger(local.wizardStep)
-            ? local.wizardStep : restored.category ? 2 : 0);
+            ? (local.wizardSteps === 6 ? Math.min(5, local.wizardStep)
+              : migrateWizardStep(local.wizardStep))
+            : restored.category ? 2 : 0);
           setDraftStatus(local.meta?.id ? "saved" : "local");
           lastSavedRef.current = local.meta?.id
             ? JSON.stringify(buildDraftPayload(restored, restoredStep, country?.code)) : "";
@@ -655,7 +661,7 @@ const s = makeStyles(palette);
     if (!hydrated || !localKey || suppressAutosaveRef.current) return;
     const tid = setTimeout(() => {
       AsyncStorage.setItem(localKey, JSON.stringify({
-        form: snapshotForm(form), step, wizardStep, meta: draftMetaRef.current, publishKey: publishKeyRef.current,
+        form: snapshotForm(form), step, wizardStep, wizardSteps: 6, meta: draftMetaRef.current, publishKey: publishKeyRef.current,
         aiReview: aiReviewRef.current,
       })).catch(() => setDraftStatus("local"));
     }, 250);
@@ -1299,10 +1305,10 @@ const s = makeStyles(palette);
     const cfDef = first.startsWith("cf_")
       ? (cat?.fields || []).find(f => f.key === first.slice(3)) : null;
     setWizardStep({ video: 0, category: 1, intent: 1, subcategory: 1,
-      price: 4, location: 5, title: 6, description: 6,
-      disclosure: 6, contact: 7 }[first]
-      ?? (cfDef ? { identity: 2, specs: 3, price: 4 }[
-          stepPartForField(cfDef)] ?? 3 : 3));
+      price: 3, location: 3, title: 4, description: 4,
+      disclosure: 4, contact: 5 }[first]
+      ?? (cfDef ? { identity: 2, specs: 2, price: 3 }[
+          stepPartForField(cfDef)] ?? 2 : 2));
     if (first === "category") { scrollToSection("category"); return; }
     if (first === "intent" || first === "subcategory") { scrollToSection(first); return; }
     scrollToSection(first.startsWith("cf_") ? "taxonomy"
@@ -1465,18 +1471,26 @@ const s = makeStyles(palette);
   const goToReadiness = (key) => {
     hapticSelection();
     setWizardStep({ media: 0, video: 0, category: 1, subcategory: 1,
-      taxonomy: 3, price: 4, location: 5, title: 6,
-      descriptive_title: 6, description: 6, disclosure: 6,
-      contact: 7 }[key] ?? 3);
+      taxonomy: 2, price: 3, location: 3, title: 4,
+      descriptive_title: 4, description: 4, disclosure: 4,
+      contact: 5 }[key] ?? 2);
     scrollToSection(form.category || editId || (form.images || []).length
       ? (readinessSection[key] || "category") : "category");
   };
-  const stepLabels = [t("الصور"), t("الفئة"),
-    t("الماركة والموديل والسنة"), t("الحالة والمواصفات"),
-    t("السعر"), t("الموقع"), t("الوصف والعيوب"), t("مراجعة ونشر")];
+  const stepLabels = [t("الصور"), t("الفئة"), t("التفاصيل"),
+    t("السعر والموقع"), t("العنوان والوصف"), t("التواصل والنشر")];
+  // Classification must be complete (subcategory + intent) before
+  // details: advancing with only a category showed the union of
+  // every subcategory's fields (car asked boat/truck/rental).
+  const classificationComplete = Boolean(form.category)
+    && (Boolean(form.subcategory)
+      || !(cat?.subcategories?.length)
+      || form.format === "story" || form.custom_fields?.is_story)
+    && (!["jobs", "services"].includes(form.category)
+      || Boolean(form.custom_fields?.post_type));
   const wizardNext = () => {
-    if (wizardStep === 1 && !form.category) return;
-    setWizardStep(v => Math.min(7, v + 1));
+    if (wizardStep === 1 && !classificationComplete) return;
+    setWizardStep(v => Math.min(5, v + 1));
     scrollRef.current?.scrollTo({ y: 0, animated: true });
   };
   const wizardBack = () => {
@@ -1510,11 +1524,11 @@ const s = makeStyles(palette);
                   <TouchableOpacity key={key} testID={`post-step-${key}`}
                     accessibilityRole="button"
                     accessibilityState={{ selected: i === wizardStep }}
-                    onPress={() => { if (i <= wizardStep || form.category) setWizardStep(i); }}
+                    onPress={() => { if (i <= wizardStep || classificationComplete) setWizardStep(i); }}
                     style={{ flex: 1, minHeight: 44, justifyContent: "center" }}>
                     <View style={{ height: 5, borderRadius: 3,
                       backgroundColor: i <= wizardStep ? palette.primary : palette.border }} />
-                    <Text numberOfLines={1} style={{ fontSize: 12, marginTop: 4,
+                    <Text numberOfLines={2} style={{ fontSize: 12, marginTop: 4, lineHeight: 15,
                       textAlign: "center", fontWeight: i === wizardStep ? "800" : "600",
                       color: i === wizardStep ? palette.text : palette.textMuted }}>
                       {`${i + 1}. ${stepLabels[i]}`}
@@ -1605,7 +1619,7 @@ const s = makeStyles(palette);
                 /> : wizardStep >= 2 ? <Text style={s.formatHint} testID="post-pick-category-hint">{t("اختر الفئة للمتابعة")}</Text> : null}
                 {/* Safety copy lives at the end of the form, not in
                     the sticky publish bar where it crowded the CTA. */}
-                {wizardStep === 7 && <View style={{ marginTop: 18 }}>
+                {wizardStep === 5 && <View style={{ marginTop: 18 }}>
                     <SafetyNoticeMobile testID="posting-safety-notice" />
                 </View>}
             </ScrollView>
@@ -1659,13 +1673,13 @@ const s = makeStyles(palette);
                         testID="post-back-btn" accessibilityRole="button">
                         <Text style={[s.submitText, { color: palette.text }]}>{t("رجوع")}</Text>
                     </Pressable>}
-                    {wizardStep < 7 && <Pressable onPress={wizardNext}
+                    {wizardStep < 5 && <Pressable onPress={wizardNext}
                         style={[s.submitBtn, { flex: 2 }]}
                         testID="post-next-btn" accessibilityRole="button">
                         <View style={[StyleSheet.absoluteFillObject, { backgroundColor: palette.primary }]} />
                         <Text style={s.submitText}>{t("متابعة")}</Text>
                     </Pressable>}
-                    {wizardStep === 7 && <Pressable onPress={submit} disabled={busy} style={[s.submitBtn, { flex: 2, overflow: "hidden" }, busy && { opacity: 0.85 }]} testID="post-publish-btn" accessibilityRole="button" accessibilityState={{ disabled: busy, busy }}>
+                    {wizardStep === 5 && <Pressable onPress={submit} disabled={busy} style={[s.submitBtn, { flex: 2, overflow: "hidden" }, busy && { opacity: 0.85 }]} testID="post-publish-btn" accessibilityRole="button" accessibilityState={{ disabled: busy, busy }}>
                         <View style={[StyleSheet.absoluteFillObject, { backgroundColor: palette.primary }]} />
                         {busy ? <ButtonProgressBar color={palette.lime} testID="post-publish-progress" /> : null}
                         {busy ? <ActivityIndicator color={palette.onPrimary} /> : <>
@@ -1792,8 +1806,14 @@ function Step1({
     hapticSelection();
     onResetErrorGate();
     const mirror = { services: "service_type", livestock: "animal_type", realestate: "property_type" }[form.category];
+    // Prune fields belonging to the previous subcategory
+    // (boat_type must not ride into a car listing).
+    const kept = preserveCompatibleFields({
+      categories, categoryKey: form.category, subcategoryKey: key,
+      customFields: form.custom_fields || {},
+    }).fields;
     setForm(f => ({ ...f, subcategory: key,
-      custom_fields: mirror ? { ...f.custom_fields, [mirror]: key } : f.custom_fields }));
+      custom_fields: mirror ? { ...kept, [mirror]: key } : kept }));
     onClearErrors(["subcategory"]);
     onAdvance(nextPostingSection("subcategory", {
       category: form.category,
@@ -2150,12 +2170,12 @@ function Step2({
   uploadingModel, onPickModel3D, onUseLocation, setErr,
   identifierValue, setIdentifierValue, identifierClear,
   setIdentifierClear, existingIdentifiers, editId, onFieldErrors,
-  wizardStep = 7,
+  wizardStep = 5,
 }) {
   const palette = paletteOf(recOf(useThemeMode()).palette); const s = makeStyles(palette);
   const t = tOf(recOf(useI18n()).t);
-  const [locationOpen, setLocationOpen] = useState(false);
-  const [contactOpen, setContactOpen] = useState(false);
+  const [locationOpen, setLocationOpen] = useState(true);
+  const [contactOpen, setContactOpen] = useState(true);
   // A required field must never stay folded after a failed publish:
   // open the location/contact panel when its error appears.
   useEffect(() => { if (errors.location) setLocationOpen(true); }, [errors.location]);
@@ -2446,7 +2466,7 @@ function Step2({
             </TouchableOpacity>}
 
             {isAuction && <View {...section("price")} />}
-            {[2, 3, 4].includes(wizardStep) && <View {...section("taxonomy")}>
+            {[2, 3].includes(wizardStep) && <View {...section("taxonomy")}>
             {cat && form.subcategory !== "story" && <TaxonomyFieldsMobile
                 category={cat}
                 subcategory={form.subcategory}
@@ -2469,10 +2489,9 @@ function Step2({
                   sellerType: sellerTypeDefault(user), startingBid: form.price }}
                 currency={country?.currency_code || form.currency || ""}
                 onMoreToggle={() => funnel("posting_more_details_opened")}
-                stepPart={wizardStep === 2 ? "identity"
-                  : wizardStep === 3 ? "specs" : "price"}
+                stepPart={wizardStep === 2 ? "details" : "price"}
             >
-                {isAuction && wizardStep === 4 && <>
+                {isAuction && wizardStep === 3 && <>
                     <Text style={s.taxonomyHint}>{t("مدة المزاد من يوم إلى 7 أيام كحد أقصى؛ وينتهي تلقائيًا ويُنقل إلى ملفك الشخصي.")}</Text>
                     <View style={s.taxonomyRow}>
                         <View style={s.taxonomyCell}>
@@ -2539,7 +2558,7 @@ function Step2({
             </Text>}
             </View>}
 
-            {wizardStep === 6 && <View {...section("title")}>
+            {wizardStep === 4 && <View {...section("title")}>
             <Field label={(form.category === "jobs" ? t("المسمى الوظيفي") : t("العنوان")) + " *"}>
                 <TextInput ref={titleRef} value={form.title}
                     onChangeText={v => { setForm(f => ({ ...f, title: v,
@@ -2564,20 +2583,20 @@ function Step2({
             </Field>
             </View>}
 
-            {["jobs", "services"].includes(form.category) && !isAuction && wizardStep === 4 && (
+            {["jobs", "services"].includes(form.category) && !isAuction && wizardStep === 3 && (
               <Text style={s.formatHint} testID="post-adaptive-price-note">
                 {form.category === "jobs"
                   ? t("الراتب يُدخل في مكوّن الراتب ضمن تفاصيل الوظيفة أعلاه")
                   : t("الأجر يُدخل في مكوّن التسعير ضمن تفاصيل الخدمة أعلاه")}
               </Text>
             )}
-            {form.category !== "jobs" && form.category !== "services" && !isAuction && wizardStep === 4 && (
+            {form.category !== "jobs" && form.category !== "services" && !isAuction && wizardStep === 3 && (
               <View {...section("price")}>
                 <PriceSection form={form} setForm={setForm} country={country} error={errors.price} onFieldErrors={onFieldErrors} onAdvance={onAdvance} onFieldBlur={onFieldBlur} />
               </View>
             )}
 
-            {!["jobs", "services", "auctions"].includes(form.category) && wizardStep === 4 && <>
+            {!["jobs", "services", "auctions"].includes(form.category) && wizardStep === 3 && <>
             <TouchableOpacity testID="post-price-more-toggle"
                 accessibilityState={{ expanded: priceMoreOpen || (form.listing_mode && form.listing_mode !== "standard") || !!form.min_offer_amount }}
                 onPress={() => setPriceMoreOpen(v => !v)}
@@ -2593,7 +2612,7 @@ function Step2({
             </>}
             </>}
             {/* Location: one summary, picker+pin in one panel on change. */}
-            {wizardStep === 5 && <View {...section("location")}>
+            {wizardStep === 3 && <View {...section("location")}>
             <View style={s.summaryCard} testID="post-location-summary">
                 <MapPin size={20} color={palette.primary} />
                 <View style={{ flex: 1 }}>
@@ -2628,6 +2647,9 @@ function Step2({
                         {form.lat ? t("تم تحديد الموقع") : t("استخدم موقعي الحالي")}
                     </Text>
                 </TouchableOpacity>
+                <ListingMap lat={form.lat} lng={form.lng} category={form.category}
+                    countryCode={country?.code || "SA"} testID="post-pin-map"
+                    onPinChange={({ lat, lng }) => setForm(f => ({ ...f, lat, lng }))} />
                 <Text style={s.formatHint}>{t("الدبوس الدقيق اختياري؛ المدينة تكفي للنشر")}</Text>
                 {!!form.lat && !!form.lng && <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                     <Text style={s.formatHint} testID="post-pin-coords">
@@ -2641,7 +2663,7 @@ function Step2({
             </View>}
             </View>}
 
-            {wizardStep === 6 && <View {...section("description")}>
+            {wizardStep === 4 && <View {...section("description")}>
             <Field label={t("الوصف") + " (" + t("اختياري") + ")"}>
                 <TouchableOpacity onPress={generateDescription} testID="post-generate-description"
                     style={[s.suggestChip, { alignSelf: "flex-start", marginBottom: 8 }]} accessibilityRole="button">
@@ -2658,7 +2680,7 @@ function Step2({
 
             {/* Required disclosure stays visible; only optional
                 extras (3D, quality, identifier, risk) fold away. */}
-            {wizardStep === 7 && <DuplicateWarningPanelMobile countryCode={country?.code} draft={{
+            {wizardStep === 5 && <DuplicateWarningPanelMobile countryCode={country?.code} draft={{
                 title: form.title || "",
                 price: form.price && Number.isFinite(Number(form.price)) ? Number(form.price) : null,
                 category: form.category || "",
@@ -2666,7 +2688,7 @@ function Step2({
                 city: form.city || undefined,
                 ...(editId ? { listing_id: editId } : {}),
             }} />}
-            {wizardStep === 6 && (disclosureRequired(form.category, form.subcategory,
+            {wizardStep === 4 && (disclosureRequired(form.category, form.subcategory,
                 form.custom_fields?.post_type || form.post_type)
                 || form.defects_declaration?.status) && (
                 <View onLayout={(e) => onSectionLayout?.(
@@ -2679,7 +2701,7 @@ function Step2({
                 </View>
             )}
             {/* Contact: summary from last choice/account, edit on demand. */}
-            {wizardStep === 7 && <View {...section("contact")}>
+            {wizardStep === 5 && <View {...section("contact")}>
             <View style={s.summaryCard} testID="post-contact-summary">
                 <Phone size={20} color={palette.primary} />
                 <View style={{ flex: 1 }}>
@@ -2721,20 +2743,23 @@ function Step2({
                     <Text style={s.radioLabel}>{t("إضافة رقم آخر مخصص لهذا الإعلان")}</Text>
                 </TouchableOpacity>
                 {form.phone_source === "custom" ? <View style={s.customPhoneWrap}>
+                    <Text style={s.phoneBlockTitle} testID="post-custom-phone-dial">
+                      {DIAL_CODES[form.custom_phone_country || country?.code] || ""}
+                    </Text>
                     <TextInput
                         value={form.custom_phone}
-                        onChangeText={v => update("custom_phone", v.replace(/[^\d+]/g, ""))}
+                        onChangeText={v => update("custom_phone", v.replace(/[^\d+]/g, "").slice(0, 16))}
                         placeholder={t("مثال: 5xxxxxxxx (بدون كود الدولة)")}
                         placeholderTextColor={palette.textMuted}
                         keyboardType="phone-pad"
                         style={s.customPhoneInput}
-                        testID="post-custom-phone-input" maxLength={2000} />
+                        testID="post-custom-phone-input" maxLength={16} />
                 </View> : null}
             </View> : null}
             </View>}
             </View>}
 
-            {wizardStep === 7 && <TouchableOpacity testID="post-readiness-more-toggle"
+            {wizardStep === 5 && <TouchableOpacity testID="post-readiness-more-toggle"
                 accessibilityState={{ expanded: readinessMoreOpen }}
                 onPress={() => setReadinessMoreOpen(v => !v)}
                 style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 10 }} accessibilityRole="button">

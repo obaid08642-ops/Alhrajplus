@@ -167,7 +167,8 @@ export default function TaxonomyFiltersMobile(props) {
           if (!fk || seenFieldKeys.has(fk)) return false;
           const keep = !excludeKeys.includes(fk)
             && isFilterField(f, categoryKey)
-            && !!isFieldVisible(f, category, subcategory, values);
+            && !!isFieldVisible(f, category, subcategory, values,
+              { unionWhenNoSubcategory: true });
           if (keep) seenFieldKeys.add(fk);
           return keep;
         } catch { return false; }

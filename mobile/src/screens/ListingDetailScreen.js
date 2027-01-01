@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { showFeedback } from "../feedbackStore";
+import { toLatinDigits } from "../latinDigits";
 import { View, Text, Image, ScrollView, StyleSheet, TouchableOpacity, Pressable, Linking, Share, FlatList, useWindowDimensions, Modal, TextInput, PanResponder, KeyboardAvoidingView, Platform } from "react-native";
 import { Phone, MessageCircle, Bell, BellOff, Share2, ChevronRight, Gavel, Heart, CheckCircle2, MapPin, Reply, Trash2, Flag, MoreHorizontal, Tag, Box, CalendarClock, ShieldAlert, BadgeCheck } from "lucide-react-native";
 import { useFocusEffect } from "@react-navigation/native";
@@ -19,6 +20,7 @@ import EarnedCoinsUpgradeModal from "../components/EarnedCoinsUpgradeModal";
 import { thumbUrl } from "../imageUrl";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard, { relativeTime } from "../components/ListingCard";
+import ListingMap from "../components/ListingMap";
 import { HideListingButtonMobile, MuteButtonMobile } from "../components/HideMuteButtonsMobile";
 import AuctionPanelMobile from "../components/AuctionPanelMobile";
 import PublicRepliesMobile from "../components/PublicRepliesMobile";
@@ -423,8 +425,8 @@ export default function ListingDetailScreen({
       // server share-pack (country + slug). A bare /listing/ link
       // resolves country by IP and 404s abroad.
       const shareCc = String(listing.country_code || "").toLowerCase();
-      let url = shareCc && listing.slug
-        ? `${SITE_URL}/${shareCc}/listings/${listing.slug}`
+      let url = shareCc && listing.id
+        ? `${SITE_URL}/${shareCc}/listing/${listing.id}`
         : `${SITE_URL}/listing/${listing.id}`;
       try {
         const { data } = await api.get(`/listings/${encId(id)}/share-pack`, { params: listing.country_code ? { country_code: listing.country_code } : {} });
@@ -435,7 +437,7 @@ export default function ListingDetailScreen({
         const client_share_id = globalThis.crypto?.randomUUID?.() || `share_${Date.now()}_${Math.random().toString(36).slice(2)}`;
         const { data } = await api.post(`/listings/${encId(id)}/shares`, { client_share_id, channel: "native" });
         const shared = recOf(data).canonical_url || recOf(data).url;
-        if (typeof shared === "string" && shared.startsWith(SITE_URL) && /\/[a-z]{2}\/listings\//.test(shared)) url = shared;
+        if (typeof shared === "string" && shared.startsWith(SITE_URL) && /\/[a-z]{2}\/listing\//.test(shared)) url = shared;
       } catch (_) {}
       await Share.share({
         title: listing.title,
@@ -1163,6 +1165,7 @@ export default function ListingDetailScreen({
                 {(!!place || (listing.lat && listing.lng)) && <Text style={styles.sectionTitle}>{t("الموقع")}</Text>}
                 {!!place && <Text style={styles.locationText}>{place}</Text>}
                 <Text style={styles.metaText}>{[publishedRel ? `${t("نُشر")} ${publishedRel}` : null, expiresDate ? `${t("ينتهي في")} ${expiresDate}` : null].filter(Boolean).join(" · ")}</Text>
+                {listing.lat && listing.lng && <ListingMap lat={listing.lat} lng={listing.lng} category={listing.category} countryCode={listing.country_code} testID="mobile-listing-map" />}
                 {listing.lat && listing.lng && <TouchableOpacity onPress={openInMaps} style={styles.openMapsBtn} testID="mobile-open-in-maps" accessibilityRole="button">
                         <MapPin size={18} color={palette.primary} /><Text style={styles.openMapsText}>{t("افتح في خرائط Google")}</Text>
                     </TouchableOpacity>}
@@ -1220,7 +1223,7 @@ export default function ListingDetailScreen({
                         <Text style={styles.priceModalTitle}>{t("تنبيه انخفاض السعر")}</Text>
                         <Text style={styles.priceModalSub}>{priceLabel(listing, t)}</Text>
                         <View style={styles.priceModalInputWrap}>
-                            <TextInput value={priceAlertVal} onChangeText={v => setPriceAlertVal(v.replace(/[^0-9.]/g, ""))} keyboardType="numeric" style={styles.priceModalInput} testID="mobile-price-alert-input" maxLength={2000} autoFocus returnKeyType="go" onSubmitEditing={submitWatchPrice} accessibilityLabel={t("تنبيه انخفاض السعر")} />
+                            <TextInput value={priceAlertVal} onChangeText={v => setPriceAlertVal(toLatinDigits(String(v || "")).replace(/[^0-9.]/g, ""))} keyboardType="numeric" style={styles.priceModalInput} testID="mobile-price-alert-input" maxLength={2000} autoFocus returnKeyType="go" onSubmitEditing={submitWatchPrice} accessibilityLabel={t("تنبيه انخفاض السعر")} />
                             <Text style={styles.priceModalCurrency}>{listing.currency || t("ر.س")}</Text>
                         </View>
                         <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
@@ -1242,7 +1245,7 @@ export default function ListingDetailScreen({
                         <Text style={styles.priceModalTitle}>{t("قدم عرض سعر")}</Text>
                         <Text style={styles.priceModalSub}>{priceLabel(listing, t)}</Text>
                         <View style={styles.priceModalInputWrap}>
-                            <TextInput value={offerVal} onChangeText={v => setOfferVal(v.replace(/[^0-9.]/g, ""))} keyboardType="numeric" style={styles.priceModalInput} testID="mobile-offer-input" maxLength={2000} autoFocus returnKeyType="next" accessibilityLabel={t("قدم عرض سعر")} />
+                            <TextInput value={offerVal} onChangeText={v => setOfferVal(toLatinDigits(String(v || "")).replace(/[^0-9.]/g, ""))} keyboardType="numeric" style={styles.priceModalInput} testID="mobile-offer-input" maxLength={2000} autoFocus returnKeyType="next" accessibilityLabel={t("قدم عرض سعر")} />
                             <Text style={styles.priceModalCurrency}>{listing.currency || t("ر.س")}</Text>
                         </View>
                         <TextInput placeholderTextColor={palette.textMuted} value={offerMessage} onChangeText={v => setOfferMessage(String(v || "").slice(0, 1000))} multiline maxLength={1000} placeholder={t("رسالة اختيارية")} accessibilityLabel={t("رسالة اختيارية")} testID="mobile-offer-message" style={[styles.priceModalInput, { marginTop: 10, minHeight: 64, textAlignVertical: "top" }]} />

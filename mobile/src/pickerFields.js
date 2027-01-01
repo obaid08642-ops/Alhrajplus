@@ -213,14 +213,31 @@ export function isMissingPickerValue(field, values) {
     return false;
 }
 
-/** Posting journey steps (owner directive 2027-01-01): more, shorter
- *  steps beat fewer pages. Both clients render the same eight steps
- *  and partition taxonomy fields between identity/specs/price with
- *  stepPartForField, so no field is ever duplicated or dropped. */
+/** Posting journey steps (owner directive 2027-01-01, merged):
+ *  six steps — photos, category, details (identity+specs in one
+ *  taxonomy box, optional folded), price+location, title+
+ *  description, contact+review. The old eight split identity from
+ *  specs and price from location, so sellers tapped through
+ *  near-empty screens and step labels truncated. Both clients
+ *  render the same six; stepPartForField still partitions fields
+ *  identity/specs/price so none is duplicated or dropped. */
 export const POST_STEP_KEYS = [
-    "photos", "category", "identity", "specs",
-    "price", "location", "description", "review",
+    "photos", "category", "details",
+    "price_location", "description", "review",
 ];
+
+/** Persisted wizard step from the old 8-step journey -> 6-step.
+ *  Values already in 0..5 from a new draft pass through only when
+ *  the caller knows they are new; restore paths always run this
+ *  on stored values, and mapping is idempotent for 0/1/2 and
+ *  sends old 3/4/5/6/7 to their merged homes. New drafts store
+ *  the step under the same key, so a new 3 (price+location)
+ *  restored through this map lands on 2 (details) — one step
+ *  back, never forward past unfilled work. */
+export function migrateWizardStep(value) {
+    if (!Number.isInteger(value) || value < 0 || value > 7) return null;
+    return [0, 1, 2, 2, 3, 3, 4, 5][value];
+}
 
 const IDENTITY_STEP_KEYS = [
     "brand", "model", "trim", "year", "compatible_brand",

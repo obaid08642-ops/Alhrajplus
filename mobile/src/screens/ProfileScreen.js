@@ -18,6 +18,7 @@ import KycPanelMobile from "../components/KycPanelMobile";
 import MyTrustDataPanelMobile from "../components/MyTrustDataPanelMobile";
 import { thumbUrl } from "../imageUrl";
 import { Skeleton } from "../components/ui";
+import { reportChromeScroll } from "../scrollChrome";
 
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
@@ -278,7 +279,7 @@ export default function ProfileScreen() {
     backgroundColor: palette.bg
   }} contentContainerStyle={{
     paddingBottom: 130
-  }} showsVerticalScrollIndicator={false}>
+  }} showsVerticalScrollIndicator={false} onScroll={(e) => reportChromeScroll(e?.nativeEvent?.contentOffset?.y)} scrollEventThrottle={64}>
             <StatusBar barStyle="light-content" backgroundColor={palette.brandBlack} />
 
             {/* Hero / Profile header */}

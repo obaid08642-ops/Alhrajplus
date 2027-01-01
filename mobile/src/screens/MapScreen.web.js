@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, SafeAreaView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Image, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Search as SearchIcon } from "lucide-react-native";
 import api from "../api";
 import { useThemeMode } from "../ThemeContext";
@@ -8,7 +8,8 @@ import { EmptyState, ErrorState, Skeleton } from "../components/ui";
 import { useNavigation } from "@react-navigation/native";
 import { useI18n } from "../I18nContext";
 import StandaloneFloatingTabBar from "../components/StandaloneFloatingTabBar";
-import { cleanMapPins, isTimeoutError } from "../reelsMap";
+import { cleanMapPins, isTimeoutError, MAP_BOTTOM_RESERVE } from "../reelsMap";
+import { CategoryIcon } from "../components/ui/CategoryIcon";
 
 const safeGet=(o,k)=>{try{return o&&typeof o==="object"?o[k]:undefined;}catch(_){return undefined;}};
 const asObj=(v)=>v&&typeof v==="object"&&!Array.isArray(v)?v:null;
@@ -33,6 +34,8 @@ export default function MapScreenWeb() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [retryTick, setRetryTick] = useState(0);
+  const [categories, setCategories] = useState([]);
+  const [categoryId, setCategoryId] = useState("");
   const aliveRef = useRef(true);
   const itemsClean = cleanItems(items);
   const queryClean = str(query, 200);
@@ -47,7 +50,7 @@ export default function MapScreenWeb() {
     try {
       setLoading(true); setLoadError("");
       const res = await api.get("/listings/map/nearby", {
-        params: { limit: 200, ...(queryClean.trim() ? { q: queryClean.trim() } : {}) },
+        params: { limit: 200, ...(queryClean.trim() ? { q: queryClean.trim() } : {}), ...(categoryId ? { category_id: categoryId } : {}) },
         timeout: 15000,
       });
       const data = safeGet(res, "data");
@@ -70,23 +73,66 @@ export default function MapScreenWeb() {
     aliveRef.current = true;
     const timer = tryCall(() => setTimeout(() => { load(); }, 250), null);
     return () => { aliveRef.current = false; tryCall(() => clearTimeout(timer), undefined); };
-  }, [query, retryTick]);
+  }, [query, retryTick, categoryId]);
+
+  useEffect(() => {
+    let alive = true;
+    api.get("/meta/categories", { params: {} })
+      .then(({ data }) => {
+        if (!alive) return;
+        const rows = Array.isArray(data?.items) ? data.items : [];
+        setCategories(rows.filter((c) => c && typeof c.id === "string" && c.key !== "all").slice(0, 50)
+          .map((c) => ({ id: c.id, key: String(c.key || "").slice(0, 64), name: String(c.name_ar || c.name || "").slice(0, 60) })));
+      }).catch(() => { if (alive) setCategories([]); });
+    return () => { alive = false; };
+  }, []);
 
   const q = queryClean.trim().toLowerCase();
   const visible = itemsClean;
   return <SafeAreaView style={styles.wrap}>
     <View style={styles.header}>
       <Text accessibilityRole="header" style={styles.title}>{titleText}</Text>
-      <View style={styles.searchRow}><SearchIcon size={18} color={palette.primary} /><TextInput accessibilityLabel={searchPlaceholder} value={queryClean} onChangeText={onQueryChange} placeholder={searchPlaceholder} placeholderTextColor={palette.textMuted} style={styles.searchInput} /></View>
+      <View style={styles.searchRow}><SearchIcon size={20} color={palette.primaryText} /><TextInput accessibilityLabel={searchPlaceholder} value={queryClean} onChangeText={onQueryChange} placeholder={searchPlaceholder} placeholderTextColor={palette.textMuted} style={styles.searchInput} testID="map-search-input" /></View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow} testID="map-category-chips">
+        {[{ id: "", key: "all", name: t("كل الفئات") }, ...categories].map((c) => (
+          <TouchableOpacity key={c.id || "all"} testID={`map-category-${c.key || "all"}`}
+            onPress={() => setCategoryId(c.id)} accessibilityRole="button"
+            accessibilityLabel={c.name} accessibilityState={{ selected: categoryId === c.id }}
+            style={[styles.chip, categoryId === c.id && styles.chipActive]}>
+            <Text style={[styles.chipText, categoryId === c.id && styles.chipTextActive]}>{c.name}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
     </View>
     {loadingClean ? <View style={styles.list} testID="map-loading-skeleton"><Skeleton variant="list" lines={5} /></View>
       : loadError ? <View testID="map-error"><View testID="map-retry-btn"><ErrorState title={loadError} retryLabel={t("إعادة المحاولة")} onRetry={() => setRetryTick((n) => n + 1)} /></View></View>
       : visible.length === 0 ? <View testID="map-empty"><EmptyState icon="pin" title={t("لا توجد إعلانات بإحداثيات مطابقة في هذه المنطقة")} /></View>
-      : <View style={styles.list}>{visible.map(item => <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityLabel={item.title || listingText} style={styles.item} onPress={() => openItem(item)}><Text style={styles.itemTitle}>{item.title || listingText}</Text><Text style={styles.itemMeta}>{[item.city || locationText, item.price != null && item.price > 0 ? `${item.price.toLocaleString()} ${item.currency_code}` : "", item.distance_km != null ? `${item.distance_km} ${t("كم")}` : ""].filter(Boolean).join(" · ")}</Text></TouchableOpacity>)}</View>}
+      : <ScrollView style={styles.listScroll} contentContainerStyle={styles.list} testID="map-pin-list">{visible.map(item => <TouchableOpacity key={item.id} testID={`map-card-${item.id}`} accessibilityRole="button" accessibilityLabel={item.title || listingText} style={styles.item} onPress={() => openItem(item)}>{item.image ? <Image source={{ uri: item.image }} style={styles.itemImage} /> : <CategoryIcon category={item.category || "all"} size={56} />}<View style={styles.itemBody}>{item.is_demo ? <Text style={styles.demoBadge}>{t("عيّنة للعرض — ليست للبيع")}</Text> : null}<Text style={styles.itemTitle} numberOfLines={1}>{item.title || listingText}</Text><Text style={styles.itemPrice}>{item.price != null && item.price > 0 ? `${item.price.toLocaleString()} ${item.currency_code}` : t("السعر عند التواصل")}</Text><Text style={styles.itemMeta}>{[item.city || locationText, item.distance_km != null ? `${item.distance_km} ${t("كم")}` : ""].filter(Boolean).join(" · ")}</Text></View></TouchableOpacity>)}</ScrollView>}
     <StandaloneFloatingTabBar />
   </SafeAreaView>;
 }
 
 const makeStyles = (palette) => StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: palette.bg }, header: { paddingHorizontal: 14, paddingVertical: 12, backgroundColor: palette.surface, borderBottomWidth: 1, borderBottomColor: palette.border }, title: { fontSize: 20, fontFamily: font.headingFamily, fontWeight: "700", color: palette.text, textAlign: "right" }, searchRow: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: palette.surface, borderWidth: 2, borderColor: palette.borderStrong, borderRadius: 999, paddingHorizontal: 16, minHeight: 52, marginTop: 8 }, searchInput: { flex: 1, fontSize: 16, color: palette.text, textAlign: "right", paddingVertical: 0 }, loading: { marginTop: 36 }, list: { padding: 12, gap: 8 }, item: { minHeight: 48, justifyContent: "center", borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface, borderRadius: 20, padding: 14 }, itemTitle: { color: palette.text, textAlign: "right", fontWeight: "800" }, itemMeta: { marginTop: 4, color: palette.textMuted, textAlign: "right", fontSize: 12 },
+  // Bottom boundary above the floating bar: list content ends at
+  // MAP_BOTTOM_RESERVE and never scrolls under the bar.
+  wrap: { flex: 1, backgroundColor: palette.bg, paddingBottom: MAP_BOTTOM_RESERVE },
+  header: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 4 },
+  title: { fontSize: 20, fontFamily: font.headingFamily, fontWeight: "700", color: palette.text, textAlign: "right" },
+  searchRow: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 999, paddingHorizontal: 16, minHeight: 52, marginTop: 8, shadowColor: palette.brandBlack, shadowOpacity: 0.14, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 5 },
+  searchInput: { flex: 1, fontSize: 15, color: palette.text, textAlign: "right", paddingVertical: 0 },
+  chipsRow: { flexDirection: "row", gap: 8, paddingVertical: 10, paddingEnd: 12 },
+  chip: { minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 999, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border },
+  chipActive: { backgroundColor: palette.brandBlack, borderColor: palette.brandBlack },
+  chipText: { fontSize: 13, color: palette.text, fontWeight: "700" },
+  chipTextActive: { color: palette.onMedia },
+  loading: { marginTop: 36 },
+  listScroll: { flex: 1 },
+  list: { padding: 12, gap: 10 },
+  item: { flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface, borderRadius: 22, padding: 10 },
+  itemImage: { width: 64, height: 64, borderRadius: 16 },
+  itemBody: { flex: 1, gap: 3 },
+  demoBadge: { alignSelf: "flex-start", overflow: "hidden", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, fontSize: 10, fontWeight: "900", backgroundColor: palette.warningBg, color: palette.warning },
+  itemTitle: { color: palette.text, textAlign: "right", fontWeight: "800", fontSize: 14 },
+  itemPrice: { color: palette.primaryText, textAlign: "right", fontWeight: "900", fontSize: 15 },
+  itemMeta: { color: palette.textMuted, textAlign: "right", fontSize: 12 },
 });

@@ -134,8 +134,13 @@ export function dragShiftSlots(index, from, target) {
  *  rejected: they move touch targets, burn pointer-tracking work
  *  on listing grids, and fight vestibular comfort. */
 export const LIQUID_MOTION = Object.freeze({
-    glassAlphaLight: 0.82,
-    glassAlphaDark: 0.86,
+    // With real backdrop blur (expo-blur, 2027-01-01) the surface
+    // can go more transparent than the old alpha-only 0.82/0.86:
+    // blur destroys the detail behind labels. 0.74 is the floor
+    // that keeps the inactive label readable over dark photos.
+    glassAlphaLight: 0.74,
+    glassAlphaDark: 0.78,
+    glassBlurIntensity: 62,
     pillSpring: Object.freeze({ damping: 20, stiffness: 260, mass: 0.8 }),
     squashScaleX: 0.94,
     squashScaleY: 1.06,

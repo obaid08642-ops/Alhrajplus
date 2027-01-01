@@ -8,6 +8,39 @@ export const REEL_MAX_DURATION_MS = 60000;
 export const MAP_STYLE_DEFAULT_URL =
   "https://tiles.openfreemap.org/styles/liberty";
 
+/** MapLibre GL JS cannot shape/bidi-order Arabic (or Hebrew) basemap
+ *  labels by itself: without the RTL text plugin every Arabic place
+ *  name renders reversed and unjoined (الرياض mirrored). The plugin
+ *  is self-hosted (CSP script-src is 'self' only) and registered
+ *  lazily by the web map canvas before the first map is created.
+ *  Native MapLibre (Android/iOS) shapes text in the SDK and needs
+ *  no plugin. */
+export const MAP_RTL_TEXT_PLUGIN_URL = "/mapbox-gl-rtl-text.min.js";
+
+/** Bottom boundary law (web + native): the floating bottom bar is
+ *  12 margin + 72 tall with the add capsule protruding 24 above it,
+ *  so map content ends 12 + 72 + 24 + 12 gap = 120 above the safe
+ *  area bottom and never scrolls/pans under the bar. */
+export const MAP_BOTTOM_RESERVE = 120;
+
+/** Category slug -> marker icon kind. One vector icon per listing
+ *  category on the map (car, phone, home, ...); unknown slugs fall
+ *  back to the generic pin kind, never an emoji. */
+const MARKER_KINDS = {
+  cars: "car", phones: "phone", realestate: "home",
+  electronics: "laptop", furniture: "sofa", personal: "shirt",
+  jobs: "briefcase", pets: "paw", livestock: "paw",
+  services: "wrench", equipment: "forklift", games: "gamepad",
+  kids: "baby", books: "book", books_courses: "book",
+  sports: "dumbbell", garden: "leaf", food: "utensils",
+  beauty_health: "heart", business: "building",
+  tickets_events: "ticket", auctions: "gavel",
+};
+export function categoryMarkerKind(slug) {
+  const key = typeof slug === "string" ? slug.trim().toLowerCase() : "";
+  return MARKER_KINDS[key] || "pin";
+}
+
 export const COUNTRY_CENTERS = {
   SA: { lat: 24.7136, lng: 46.6753, zoom: 6 },
   AE: { lat: 24.4539, lng: 54.3773, zoom: 7 },
@@ -130,6 +163,12 @@ export function cleanMapPin(raw) {
       ? String(raw.currency_code || raw.currency).slice(0, 8) : "",
     category_id: safeId(raw.category_id),
     category: typeof raw.category === "string" ? raw.category.slice(0, 64) : "",
+    category_name_ar: typeof raw.category_name_ar === "string"
+      ? raw.category_name_ar.slice(0, 100) : "",
+    // Sample listings must stay labeled on the map too (strict 1/true).
+    is_demo: raw.is_demo === 1 || raw.is_demo === true ? 1 : 0,
+    image: safeMediaUrl(raw.image) ||
+      safeMediaUrl(Array.isArray(raw.images) ? raw.images[0] : ""),
     city_id: safeId(raw.city_id),
     city: typeof raw.city === "string" ? raw.city.slice(0, 100) : "",
     distance_km: distance,

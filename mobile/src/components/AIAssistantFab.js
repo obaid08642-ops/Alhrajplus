@@ -28,7 +28,10 @@ const FAB_SIZE = 58;
  * yet (mount-phase race) — caller treats that as "show the FAB".
  */
 const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-const HIDE_ROUTES = Object.freeze(["AIAssistant", "ReelsTab", "Login", "Register", "Chat"]);
+// ChatTab too: the thread (composer/send) lives inside the tab, so
+// hiding only the stack "Chat" left the FAB over the composer.
+// Auth-recovery screens likewise must not be covered mid-flow.
+const HIDE_ROUTES = Object.freeze(["AIAssistant", "ReelsTab", "Login", "Register", "Chat", "ChatTab", "ForgotPassword", "ResetPassword", "VerifyEmail"]);
 function field(obj, key) {
     try {
         return obj?.[key];
@@ -96,7 +99,9 @@ export function fabPositionOf(obj, W, H) {
     const w = dimOf(W);
     const h = dimOf(H);
     if (!isRecord(obj) || !Number.isFinite(x) || !Number.isFinite(y) || !w || !h) return null;
-    return Object.freeze({ x: clampTo(x, w - FAB_SIZE), y: clampTo(y, h - FAB_SIZE) });
+    // Reserve the floating tab bar zone (same 160 as release clamp):
+    // a saved position must never restore over the bar/content.
+    return Object.freeze({ x: clampTo(x, w - FAB_SIZE), y: clampTo(y, Math.max(80, h - FAB_SIZE - 160)) });
 }
 
 export function fabReleaseOf(g, W, H) {

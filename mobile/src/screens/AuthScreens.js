@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { showFeedback } from "../feedbackStore";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { View, Text, TextInput, TouchableOpacity, Pressable, StyleSheet, KeyboardAvoidingView, Platform, ScrollView } from "react-native";
-import { ChevronLeft, Globe, Fingerprint } from "lucide-react-native";
+import { View, Text, TextInput, TouchableOpacity, Pressable, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, I18nManager } from "react-native";
+import { ChevronLeft, ChevronRight, Globe, Fingerprint } from "lucide-react-native";
 import { useAuth } from "../AuthContext";
 import { colors, radius, shadow, state as stateTokens } from "../theme";
 import { useThemeMode } from "../ThemeContext";
@@ -241,7 +241,7 @@ function AuthHeader(props) {
   return (
     <View style={styles.authHeader} testID="auth-header">
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("الرئيسية")} onPress={go} style={styles.headerHomeBtn} testID="auth-header-home-btn" hitSlop={6}>
-        <ChevronLeft size={20} color={palette.primary} strokeWidth={2.6} />
+        {I18nManager.isRTL ? <ChevronRight size={20} color={palette.primary} strokeWidth={2.6} /> : <ChevronLeft size={20} color={palette.primary} strokeWidth={2.6} />}
         <Text style={styles.headerHomeText}>{t("الرئيسية")}</Text>
       </TouchableOpacity>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("اختر اللغة")} accessibilityState={{ expanded: open }} onPress={() => setOpen(true)} style={styles.headerLangPill} testID="auth-header-lang-btn" hitSlop={6}>
