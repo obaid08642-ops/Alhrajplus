@@ -1,4 +1,5 @@
 import { Link, useNavigate, useLocation } from "react-router-dom";
+import { barePathOf } from "@/lib/barePath";
 import { Search, Mic, Clock, TrendingUp, X, Loader2, Flame, Plus } from "lucide-react";
 import { ShaaryMark } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
@@ -112,8 +113,8 @@ export default function TopBar() {
     // read as flicker/pulse on the search screen. One stable label.
     // Pages that own a search field (/search, /map) hide this header
     // field entirely — never two search fields on one screen.
-    const ownSearchPage = location.pathname === "/search"
-        || location.pathname === "/map";
+    const barePath = barePathOf(location.pathname).replace(/\/+$/, "") || "/";
+    const ownSearchPage = barePath === "/search" || barePath === "/map";
 
     // Shrinking title: once scrolled, the brand compacts and the
     // header turns to glass (index.css header[data-scrolled]).
