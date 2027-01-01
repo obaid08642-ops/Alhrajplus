@@ -917,7 +917,7 @@ async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: stri
       'AND l.country_code = c.country_code ' +
       `WHERE c.country_code = ? AND c.is_active = 1 AND ${ACTIVE} ` +
       'GROUP BY c.id, c.slug, c.sort_order HAVING COUNT(*) >= ? ' +
-      'ORDER BY c.sort_order LIMIT 5000',
+      'ORDER BY c.sort_order, c.slug LIMIT 5000',
     ).bind(c.country, Date.now(), MIN_SAMPLE).all<Row>());
     const cities = rowsOf(await c.db.prepare(
       'SELECT loc.slug AS slug, MAX(l.updated_at) AS updated_at ' +
@@ -925,7 +925,7 @@ async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: stri
       'AND l.country_code = loc.country_code ' +
       `WHERE loc.country_code = ? AND loc.is_active = 1 AND loc.level = 'adm2' AND ${ACTIVE} ` +
       'GROUP BY loc.id, loc.slug, loc.sort_order HAVING COUNT(*) >= ? ' +
-      'ORDER BY loc.sort_order LIMIT 5000',
+      'ORDER BY loc.sort_order, loc.slug LIMIT 5000',
     ).bind(c.country, Date.now(), MIN_SAMPLE).all<Row>());
     const guides = rowsOf(await c.db.prepare('SELECT slug, updated_at FROM seo_guides WHERE country_code = ? LIMIT 1000')
       .bind(c.country).all<Row>().catch(() => ({ results: [] as Row[] })));
@@ -956,7 +956,7 @@ async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: stri
       'FROM listings l JOIN categories c ON c.id = l.category_id AND c.country_code = l.country_code ' +
       'JOIN locations loc ON loc.id = l.city_id AND loc.country_code = l.country_code ' +
       `WHERE l.country_code = ? AND ${ACTIVE} GROUP BY loc.slug, c.slug HAVING COUNT(*) >= ? ` +
-      'ORDER BY n DESC LIMIT ? OFFSET ?',
+      'ORDER BY n DESC, loc.slug ASC, c.slug ASC LIMIT ? OFFSET ?',
     ).bind(c.country, Date.now(), min, PAGE_SIZE, (pageNo - 1) * PAGE_SIZE).all<Row>());
     return textResponse(request, c, urlset(results
       .filter((r) => slugOk(String(r.city_slug ?? '')) && slugOk(String(r.category_slug ?? '')))
@@ -1002,7 +1002,7 @@ async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: stri
         "AND m.kind = 'image' AND m.listing_id IN (" +
         `SELECT id FROM listings l WHERE l.country_code = ? AND ${ACTIVE} ` +
         'ORDER BY l.sort_at DESC, l.id DESC LIMIT ? OFFSET ?) ' +
-        'ORDER BY m.listing_id, m.sort_order ASC, m.created_at ASC',
+        'ORDER BY m.listing_id, m.sort_order ASC, m.created_at ASC LIMIT 5000',
       ).bind(c.country, c.country, Date.now(), PAGE_SIZE, (pageNo - 1) * PAGE_SIZE).all<Row>());
       for (const m of media) {
         const id = String(m.listing_id ?? '');

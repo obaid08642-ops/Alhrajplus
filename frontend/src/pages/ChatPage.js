@@ -372,7 +372,8 @@ const Bubble = (props) => {
                         <button type="button"
                             key={em}
                             onClick={(e) => { e.stopPropagation(); onReact?.(m, em); setShowReactStrip(false); }}
-                            className="text-lg hover:scale-125 transition-transform p-0.5"
+                            aria-label={em}
+                            className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-lg hover:scale-125 transition-transform"
                             data-testid={`react-${m.id}-${em}`}
                         >
                             {em}
@@ -1649,7 +1650,7 @@ export default function ChatPage() {
     }
 
     return (
-        <div className="max-w-7xl mx-auto md:px-4 md:py-4 md:pb-24 lg:pb-4">
+        <div className="max-w-7xl mx-auto md:px-4 md:py-4 md:pb-6 lg:pb-4">
             <div className="md:grid md:grid-cols-3 md:gap-4 md:h-[calc(100dvh-150px)]">
                 {/* Conversations list */}
                 <div className={`bg-[var(--surface)] md:rounded-2xl md:border md:border-[var(--border)] md:overflow-y-auto ${activeConvoId ? "hidden md:block" : ""}`}>
@@ -2064,7 +2065,7 @@ export default function ChatPage() {
                     }
                 }} />
             {forwardSrc && (
-                <div role="presentation" className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--media-overlay)]" data-testid="forward-picker" onClick={(e) => { if (e.target === e.currentTarget) setForwardSrc(null); }}>
+                <div role="presentation" className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-[var(--media-overlay)]" data-testid="forward-picker" onClick={(e) => { if (e.target === e.currentTarget) setForwardSrc(null); }}>
                     <div role="dialog" aria-modal="true" aria-label={tr("إعادة توجيه إلى")} className="shaary-sheet-enter w-full max-w-md max-h-[70vh] overflow-y-auto rounded-t-3xl sm:rounded-[20px] bg-[var(--surface)] p-4">
                         <div className="flex items-center justify-between mb-2">
                             <h2 className="font-bold text-[var(--text)]">{tr("إعادة توجيه إلى")}</h2>
