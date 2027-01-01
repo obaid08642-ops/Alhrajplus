@@ -11,6 +11,7 @@ import ListingTypeBadge from "@/components/ListingTypeBadge";
 import { featuredState, fill as coinsFill } from "@/lib/earnedCoins";
 const EarnedCoinsUpgradeDialog = lazy(() => import("@/components/EarnedCoinsUpgradeDialog"));
 import ListingCard from "@/components/listings/ListingCard";
+import { DemoListingBadge, DemoListingNotice, isDemoListing } from "@/components/listings/DemoListingBadge";
 import { compareIds, onCompareChange, toggleCompareId } from "@/lib/compareStore";
 import { firstReasonLabel } from "@/lib/recommendationReasons";
 import TrustBadge, { TrustEarnedChips, TrustMeaning } from "@/components/listings/TrustBadge";
@@ -102,7 +103,7 @@ function safeDays(v) { const s = typeof v === "number" ? String(v) : typeof v ==
 function safeCursor(v) { try { const s = typeof v === "string" ? v : ""; return s.length >= 1 && s.length <= 1024 && !/[\s\\\u0000-\u001f\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff]/.test(s) && s !== "__proto__" ? s : null; } catch (_) { return null; } }
 function cleanImages(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 40)) { const u = safeUrl(it); if (u && !seen.has(u)) { seen.add(u); out.push(u); if (out.length >= 30) break; } } return out; }
 function cleanSeller(raw) { if (!isObj(raw)) return null; const out = safeDeep(raw) || {}; try { out.id = safeId(raw.id); } catch (_) { out.id = null; } try { out.name = safeStr(raw.name, 200); } catch (_) { out.name = ""; } try { out.avatar_url = safeUrl(raw.avatar_url); } catch (_) { out.avatar_url = ""; } try { out.verified = raw.verified === true; } catch (_) { out.verified = false; } try { out.has_phone = raw.has_phone === true; } catch (_) { out.has_phone = false; } try { out.phone_reveal_available = raw.phone_reveal_available === true; } catch (_) { out.phone_reveal_available = false; } try { out.phone_full = safePhone(raw.phone_full); } catch (_) { out.phone_full = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } return out; }
-function cleanListing(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.slug = safeKey(raw.slug); } catch (_) { out.slug = ""; } try { out.title = safeStr(raw.title, 500); } catch (_) { out.title = ""; } try { out.description = safeStr(raw.description, 10000); } catch (_) { out.description = ""; } try { out.city = safeStr(raw.city, 100); } catch (_) { out.city = ""; } try { out.district = safeStr(raw.district, 100); } catch (_) { out.district = ""; } try { out.category = safeKey(raw.category); } catch (_) { out.category = ""; } try { out.subcategory = safeKey(raw.subcategory); } catch (_) { out.subcategory = ""; } try { out.status = safeKey(raw.status); } catch (_) { out.status = ""; } try { out.listing_format = safeKey(raw.listing_format); } catch (_) { out.listing_format = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.currency = safeCurrency(raw.currency); } catch (_) { out.currency = ""; } try { out.currency_code = safeCurrency(raw.currency_code); } catch (_) { out.currency_code = ""; } try { out.user_id = safeId(raw.user_id); } catch (_) { out.user_id = null; } try { if ("price" in raw) out.price = safeNum(raw.price); } catch (_) { delete out.price; } try { out.images = cleanImages(raw.images); } catch (_) { out.images = []; } try { out.videos = cleanImages(raw.videos); } catch (_) { out.videos = []; } try { out.captions_url = safeUrl(raw.captions_url); } catch (_) { out.captions_url = ""; } try { out.video_captions = (Array.isArray(raw.video_captions) ? raw.video_captions : []).slice(0, 30).map((c) => safeUrl(c)); } catch (_) { out.video_captions = []; } try { out.lat = safeLat(raw.lat); } catch (_) { out.lat = null; } try { out.lng = safeLng(raw.lng); } catch (_) { out.lng = null; } try { out.views = safeInt(raw.views); } catch (_) { out.views = 0; } try { out.is_auction = raw.is_auction === true; } catch (_) { out.is_auction = false; } try { out.show_phone = raw.show_phone !== false; } catch (_) { out.show_phone = true; } try { out.contact_phone = safePhone(raw.contact_phone); } catch (_) { out.contact_phone = ""; } try { out.seller = cleanSeller(raw.seller); } catch (_) { out.seller = null; } try { const cf = isObj(raw.custom_fields) ? (safeDeep(raw.custom_fields) || {}) : {}; if ("model_3d_url" in cf) cf.model_3d_url = safeUrl(raw.custom_fields.model_3d_url); if ("company_name" in cf) cf.company_name = safeStr(raw.custom_fields.company_name, 200); out.custom_fields = cf; } catch (_) { out.custom_fields = {}; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } try { if ("expires_at" in raw) out.expires_at = safeDateTime(raw.expires_at); } catch (_) { out.expires_at = null; } try { if ("confirmed_available_at" in raw) out.confirmed_available_at = safeDateTime(raw.confirmed_available_at); } catch (_) { out.confirmed_available_at = null; } return out; }
+function cleanListing(raw) { if (!isObj(raw)) return null; const id = safeId(raw.id); if (!id) return null; const out = safeDeep(raw) || {}; out.id = id; try { out.slug = safeKey(raw.slug); } catch (_) { out.slug = ""; } try { out.title = safeStr(raw.title, 500); } catch (_) { out.title = ""; } try { out.description = safeStr(raw.description, 10000); } catch (_) { out.description = ""; } try { out.city = safeStr(raw.city, 100); } catch (_) { out.city = ""; } try { out.district = safeStr(raw.district, 100); } catch (_) { out.district = ""; } try { out.category = safeKey(raw.category); } catch (_) { out.category = ""; } try { out.subcategory = safeKey(raw.subcategory); } catch (_) { out.subcategory = ""; } try { out.status = safeKey(raw.status); } catch (_) { out.status = ""; } try { out.listing_format = safeKey(raw.listing_format); } catch (_) { out.listing_format = ""; } try { out.seller_type = safeKey(raw.seller_type); } catch (_) { out.seller_type = ""; } try { out.country_code = safeCountry(raw.country_code); } catch (_) { out.country_code = ""; } try { out.currency = safeCurrency(raw.currency); } catch (_) { out.currency = ""; } try { out.currency_code = safeCurrency(raw.currency_code); } catch (_) { out.currency_code = ""; } try { out.user_id = safeId(raw.user_id); } catch (_) { out.user_id = null; } try { if ("price" in raw) out.price = safeNum(raw.price); } catch (_) { delete out.price; } try { out.images = cleanImages(raw.images); } catch (_) { out.images = []; } try { out.videos = cleanImages(raw.videos); } catch (_) { out.videos = []; } try { out.captions_url = safeUrl(raw.captions_url); } catch (_) { out.captions_url = ""; } try { out.video_captions = (Array.isArray(raw.video_captions) ? raw.video_captions : []).slice(0, 30).map((c) => safeUrl(c)); } catch (_) { out.video_captions = []; } try { out.lat = safeLat(raw.lat); } catch (_) { out.lat = null; } try { out.lng = safeLng(raw.lng); } catch (_) { out.lng = null; } try { out.views = safeInt(raw.views); } catch (_) { out.views = 0; } try { out.is_auction = raw.is_auction === true; } catch (_) { out.is_auction = false; } try { out.is_demo = (raw.is_demo === 1 || raw.is_demo === true) ? 1 : 0; } catch (_) { out.is_demo = 0; } try { out.show_phone = raw.show_phone !== false; } catch (_) { out.show_phone = true; } try { out.contact_phone = safePhone(raw.contact_phone); } catch (_) { out.contact_phone = ""; } try { out.seller = cleanSeller(raw.seller); } catch (_) { out.seller = null; } try { const cf = isObj(raw.custom_fields) ? (safeDeep(raw.custom_fields) || {}) : {}; if ("model_3d_url" in cf) cf.model_3d_url = safeUrl(raw.custom_fields.model_3d_url); if ("company_name" in cf) cf.company_name = safeStr(raw.custom_fields.company_name, 200); out.custom_fields = cf; } catch (_) { out.custom_fields = {}; } try { if ("created_at" in raw) out.created_at = safeDateTime(raw.created_at); } catch (_) { out.created_at = null; } try { if ("expires_at" in raw) out.expires_at = safeDateTime(raw.expires_at); } catch (_) { out.expires_at = null; } try { if ("confirmed_available_at" in raw) out.confirmed_available_at = safeDateTime(raw.confirmed_available_at); } catch (_) { out.confirmed_available_at = null; } return out; }
 function cleanListings(raw) { return cleanList(raw, cleanListing, 200); }
 function itemsOf(data) { try { if (Array.isArray(data)) return data; if (isObj(data) && Array.isArray(data.items)) return data.items; return []; } catch (_) { return []; } }
 function cleanSubcategory(raw) { if (!isObj(raw)) return null; const key = safeKey(raw.key); if (!key) return null; const out = safeDeep(raw) || {}; out.key = key; try { out.name = safeStr(raw.name, 200); } catch (_) {} try { out.name_ar = safeStr(raw.name_ar, 200); } catch (_) {} try { out.name_en = safeStr(raw.name_en, 200); } catch (_) {} return out; }
@@ -376,7 +377,7 @@ export default function ListingDetail() {
         finally { releaseAction("follow"); }
     };
     const toggleWatch = async () => {
-        if (!listing) return;
+        if (!listing || isDemoListing(listing)) return;
         if (!user) return goLoginForAction("watch");
         if (!claimAction("watch")) return;
         try {
@@ -421,6 +422,7 @@ export default function ListingDetail() {
     const safeReplyTo = cleanComment(replyTo);
     const safeReportReason = ["spam","scam","prohibited_item","wrong_category","offensive","duplicate","other"].includes(reportReason) ? reportReason : "scam";
 
+    const isDemo = isDemoListing(listing);
     const startChat = () => {
         if (!user) return goLoginForAction("contact");
         if (!listing.user_id || listing.user_id === user.id) return;
@@ -540,6 +542,7 @@ export default function ListingDetail() {
 
     const submitOffer = async (e) => {
         if (e && typeof e.preventDefault === "function") e.preventDefault();
+        if (isDemo) { setShowOffer(false); return; }
         if (!user) return goLoginForAction("offer");
         const amount = safeNum(safeOfferAmount);
         if (!amount) return toast.error(tr("أدخل قيمة عرض صحيحة"));
@@ -680,7 +683,7 @@ export default function ListingDetail() {
     };
 
     const priceInfo = resolvePriceDisplay(listing);
-    const canPriceActions = priceActionsAllowed(listing);
+    const canPriceActions = !isDemo && priceActionsAllowed(listing);
     const isAuction = listing.listing_format === "auction" || listing.category === "auctions" || isObj(listing.auction_meta) || listing.is_auction === true || listing.custom_fields.is_auction === true;
     // Phone secrecy: a non-owner NEVER uses a number from the detail
     // payload (guest/auth payloads carry none; a legacy payload that
@@ -688,15 +691,16 @@ export default function ListingDetail() {
     // actions are built only from the reveal-contact response.
     const payloadPhone = listing.show_phone !== false
         ? safePhone(listing.contact_phone || (listing.seller ? listing.seller.phone_full : "")) : "";
-    const hasPhone = !isOwner && ((listing.seller && listing.seller.has_phone === true)
+    const hasPhone = !isDemo && !isOwner && ((listing.seller && listing.seller.has_phone === true)
         || (listing.seller && listing.seller.phone_reveal_available === true)
         || !!payloadPhone);
     // Guest gate: a revealed number is only ever usable by a signed-in
     // user; poisoned/preset state can never surface it to a guest.
-    const phone = (user ? safePhone(revealedPhone) : "") || (isOwner ? payloadPhone : "");
+    const phone = isDemo ? "" : ((user ? safePhone(revealedPhone) : "") || (isOwner ? payloadPhone : ""));
     const waMsg = `${tr("مرحباً، بخصوص إعلان")}: ${listing.title}`;
     const phoneCc = safeCountry(listing.country_code) || (listing.seller ? listing.seller.country_code : "") || "";
     const revealPhone = async () => {
+        if (isDemo) return "";
         if (!user && !isOwner) { goLoginForAction("reveal_number"); return ""; }
         if (phone) { setShowPhone(true); return phone; }
         if (revealBusy === true || !claimAction("reveal")) return "";
@@ -717,9 +721,9 @@ export default function ListingDetail() {
     };
     revealPhoneRef.current = revealPhone;
     resumeActionRef.current = {
-        offer: () => { setOfferAmount(listing.price ? String(listing.price) : ""); setShowOffer(true); },
+        offer: () => { if (isDemo) return; setOfferAmount(listing.price ? String(listing.price) : ""); setShowOffer(true); },
         report: () => { setReportMessage(""); setShowReport(true); },
-        viewing: () => setShowViewing(true),
+        viewing: () => { if (!isDemo) setShowViewing(true); },
         // Reserve/bundle/rental modals live in AdjacentBits; resume
         // replays the exact button the guest tapped (single seller
         // block render, so the testid is unique on the page).
@@ -727,8 +731,8 @@ export default function ListingDetail() {
         bundle: () => { const el = document.querySelector('[data-testid="bundle-btn"]'); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.click(); } },
         rental: () => { const el = document.querySelector('[data-testid="rental-btn"]'); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.click(); } },
         deal_confirm: () => { const el = document.querySelector('[data-testid="deal-confirm-btn"]'); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.click(); } },
-        apply: () => setShowApply(true),
-        bid: () => { try { document.getElementById("auction-panel")?.scrollIntoView({ behavior: "smooth", block: "center" }); const el = document.querySelector('[data-testid="auction-bid-amount"]'); if (el) setTimeout(() => { try { el.focus(); } catch (_) {} }, 450); } catch (_) {} },
+        apply: () => { if (!isDemo) setShowApply(true); },
+        bid: () => { if (isDemo) return; try { document.getElementById("auction-panel")?.scrollIntoView({ behavior: "smooth", block: "center" }); const el = document.querySelector('[data-testid="auction-bid-amount"]'); if (el) setTimeout(() => { try { el.focus(); } catch (_) {} }, 450); } catch (_) {} },
         favorite: async () => { try { const { data } = await api.get(`/favorites/${listing.id}/check`); if (isObj(data) && data.favorited === true) { setFav(true); return; } } catch (_) {} toggleFav(); },
         follow: async () => { if (!listing.user_id || listing.user_id === (user && user.id)) return; try { const { data } = await api.get(`/sellers/${listing.user_id}/follow-status`); if (isObj(data) && data.following === true) { setFollowing(true); return; } } catch (_) {} toggleFollow(); },
         watch: async () => { try { const { data } = await api.get(`/watches`); if (itemsOf(data).some((w) => isObj(w) && safeId(w.listing_id) === listing.id)) { setWatching(true); return; } } catch (_) {} toggleWatch(); },
@@ -796,11 +800,11 @@ export default function ListingDetail() {
                 <div className="flex-1 min-w-0">
                     <div className="font-arabic font-bold text-sm text-[var(--text)] flex items-center gap-1 flex-wrap">
                         <Link to={listing.user_id ? `/seller/${listing.user_id}` : "/"} className="hover:text-[var(--primary-text)] hover:underline">{listing.custom_fields.company_name || (listing.seller ? listing.seller.name : "")}</Link>
-                        {listing.seller && listing.seller.verified && <BadgeCheck className="w-5 h-5 text-[var(--primary-strong)]" aria-label={tr("بائع موثّق")} />}
-                        <TrustBadge trust={sellerTrust} />
+                        {!isDemo && listing.seller && listing.seller.verified && <BadgeCheck className="w-5 h-5 text-[var(--primary-strong)]" aria-label={tr("بائع موثّق")} />}
+                        {!isDemo && <TrustBadge trust={sellerTrust} />}
                         <SellerTypeBadge sellerType={listing.seller_type || (listing.seller ? listing.seller.seller_type : "")} />
                     </div>
-                    {sellerTrust && sellerTrust.badge === true && <div className="mt-1.5"><TrustEarnedChips trust={sellerTrust} />{!(Array.isArray(sellerTrust.earned) && sellerTrust.earned.length) && <TrustMeaning trust={sellerTrust} />}</div>}
+                    {!isDemo && sellerTrust && sellerTrust.badge === true && <div className="mt-1.5"><TrustEarnedChips trust={sellerTrust} />{!(Array.isArray(sellerTrust.earned) && sellerTrust.earned.length) && <TrustMeaning trust={sellerTrust} />}</div>}
                     <div className="text-xs text-[var(--text-muted)] font-arabic-body">
                         {t("joined")} {listing.seller && listing.seller.created_at ? new Date(listing.seller.created_at).toLocaleDateString(lang === "ar" ? "ar" : "en") : ""}
                     </div>
@@ -821,6 +825,14 @@ export default function ListingDetail() {
                     <MuteButton scope="seller" targetId={listing.user_id} variant={variant} label={tr("كتم إشعارات هذا البائع")} unlabel={tr("إلغاء كتم إشعارات هذا البائع")} />
                 </details>
             )}
+            {isDemo ? (
+                <div className="space-y-2.5">
+                    <DemoListingNotice listing={listing} testId={`demo-listing-notice-${variant}`} />
+                    <button type="button" data-testid={variant === "desktop" ? "chat-with-seller-btn" : "chat-with-seller-btn-mobile"} onClick={startChat} className="w-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic">
+                        <MessageCircle className="w-4 h-4" /> {isSeekerListing(listing) ? tr("تواصل") : isJobListing(listing) ? tr("تواصل مع جهة التوظيف") : t("chat_inapp")}
+                    </button>
+                </div>
+            ) : (
             <div className="space-y-2.5">
                 {(hasPhone || phone) && (
                     <>
@@ -871,6 +883,7 @@ export default function ListingDetail() {
                     </button>
                 )}
             </div>
+            )}
             <div className="mt-4 bg-[var(--warning)]/10 border border-[var(--warning)]/30 rounded-2xl p-3">
                 <div className="flex items-start gap-2">
                     <ShieldAlert className="w-4 h-4 text-[var(--warning)] shrink-0 mt-0.5" />
@@ -932,10 +945,10 @@ export default function ListingDetail() {
                 </div>
             )}
 
-            {isOwner && listing.status === "active" && !isJobListing(listing) && (
+            {isOwner && !isDemo && listing.status === "active" && !isJobListing(listing) && (
                 <div className="mb-4"><PriceDropPanel listing={listing} /></div>
             )}
-            {showViewing && (
+            {showViewing && !isDemo && (
                 <ViewingProposeDialog listing={listing}
                     countryCode={listing.country_code}
                     onClose={() => setShowViewing(false)}
@@ -944,7 +957,7 @@ export default function ListingDetail() {
                         nav("/viewings");
                     }} />
             )}
-            {!isOwner && featuredState(listing).featured && (
+            {!isDemo && !isOwner && featuredState(listing).featured && (
                 <div className="mb-4"><span data-testid="listing-featured-badge" title={tr("إعلان مميز بالعملات المكتسبة")} className="inline-flex items-center gap-1 bg-[var(--brand-black)] text-[var(--on-media)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic"><Sparkles className="w-3.5 h-3.5" />{featuredState(listing).until ? coinsFill(tr("مميز حتى {date}"), { date: new Date(featuredState(listing).until).toLocaleDateString(lang === "ar" ? "ar-SA" : "en-US") }) : tr("إعلان مميز بالعملات المكتسبة")}</span></div>
             )}
             {showUpgrade && (
@@ -952,6 +965,9 @@ export default function ListingDetail() {
                     <EarnedCoinsUpgradeDialog listing={listing} onClose={() => setShowUpgrade(false)}
                         onDone={(result) => setListing((cur) => { const c = cleanListing(cur); return c ? { ...c, is_featured: true, featured_until: result.featuredUntil || c.featured_until } : cur; })} />
                 </Suspense>
+            )}
+            {isDemo && (
+                <div className="mb-4"><DemoListingNotice listing={listing} /></div>
             )}
             {statusBanner && !isOwner && (
                 <div data-testid="listing-status-banner" className="mb-4 rounded-2xl border border-[var(--warning)]/60 bg-[var(--warning)]/10 text-[var(--warning)] px-4 py-3 font-arabic font-bold text-sm text-center">{statusBanner}</div>
@@ -1009,7 +1025,7 @@ export default function ListingDetail() {
 
                     {/* Title + price */}
                     <div className="bg-[var(--surface)] rounded-[20px] p-4 sm:p-6 border border-[var(--border)]">
-                        <div className="mb-2"><ListingTypeBadge listing={listing} size="lg" /></div>
+                        <div className="mb-2 flex flex-wrap items-center gap-2"><ListingTypeBadge listing={listing} size="lg" /><DemoListingBadge listing={listing} /></div>
                         {/* Brief order: price, then title, then place. */}
                         <div className="mb-2" data-testid="listing-price"><PriceDisplay listing={listing} size="detail" /></div>
                         <div className="flex items-start justify-between gap-3 mb-3">
@@ -1094,15 +1110,18 @@ export default function ListingDetail() {
                     <MeetupChecklist listing={listing} />
 
                     {/* Auction inside the page (4D-4): bid without leaving */}
-                    {isAuction && (
+                    {isAuction && isDemo && (
+                        <DemoListingNotice listing={listing} testId="demo-listing-notice-auction" />
+                    )}
+                    {isAuction && !isDemo && (
                         <AuctionPanel listing={listing} user={user} isOwner={isOwner}
                             initialAmount={cleanResumeAmount(new URLSearchParams(location.search).get("amount"))}
                             onLogin={(amount, action) => goLoginForAction(action || "bid", { amount })} />
                     )}
-                    {isOwner && !isAuction && listing.status === "active" && !isJobListing(listing) && (
+                    {isOwner && !isDemo && !isAuction && listing.status === "active" && !isJobListing(listing) && (
                         <CreateAuctionPanel listing={listing} />
                     )}
-                    {isAuction && (
+                    {isAuction && !isDemo && (
                         <AuctionRoomPanel listing={listing} user={user} isOwner={isOwner} onLogin={(amount, action) => goLoginForAction(action || "bid", { amount })} />
                     )}
                 </div>
@@ -1279,7 +1298,7 @@ export default function ListingDetail() {
                         throw e;
                     }
                 }} />
-            {showOffer && (
+            {showOffer && !isDemo && (
                 <div className="fixed inset-0 z-[70] bg-[var(--media-overlay)] backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={tr("قدم عرض سعر")}>
                     <form onSubmit={submitOffer} className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] shadow-2xl p-5 font-arabic">
                         <div className="flex items-center justify-between mb-4">
@@ -1287,21 +1306,29 @@ export default function ListingDetail() {
                             <button type="button" onClick={() => setShowOffer(false)} className="text-[var(--text-muted)] text-xl" aria-label={tr("إغلاق")}>×</button>
                         </div>
                         <label className="block text-xs font-bold text-[var(--text)] mb-1">{tr("قيمة العرض")}</label>
-                        <input aria-label={tr("قيمة العرض")} ref={offerAmountRef} required type="number" min="1" step="0.01" value={safeOfferAmount} onChange={(e) => setOfferAmount(strictPrice(e.target.value))} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-3" placeholder={listing.price ? String(listing.price) : "0"} />
+                        <input aria-label={tr("قيمة العرض")} ref={offerAmountRef} required type="number" inputMode="decimal" min="1" step="0.01" value={safeOfferAmount} onChange={(e) => setOfferAmount(strictPrice(e.target.value))} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-3" placeholder={listing.price ? String(listing.price) : "0"} />
                         <label className="block text-xs font-bold text-[var(--text)] mb-1">{tr("رسالة اختيارية")}</label>
                         <textarea aria-label={tr("اكتب رسالة للبائع...")} rows={3} value={safeOfferMessage} onChange={(e) => setOfferMessage(safeStr(e.target.value, 1000))} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-4" placeholder={tr("اكتب رسالة للبائع...")} />
                         <button type="submit" disabled={offerSaving === true} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl py-3 font-black disabled:opacity-60">{offerSaving === true ? tr("جارٍ الإرسال...") : tr("إرسال العرض")}</button>
                     </form>
                 </div>
             )}
-            {showApply && <ApplyModal listing={listing} onClose={() => setShowApply(false)} />}
+            {showApply && !isDemo && <ApplyModal listing={listing} onClose={() => setShowApply(false)} />}
             {showViewer && <ImageViewer images={images} initialIndex={safeActiveImg} alt={listing.title || ""} onClose={() => setShowViewer(false)} />}
             {show3D && <Model3DViewer src={listing.custom_fields.model_3d_url} onClose={() => setShow3D(false)} />}
 
             {/* Sticky bottom CTA bar — fills the space left by the hidden
                 BottomNav. Auctions show "مزايدة الآن", regular listings show
                 "تواصل مع البائع". Hidden for the owner of the listing. */}
-            {!isOwner && listing.seller && listing.seller.id && !keyboardOpen && (
+            {isDemo && !keyboardOpen ? (
+                <div data-testid="listing-sticky-cta" className="fixed inset-x-0 bottom-0 z-40 bg-[var(--surface)]/96 backdrop-blur-md border-t border-[var(--border)] shadow-lg">
+                    <div className="max-w-7xl mx-auto px-[14px] py-3 flex items-stretch gap-2" style={{ paddingBottom: "calc(var(--safe-bottom) + 12px)" }}>
+                        <span className="hidden sm:inline-flex items-center"><DemoListingBadge listing={listing} /></span>
+                        <button type="button" data-testid="listing-sticky-contact-btn" onClick={startChat} className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[16px] shadow-lg shadow-[var(--primary)]/40 transition-all"><MessageCircle className="w-5 h-5" /> {tr("تواصل مع البائع")}</button>
+                        <Link to="/post" data-testid="demo-sticky-post-btn" className="flex-1 flex items-center justify-center gap-2 bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] min-h-12 py-3 rounded-full font-arabic font-bold text-[16px] transition-all">{tr("انشر إعلانك مجاناً")}</Link>
+                    </div>
+                </div>
+            ) : !isOwner && listing.seller && listing.seller.id && !keyboardOpen && (
                 <div data-testid="listing-sticky-cta" className="fixed inset-x-0 bottom-0 z-40 bg-[var(--surface)]/96 backdrop-blur-md border-t border-[var(--border)] shadow-lg">
                     <div className="max-w-7xl mx-auto px-[14px] py-3 flex items-stretch gap-2" style={{ paddingBottom: "calc(var(--safe-bottom) + 12px)" }}>
                         <button type="button" data-testid="listing-sticky-favorite-btn" onClick={toggleFav} aria-pressed={fav} aria-label={tr("حفظ في المفضلة")} title={tr("حفظ في المفضلة")} className={`shrink-0 w-12 rounded-full min-h-12 flex items-center justify-center border transition-colors ${fav ? "bg-[var(--danger)]/10 text-[var(--notify)] border-[var(--danger)]/40" : "bg-[var(--surface-sunken)] text-[var(--text-muted)] border-[var(--border)]"}`}>

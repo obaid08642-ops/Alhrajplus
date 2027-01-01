@@ -3343,7 +3343,7 @@ export default function PostListing() {
                                 {usingOther && (
                                     <div className="flex items-stretch gap-0">
                                         <select
-                                            aria-label={tr("مفتاح الدولة")} aria-label={tr("مفتاح الدولة")} aria-label={tr("مفتاح الدولة")} data-testid="contact-phone-dial-select"
+                                            aria-label={tr("مفتاح الدولة")} data-testid="contact-phone-dial-select"
                                             value={(form.contact_phone || "").split(" ")[0] || dial}
                                             onChange={(e) => {
                                                 const newDial = Object.values(DIAL_BY_CC).includes(e && e.target ? e.target.value : "") ? e.target.value : dial;
@@ -3451,25 +3451,25 @@ export default function PostListing() {
                                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                                     <label className="block text-sm font-bold text-[var(--text)]">
                                         {tr("أقل مدة (أيام)")}
-                                        <input aria-label={tr("أقل مدة (أيام)")} data-testid="rental-min-days" type="number" min="1" max="30" value={form.rental_terms?.min_days ?? 1}
+                                        <input aria-label={tr("أقل مدة (أيام)")} data-testid="rental-min-days" type="number" inputMode="numeric" min="1" max="30" value={form.rental_terms?.min_days ?? 1}
                                             onChange={(e) => setForm((f) => ({ ...f, rental_terms: { ...f.rental_terms, min_days: safeInt(e && e.target ? e.target.value : 0, 30) } }))}
                                             className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
                                     </label>
                                     <label className="block text-sm font-bold text-[var(--text)]">
                                         {tr("أقصى مدة (أيام)")}
-                                        <input type="number" min="1" max="90" value={form.rental_terms?.max_days ?? 30}
+                                        <input type="number" inputMode="numeric" min="1" max="90" value={form.rental_terms?.max_days ?? 30}
                                             onChange={(e) => setForm((f) => ({ ...f, rental_terms: { ...f.rental_terms, max_days: safeInt(e && e.target ? e.target.value : 0, 365) } }))}
                                             className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
                                     </label>
                                     <label className="block text-sm font-bold text-[var(--text)]">
                                         {tr("تأمين معلن (اختياري)")}
-                                        <input type="number" min="0" value={form.rental_terms?.deposit_amount ?? ""}
+                                        <input type="number" inputMode="numeric" min="0" value={form.rental_terms?.deposit_amount ?? ""}
                                             onChange={(e) => setForm((f) => ({ ...f, rental_terms: { ...f.rental_terms, deposit_amount: !e || !e.target || e.target.value === "" ? null : (strictPrice(e.target.value) ? Number(strictPrice(e.target.value)) : null) } }))}
                                             className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
                                     </label>
                                     <label className="block text-sm font-bold text-[var(--text)]">
                                         {tr("صور حالة مطلوبة")}
-                                        <input type="number" min="1" max="10" value={form.rental_terms?.min_condition_photos ?? 3}
+                                        <input type="number" inputMode="numeric" min="1" max="10" value={form.rental_terms?.min_condition_photos ?? 3}
                                             onChange={(e) => setForm((f) => ({ ...f, rental_terms: { ...f.rental_terms, min_condition_photos: safeInt(e && e.target ? e.target.value : 0, 20) } }))}
                                             className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
                                     </label>
@@ -3489,7 +3489,7 @@ export default function PostListing() {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
                                     <label className="block text-sm font-bold text-[var(--text)]">
                                         {tr("الحد الأدنى للعروض (اختياري)")}
-                                        <input aria-label={tr("العروض الأقل تُرفض تلقائيًا")} type="number" min="0"
+                                        <input aria-label={tr("العروض الأقل تُرفض تلقائيًا")} type="number" inputMode="numeric" min="0"
                                             value={form.min_offer_amount ?? ""}
                                             onChange={(e) => setForm((f) => ({ ...f, min_offer_amount: safeStr(e && e.target ? e.target.value : "", 64) }))}
                                             placeholder={tr("العروض الأقل تُرفض تلقائيًا")}
@@ -3509,7 +3509,7 @@ export default function PostListing() {
                             {form.short_video?.enabled && (
                                 <label className="block text-sm font-bold text-[var(--text)] mt-2">
                                     {tr("مدة الفيديو بالثواني")}
-                                    <input type="number" min="1" max="60" value={form.short_video.duration_seconds ?? 30}
+                                    <input type="number" inputMode="numeric" min="1" max="60" value={form.short_video.duration_seconds ?? 30}
                                         onChange={(e) => setForm((f) => ({ ...f, short_video: { ...f.short_video, duration_seconds: Math.min(60, safeInt(e && e.target ? e.target.value : 0, 60)) } }))}
                                         className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
                                 </label>

@@ -24,6 +24,8 @@ import { subscribeCompare, toggleCompare } from "../compareStore";
 import { thumbUrl } from "../imageUrl";
 import { featuredState, fill } from "../earnedCoins";
 import { TrustMeaningMobile } from "./TrustBitsMobile";
+import { DemoListingBadgeMobile } from "./DemoListingBadgeMobile";
+import { isDemoListing } from "../demoListing";
 
 // Quiet relative publish time (slim payload carries created_at).
 // Cache one formatter per language: constructing Intl.RelativeTimeFormat
@@ -231,6 +233,8 @@ function ListingCard(props) {
   const title = cardTextOf(listing.title, 300);
   const description = cardTextOf(listing.description, 500);
   const trustTier = cardTrustTierOf(listing.seller_trust);
+  const isDemo = isDemoListing(listing);
+  const cardLabel = isDemo ? `${title || t("إعلان")} — ${t("عيّنة للعرض — ليست للبيع")}` : (title || t("إعلان"));
   const coverLabel = listing.category === "jobs"
     ? (cardRecordOf(listing.custom_fields).post_type === "seeker" ? t("باحث عن عمل") : t("عرض وظيفة"))
     : listing.category === "services" ? t("خدمة") : title.trim().slice(0, 1);
@@ -239,7 +243,7 @@ function ListingCard(props) {
                     <HighlightedText text={title} query={highlightQuery} style={styles.textCoverTitle} />
                 </View>;
   if (wide) {
-    return <StaggerView index={staggerIndex}><PressableScale onPress={open} style={[styles.wide, shadowCard]} testID="listing-card" accessibilityRole="button" accessibilityLabel={title || t("إعلان")} disabled={!listingId} accessibilityState={{ disabled: !listingId }}>
+    return <StaggerView index={staggerIndex}><PressableScale onPress={open} style={[styles.wide, shadowCard]} testID="listing-card" accessibilityRole="button" accessibilityLabel={cardLabel} disabled={!listingId} accessibilityState={{ disabled: !listingId }}>
                 <View style={styles.wideImgBox}>
                     {img ? <Image source={{
           uri: thumbUrl(img, 600)
@@ -254,6 +258,7 @@ function ListingCard(props) {
                     <HideListingButtonMobile listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />
                 </View>
                 <View style={styles.wideBody}>
+                    <DemoListingBadgeMobile listing={listing} />
                     <PriceDisplay listing={listing} />
                     <HighlightedText text={title} query={highlightQuery} style={styles.title} />
                 <ModeBadgeMobile listing={listing} />
@@ -274,7 +279,7 @@ function ListingCard(props) {
                 </View>
             </PressableScale></StaggerView>;
   }
-  return <StaggerView index={staggerIndex} style={{ flex: 1 }}><PressableScale onPress={open} style={[styles.card, shadowCard]} testID="listing-card" accessibilityRole="button" accessibilityLabel={title || t("إعلان")} disabled={!listingId} accessibilityState={{ disabled: !listingId }}>
+  return <StaggerView index={staggerIndex} style={{ flex: 1 }}><PressableScale onPress={open} style={[styles.card, shadowCard]} testID="listing-card" accessibilityRole="button" accessibilityLabel={cardLabel} disabled={!listingId} accessibilityState={{ disabled: !listingId }}>
             <View style={styles.imgBox}>
                 {img ? <Image source={{
           uri: thumbUrl(img, 600)
@@ -309,6 +314,7 @@ function ListingCard(props) {
                     </View>}
             </View>
             <View style={styles.body}>
+                <DemoListingBadgeMobile listing={listing} />
                 <PriceDisplay listing={listing} />
                 <HighlightedText text={title} query={highlightQuery} style={styles.title} />
                 {trustTier && <TrustMeaningMobile trust={listing.seller_trust} compact />}

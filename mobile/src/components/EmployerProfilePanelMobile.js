@@ -134,7 +134,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     backgroundColor: palette.surfaceElevated, borderWidth: 1,
     borderColor: palette.border, borderRadius: 12,
     paddingHorizontal: 12, paddingVertical: 10, marginTop: 6,
-    color: palette.text, fontSize: 14,
+    color: palette.text, fontSize: 16,
   },
   btn: {
     backgroundColor: palette.primary, borderRadius: 12,
