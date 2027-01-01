@@ -984,16 +984,23 @@ async function listingSummaries(
   const ids = [...new Set(rows.map((r) => r.listing_id))];
   const out = new Map<string, { title: string; city_id: string; status: string; attrs_json: string }>();
   if (!ids.length) return out;
-  const placeholders = ids.map(() => '?').join(', ');
-  const summaryResult = await db.prepare(
-    'SELECT id, title, city_id, status, attrs_json, country_code FROM listings ' +
-    `WHERE country_code = ? AND id IN (${placeholders})`,
-  ).bind(country, ...ids).all<{
-    id: string; title: string; city_id: string; status: string;
-    attrs_json: string; country_code: string;
-  }>();
-  const results = rowsOf<Record<string, unknown>>(summaryResult);
-  if (results === null) throw new Error('summary_rows_malformed');
+  // Chunked under D1's 100-bind cap: an applications page holds up
+  // to 500 rows, so ids + country threw on production D1.
+  const results: Record<string, unknown>[] = [];
+  for (let i = 0; i < ids.length; i += 90) {
+    const chunk = ids.slice(i, i + 90);
+    const placeholders = chunk.map(() => '?').join(', ');
+    const summaryResult = await db.prepare(
+      'SELECT id, title, city_id, status, attrs_json, country_code FROM listings ' +
+      `WHERE country_code = ? AND id IN (${placeholders})`,
+    ).bind(country, ...chunk).all<{
+      id: string; title: string; city_id: string; status: string;
+      attrs_json: string; country_code: string;
+    }>();
+    const chunkRows = rowsOf<Record<string, unknown>>(summaryResult);
+    if (chunkRows === null) throw new Error('summary_rows_malformed');
+    results.push(...chunkRows);
+  }
   for (const row of results) {
     if (!isRow(row) || !cleanId(row.id) || !ids.includes(row.id) ||
         row.country_code !== country || !cleanText(row.title, 500) ||
@@ -1055,18 +1062,24 @@ async function applicantCards(
   const ids = [...new Set(rows.map((r) => r.applicant_id))];
   const users = new Map<string, Record<string, unknown>>();
   if (ids.length) {
-    const placeholders = ids.map(() => '?').join(', ');
-    const usersResult = await actor.db.prepare(
-      'SELECT id, display_name, status, email_verified_at, ' +
-      'phone_verified_at, country_code FROM users ' +
-      `WHERE country_code = ? AND id IN (${placeholders})`,
-    ).bind(country, ...ids).all<{
-      id: string; display_name: string; status: string;
-      email_verified_at: number | null; phone_verified_at: number | null;
-      country_code: string;
-    }>();
-    const results = rowsOf<Record<string, unknown>>(usersResult);
-    if (results === null) throw new Error('applicant_rows_malformed');
+    // Chunked under D1's 100-bind cap (500-applicant page + country).
+    const results: Record<string, unknown>[] = [];
+    for (let i = 0; i < ids.length; i += 90) {
+      const chunk = ids.slice(i, i + 90);
+      const placeholders = chunk.map(() => '?').join(', ');
+      const usersResult = await actor.db.prepare(
+        'SELECT id, display_name, status, email_verified_at, ' +
+        'phone_verified_at, country_code FROM users ' +
+        `WHERE country_code = ? AND id IN (${placeholders})`,
+      ).bind(country, ...chunk).all<{
+        id: string; display_name: string; status: string;
+        email_verified_at: number | null; phone_verified_at: number | null;
+        country_code: string;
+      }>();
+      const chunkRows = rowsOf<Record<string, unknown>>(usersResult);
+      if (chunkRows === null) throw new Error('applicant_rows_malformed');
+      results.push(...chunkRows);
+    }
     for (const u of results) {
       if (!isRow(u) || !cleanId(u.id) || !ids.includes(u.id) ||
           u.country_code !== country || !cleanText(u.display_name, 500) ||

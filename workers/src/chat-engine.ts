@@ -666,15 +666,24 @@ export async function chatMediaViews(
     (v): v is string => typeof v === 'string' && cleanId(v) !== null,
   ))].slice(0, 200);
   if (!ids.length || !COUNTRY_RE.test(country)) return out;
-  const placeholders = ids.map(() => '?').join(',');
-  const raw: unknown = await db.prepare(
-    'SELECT id, kind, scope, status, mime_type, size_bytes, width, ' +
-    'height, duration_ms, r2_key, thumb_r2_key FROM media_assets ' +
-    `WHERE id IN (${placeholders}) AND country_code = ? ` +
-    "AND scope = 'chat' AND status = 'ready' AND deleted_at IS NULL",
-  ).bind(...ids, country).all();
-  if (!isPlainObj(raw) || !Array.isArray(raw.results)) return out;
-  for (const r of (raw.results as unknown[]).slice(0, 200)) {
+  // D1 caps bound parameters at 100: 200 ids + country in one
+  // statement failed on production D1 (the SQLite test shim has no
+  // such cap), so a media-heavy sync page lost every descriptor.
+  // Chunk at 90 ids (+ country) and merge.
+  const foundRows: unknown[] = [];
+  for (let i = 0; i < ids.length; i += 90) {
+    const chunk = ids.slice(i, i + 90);
+    const placeholders = chunk.map(() => '?').join(',');
+    const raw: unknown = await db.prepare(
+      'SELECT id, kind, scope, status, mime_type, size_bytes, width, ' +
+      'height, duration_ms, r2_key, thumb_r2_key FROM media_assets ' +
+      `WHERE id IN (${placeholders}) AND country_code = ? ` +
+      "AND scope = 'chat' AND status = 'ready' AND deleted_at IS NULL",
+    ).bind(...chunk, country).all();
+    if (!isPlainObj(raw) || !Array.isArray(raw.results)) return out;
+    foundRows.push(...raw.results);
+  }
+  for (const r of foundRows.slice(0, 200)) {
     if (!isPlainObj(r) || typeof r.id !== 'string' || !ids.includes(r.id)
       || typeof r.kind !== 'string' || !CHAT_MEDIA_KINDS.has(r.kind)
       || r.scope !== 'chat' || r.status !== 'ready') continue;
@@ -1266,17 +1275,24 @@ async function syncMessagesImpl(
 
   const reactions = new Map<string, { user_id: string; emoji: string }[]>();
   if (rows.length) {
-    const placeholders = rows.map(() => '?').join(',');
-    const rawReactions: unknown = await ctx.db.prepare(
-      `SELECT message_id, user_id, emoji FROM message_reactions ` +
-      `WHERE message_id IN (${placeholders})`,
-    ).bind(...rows.map((r) => r.id))
-      .all<{ message_id: string; user_id: string; emoji: string }>();
-    if (!isPlainObj(rawReactions) || !Array.isArray(rawReactions.results)) {
-      return internalError();
+    // Chunked under D1's 100-bind cap (a 100-message page sat
+    // exactly on it; any extra predicate would break sync).
+    const reactionRows: unknown[] = [];
+    for (let i = 0; i < rows.length; i += 90) {
+      const chunk = rows.slice(i, i + 90);
+      const placeholders = chunk.map(() => '?').join(',');
+      const rawReactions: unknown = await ctx.db.prepare(
+        `SELECT message_id, user_id, emoji FROM message_reactions ` +
+        `WHERE message_id IN (${placeholders})`,
+      ).bind(...chunk.map((r) => r.id))
+        .all<{ message_id: string; user_id: string; emoji: string }>();
+      if (!isPlainObj(rawReactions) || !Array.isArray(rawReactions.results)) {
+        return internalError();
+      }
+      reactionRows.push(...rawReactions.results);
     }
     const rowIds = new Set(rows.map((r) => r.id));
-    for (const r of (rawReactions.results as unknown[]).slice(0, 2000)) {
+    for (const r of reactionRows.slice(0, 2000)) {
       if (!isPlainObj(r) || typeof r.message_id !== 'string'
         || !rowIds.has(r.message_id)) continue;
       const clean = reactionsSafe([r])[0];

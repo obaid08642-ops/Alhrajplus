@@ -1798,7 +1798,9 @@ function segmentWhere(segment: Row, country: string): { sql: string; binds: unkn
       if (!ids.includes(v)) ids.push(v);
     }
     if (ids.length === 0) sql += ' AND 1 = 0';
-    else { sql += ` AND u.id IN (${ids.map(() => '?').join(',')})`; binds.push(...ids); }
+    // json_each keeps 500 ids to ONE bind (D1 caps bound
+    // parameters at 100; binding each id threw on production).
+    else { sql += ' AND u.id IN (SELECT value FROM json_each(?))'; binds.push(JSON.stringify(ids)); }
   }
   return { sql, binds };
 }

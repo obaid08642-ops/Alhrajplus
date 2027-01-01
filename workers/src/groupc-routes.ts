@@ -610,13 +610,21 @@ async function prepareBulkRows(
   const externalIds = preview.rows.map((r) => r.external_id).filter(Boolean);
   const existingByExternal = new Map<string, { id: string; status: string; slug: string | null }>();
   if (externalIds.length) {
-    const placeholders = externalIds.map(() => '?').join(', ');
-    const results = rowsOf<{ id: string; status: string; slug: string | null; bulk_external_id: string }>(
-      await actor.db.prepare(
-        'SELECT id, status, slug, bulk_external_id FROM listings WHERE seller_id = ? ' +
-        `AND country_code = ? AND deleted_at IS NULL AND bulk_external_id IN (${placeholders})`,
-      ).bind(actor.user.id, country, ...externalIds).all());
-    if (!results || results.some((r) => !isRow(r) || !cleanId(r.id) ||
+    // Chunked under D1's 100-bind cap: a 200-row bulk feed + seller
+    // + country binds threw on production D1.
+    const results: { id: string; status: string; slug: string | null; bulk_external_id: string }[] = [];
+    for (let i = 0; i < externalIds.length; i += 90) {
+      const chunk = externalIds.slice(i, i + 90);
+      const placeholders = chunk.map(() => '?').join(', ');
+      const chunkRows = rowsOf<{ id: string; status: string; slug: string | null; bulk_external_id: string }>(
+        await actor.db.prepare(
+          'SELECT id, status, slug, bulk_external_id FROM listings WHERE seller_id = ? ' +
+          `AND country_code = ? AND deleted_at IS NULL AND bulk_external_id IN (${placeholders})`,
+        ).bind(actor.user.id, country, ...chunk).all());
+      if (!chunkRows) return { error: internalError() };
+      results.push(...chunkRows);
+    }
+    if (results.some((r) => !isRow(r) || !cleanId(r.id) ||
         !cleanText(r.status, 40) || !cleanText(r.bulk_external_id, 80))) {
       return { error: internalError() };
     }
@@ -1634,13 +1642,22 @@ async function sellerResponseTime(
   const convoIds = convos.map((c) => c.id);
   let samples: number[] = [];
   if (convoIds.length) {
-    const placeholders = convoIds.map(() => '?').join(', ');
-    const participants = rowsOf<{ conversation_id: string; user_id: string }>(
-      await db.prepare(
-      'SELECT conversation_id, user_id FROM conversation_participants ' +
-      `WHERE conversation_id IN (${placeholders})`,
-    ).bind(...convoIds).all());
-    if (!participants || participants.some((pt) => !isRow(pt) ||
+    // Chunked under D1's 100-bind cap: 200 conversations (and up to
+    // 200 counterparts, bound twice for blocks) threw on production
+    // D1, so busy sellers' response-time badge 500ed.
+    const participants: { conversation_id: string; user_id: string }[] = [];
+    for (let i = 0; i < convoIds.length; i += 90) {
+      const chunk = convoIds.slice(i, i + 90);
+      const placeholders = chunk.map(() => '?').join(', ');
+      const chunkRows = rowsOf<{ conversation_id: string; user_id: string }>(
+        await db.prepare(
+        'SELECT conversation_id, user_id FROM conversation_participants ' +
+        `WHERE conversation_id IN (${placeholders})`,
+      ).bind(...chunk).all());
+      if (!chunkRows) return internalError();
+      participants.push(...chunkRows);
+    }
+    if (participants.some((pt) => !isRow(pt) ||
         !cleanId(pt.conversation_id) || !cleanId(pt.user_id))) {
       return internalError();
     }
@@ -1649,28 +1666,36 @@ async function sellerResponseTime(
     )];
     const excluded = new Set<string>();
     if (counterpartIds.length) {
-      const ph = counterpartIds.map(() => '?').join(', ');
-      const bad = rowsOf<{ id: string }>(await db.prepare(
-        'SELECT id FROM users WHERE id IN (' + ph + ') AND ' +
-        "(status <> 'active' OR deleted_at IS NOT NULL OR country_code <> ?)",
-      ).bind(...counterpartIds, country).all());
-      if (!bad || bad.some((r) => !isRow(r) || !cleanId(r.id))) {
-        return internalError();
+      for (let i = 0; i < counterpartIds.length; i += 90) {
+        const chunk = counterpartIds.slice(i, i + 90);
+        const ph = chunk.map(() => '?').join(', ');
+        const bad = rowsOf<{ id: string }>(await db.prepare(
+          'SELECT id FROM users WHERE id IN (' + ph + ') AND ' +
+          "(status <> 'active' OR deleted_at IS NOT NULL OR country_code <> ?)",
+        ).bind(...chunk, country).all());
+        if (!bad || bad.some((r) => !isRow(r) || !cleanId(r.id))) {
+          return internalError();
+        }
+        for (const row of bad) excluded.add(row.id);
       }
-      for (const row of bad) excluded.add(row.id);
-      const blocks = rowsOf<{ blocker_id: string; blocked_id: string }>(
-        await db.prepare(
-        'SELECT blocker_id, blocked_id FROM blocks WHERE country_code = ? AND ' +
-        '((blocker_id = ? AND blocked_id IN (' + ph + ')) OR ' +
-        '(blocked_id = ? AND blocker_id IN (' + ph + ')))',
-      ).bind(country, sellerId, ...counterpartIds, sellerId, ...counterpartIds)
-        .all());
-      if (!blocks || blocks.some((r) => !isRow(r) || !cleanId(r.blocker_id) ||
-          !cleanId(r.blocked_id))) {
-        return internalError();
-      }
-      for (const row of blocks) {
-        excluded.add(row.blocker_id === sellerId ? row.blocked_id : row.blocker_id);
+      // Counterparts bind twice (both block directions) + 3 scalars.
+      for (let i = 0; i < counterpartIds.length; i += 45) {
+        const chunk = counterpartIds.slice(i, i + 45);
+        const ph = chunk.map(() => '?').join(', ');
+        const blocks = rowsOf<{ blocker_id: string; blocked_id: string }>(
+          await db.prepare(
+          'SELECT blocker_id, blocked_id FROM blocks WHERE country_code = ? AND ' +
+          '((blocker_id = ? AND blocked_id IN (' + ph + ')) OR ' +
+          '(blocked_id = ? AND blocker_id IN (' + ph + ')))',
+        ).bind(country, sellerId, ...chunk, sellerId, ...chunk)
+          .all());
+        if (!blocks || blocks.some((r) => !isRow(r) || !cleanId(r.blocker_id) ||
+            !cleanId(r.blocked_id))) {
+          return internalError();
+        }
+        for (const row of blocks) {
+          excluded.add(row.blocker_id === sellerId ? row.blocked_id : row.blocker_id);
+        }
       }
     }
     const byConvo = new Map<string, string[]>();
@@ -1685,21 +1710,33 @@ async function sellerResponseTime(
     }
     const keptIds = [...byConvo.keys()];
     if (keptIds.length) {
-      const ph = keptIds.map(() => '?').join(', ');
       // Oldest-first scan: truncation can only lose a sample, never
-      // shorten one (legacy batch-2 rule).
-      const messages = rowsOf<{
+      // shorten one (legacy batch-2 rule). Chunked under the bind
+      // cap, then re-capped to the same global oldest 5000.
+      const messageRows: {
         conversation_id: string; sender_id: string; created_at: number;
-      }>(await db.prepare(
-        'SELECT conversation_id, sender_id, created_at FROM messages ' +
-        `WHERE country_code = ? AND conversation_id IN (${ph}) ` +
-        'AND deleted_for_all_at IS NULL ORDER BY created_at ASC, id ASC LIMIT 5000',
-      ).bind(country, ...keptIds).all());
-      if (!messages || messages.some((m) => !isRow(m) ||
+      }[] = [];
+      for (let i = 0; i < keptIds.length; i += 90) {
+        const chunk = keptIds.slice(i, i + 90);
+        const ph = chunk.map(() => '?').join(', ');
+        const chunkRows = rowsOf<{
+          conversation_id: string; sender_id: string; created_at: number;
+        }>(await db.prepare(
+          'SELECT conversation_id, sender_id, created_at FROM messages ' +
+          `WHERE country_code = ? AND conversation_id IN (${ph}) ` +
+          'AND deleted_for_all_at IS NULL ORDER BY created_at ASC, id ASC LIMIT 5000',
+        ).bind(country, ...chunk).all());
+        if (!chunkRows) return internalError();
+        messageRows.push(...chunkRows);
+      }
+      if (messageRows.some((m) => !isRow(m) ||
           !cleanId(m.conversation_id) || !cleanId(m.sender_id) ||
           !epochMs(m.created_at))) {
         return internalError();
       }
+      const messages = messageRows
+        .sort((a, b) => a.created_at - b.created_at)
+        .slice(0, 5000);
       samples = firstResponseMinutes(messages, sellerId, byConvo);
     }
   }
@@ -2313,27 +2350,25 @@ async function searchEmpty(request: Request, env: Env): Promise<Response> {
   });
 }
 
-async function viewerExclusions(
-  db: D1Database, country: string, viewerId: string | null,
-): Promise<{ blockedSellers: string[]; hiddenIds: string[] }> {
-  if (!viewerId) return { blockedSellers: [], hiddenIds: [] };
-  const blocks = rowsOf<{ blocker_id: string; blocked_id: string }>(
-    await db.prepare(
-      'SELECT blocker_id, blocked_id FROM blocks WHERE country_code = ? AND ' +
-      '(blocker_id = ? OR blocked_id = ?) LIMIT 1000',
-    ).bind(country, viewerId, viewerId).all());
-  const hidden = rowsOf<{ listing_id: string }>(await db.prepare(
-    'SELECT listing_id FROM hidden_listings WHERE user_id = ? AND country_code = ? LIMIT 1000',
-  ).bind(viewerId, country).all());
-  if (!blocks || blocks.some((b) => !isRow(b) || !cleanId(b.blocker_id) ||
-        !cleanId(b.blocked_id)) ||
-      !hidden || hidden.some((h) => !isRow(h) || !cleanId(h.listing_id))) {
-    throw new Error('exclusion_row_malformed');
-  }
-  const blockedSellers = blocks.map(
-    (b) => (b.blocker_id === viewerId ? b.blocked_id : b.blocker_id),
-  );
-  return { blockedSellers, hiddenIds: hidden.map((h) => h.listing_id) };
+// Blocked/hidden exclusion as SQL predicates, never id bind lists:
+// the old shape loaded up to 1000 blocked + 1000 hidden ids and
+// bound them into NOT IN (...), which throws past D1's 100-bind cap
+// (a viewer who hid/blocked ~95+ rows broke multi-location search
+// and reels outright) and silently stopped excluding past 1000.
+function viewerExclusionSql(
+  country: string, viewerId: string | null,
+): { sql: string; binds: unknown[] } {
+  if (!viewerId) return { sql: '', binds: [] };
+  return {
+    sql: 'AND NOT EXISTS (SELECT 1 FROM blocks b ' +
+      'WHERE b.country_code = ? AND ((b.blocker_id = ? ' +
+      'AND b.blocked_id = l.seller_id) OR (b.blocked_id = ? ' +
+      'AND b.blocker_id = l.seller_id))) ' +
+      'AND NOT EXISTS (SELECT 1 FROM hidden_listings h ' +
+      'WHERE h.user_id = ? AND h.listing_id = l.id ' +
+      'AND h.country_code = ?) ',
+    binds: [country, viewerId, viewerId, viewerId, country],
+  };
 }
 
 async function searchMultiLocation(
@@ -2383,18 +2418,13 @@ async function searchMultiLocation(
     return internalError();
   }
   const byKey = new Map<string, string>();
-  const children = new Map<string, string[]>();
   for (const loc of locations) {
     byKey.set(loc.id, loc.id);
     byKey.set(loc.slug, loc.id);
     byKey.set(normalizeArabic(loc.name_ar).trim(), loc.id);
     if (loc.name_en) byKey.set(loc.name_en.toLowerCase(), loc.id);
-    if (loc.parent_id) {
-      if (!children.has(loc.parent_id)) children.set(loc.parent_id, []);
-      children.get(loc.parent_id)!.push(loc.id);
-    }
   }
-  const locationIds = new Set<string>();
+  const rootIds: string[] = [];
   for (const place of parsed.places) {
     const id = byKey.get(place) ??
       byKey.get(normalizeArabic(place).trim()) ??
@@ -2404,13 +2434,7 @@ async function searchMultiLocation(
         location: place,
       });
     }
-    const stack = [id];
-    while (stack.length) {
-      const current = stack.pop()!;
-      if (locationIds.has(current)) continue;
-      locationIds.add(current);
-      for (const child of children.get(current) ?? []) stack.push(child);
-    }
+    if (!rootIds.includes(id)) rootIds.push(id);
   }
 
   let categoryId: string | null = null;
@@ -2433,9 +2457,21 @@ async function searchMultiLocation(
   }
 
   const viewerId = await optionalViewerId(request, env);
-  const { blockedSellers, hiddenIds } = await viewerExclusions(db, country, viewerId);
-  const binds: unknown[] = [country, Date.now()];
-  let sql = `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id `;
+  const exclusions = viewerExclusionSql(country, viewerId);
+  // Descendants resolve in SQL from the <=10 root places: binding
+  // every descendant id (the old shape, sliced at 5000) threw past
+  // D1's 100-bind cap for any region with ~95+ districts and
+  // silently truncated larger ones. Matching city/region/district
+  // also fixes district places, which city_id alone never matched.
+  const rootMarks = rootIds.map(() => '?').join(', ');
+  const binds: unknown[] = [country, ...rootIds, country, country, Date.now()];
+  let sql = 'WITH RECURSIVE loctree(id) AS (' +
+    'SELECT id FROM locations WHERE country_code = ? ' +
+    `AND is_active = 1 AND id IN (${rootMarks}) ` +
+    'UNION ALL SELECT c.id FROM locations c ' +
+    'JOIN loctree ON c.parent_id = loctree.id ' +
+    'WHERE c.country_code = ? AND c.is_active = 1) ' +
+    `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id `;
   const fts = q && q.trim() !== ''
     ? expandedFtsQuery(q, { country, synonyms: await loadSynonymMap(db, country) })
     : null;
@@ -2446,9 +2482,9 @@ async function searchMultiLocation(
     );
   }
   if (fts) sql += 'JOIN listings_fts ON listings_fts.listing_id = l.id ';
-  const locIds = [...locationIds].slice(0, 5000);
-  sql += `WHERE ${PUBLIC_PREDICATE} AND l.city_id IN (${locIds.map(() => '?').join(', ')}) `;
-  binds.push(...locIds);
+  sql += `WHERE ${PUBLIC_PREDICATE} AND (l.city_id IN (SELECT id FROM loctree) ` +
+    'OR l.region_id IN (SELECT id FROM loctree) ' +
+    'OR l.district_id IN (SELECT id FROM loctree)) ';
   if (fts) {
     sql += 'AND listings_fts.country_code = ? AND listings_fts MATCH ? ';
     binds.push(country, fts);
@@ -2461,14 +2497,8 @@ async function searchMultiLocation(
       'SELECT id FROM tree) ';
     binds.push(categoryId, country);
   }
-  if (blockedSellers.length) {
-    sql += `AND l.seller_id NOT IN (${blockedSellers.map(() => '?').join(', ')}) `;
-    binds.push(...blockedSellers);
-  }
-  if (hiddenIds.length) {
-    sql += `AND l.id NOT IN (${hiddenIds.map(() => '?').join(', ')}) `;
-    binds.push(...hiddenIds);
-  }
+  sql += exclusions.sql;
+  binds.push(...exclusions.binds);
   // Relevance before earned featuring (S14): with q, BM25 ranks
   // first and a live earned upgrade (transparent badge) only breaks
   // relevance ties. Without q the earned upgrade still leads browse.
@@ -2848,7 +2878,7 @@ async function shortVideos(request: Request, env: Env, url: URL): Promise<Respon
     cityId = cityIdRaw;
   }
   const viewerId = await optionalViewerId(request, env);
-  const { blockedSellers, hiddenIds } = await viewerExclusions(db, country, viewerId);
+  const exclusions = viewerExclusionSql(country, viewerId);
   // Bind order follows SQL text: duration subqueries, then the
   // public predicate (country, now), then the EXISTS duration.
   const binds: unknown[] = [];
@@ -2903,14 +2933,8 @@ async function shortVideos(request: Request, env: Env, url: URL): Promise<Respon
     sql += 'AND (l.city_id = ? OR l.region_id = ? OR l.district_id = ?) ';
     binds.push(cityId, cityId, cityId);
   }
-  if (blockedSellers.length) {
-    sql += `AND l.seller_id NOT IN (${blockedSellers.map(() => '?').join(', ')}) `;
-    binds.push(...blockedSellers);
-  }
-  if (hiddenIds.length) {
-    sql += `AND l.id NOT IN (${hiddenIds.map(() => '?').join(', ')}) `;
-    binds.push(...hiddenIds);
-  }
+  sql += exclusions.sql;
+  binds.push(...exclusions.binds);
   if (cursor) {
     sql += 'AND (l.created_at < ? OR (l.created_at = ? AND l.id < ?)) ';
     binds.push(cursor.created_at, cursor.created_at, cursor.id);

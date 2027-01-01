@@ -667,16 +667,24 @@ async function checkMarksBatch(
   if (ids === null || !ids.every((id) => cleanId(id))) {
     return errorJson(400, 'ids_invalid', 'ids_invalid');
   }
-  const placeholders = ids.map(() => '?').join(', ');
-  const all = await actor.db
-    .prepare(
-      `SELECT listing_id FROM ${table} WHERE user_id = ? AND country_code = ? ` +
-        `AND listing_id IN (${placeholders})`,
-    )
-    .bind(actor.user.id, actor.user.country_code, ...ids)
-    .all<{ listing_id: string }>();
-  const results = rowsOf<{ listing_id: string }>(all);
-  if (results === null) return internalError();
+  // Chunked under D1's 100-bind cap: a full 100-id batch plus
+  // user/country binds threw on production D1 (favorites/hidden
+  // hearts broke exactly on a full page).
+  const results: { listing_id: string }[] = [];
+  for (let i = 0; i < ids.length; i += 90) {
+    const chunk = ids.slice(i, i + 90);
+    const placeholders = chunk.map(() => '?').join(', ');
+    const all = await actor.db
+      .prepare(
+        `SELECT listing_id FROM ${table} WHERE user_id = ? AND country_code = ? ` +
+          `AND listing_id IN (${placeholders})`,
+      )
+      .bind(actor.user.id, actor.user.country_code, ...chunk)
+      .all<{ listing_id: string }>();
+    const chunkRows = rowsOf<{ listing_id: string }>(all);
+    if (chunkRows === null) return internalError();
+    results.push(...chunkRows);
+  }
   const marked = new Set(
     results.filter((r) => isRow(r) && cleanId(r.listing_id)).map((r) => r.listing_id));
   // Foreign/missing ids answer false, same as unmarked (no existence oracle).
@@ -1826,13 +1834,20 @@ async function overlayAlertsEnabled(
         ? row.filters.subcategory_id : null,
     ]).filter((v): v is string => typeof v === 'string' && !!v))];
     if (catIds.length) {
-      const cats = await db.prepare(
-        'SELECT id, slug, name_ar FROM categories ' +
-        `WHERE country_code = ? AND id IN (${catIds.map(() => '?').join(',')})`,
-      ).bind(rows[0]!.country_code, ...catIds)
-        .all<Record<string, unknown>>();
+      // Chunked under D1's 100-bind cap (50 saved searches can name
+      // 100 category/subcategory ids, plus the country bind).
+      const catRows: Record<string, unknown>[] = [];
+      for (let i = 0; i < catIds.length; i += 90) {
+        const chunk = catIds.slice(i, i + 90);
+        const cats = await db.prepare(
+          'SELECT id, slug, name_ar FROM categories ' +
+          `WHERE country_code = ? AND id IN (${chunk.map(() => '?').join(',')})`,
+        ).bind(rows[0]!.country_code, ...chunk)
+          .all<Record<string, unknown>>();
+        catRows.push(...(cats?.results ?? []));
+      }
       const byCat = new Map<string, Record<string, unknown>>();
-      for (const c of cats?.results ?? []) {
+      for (const c of catRows) {
         if (isRow(c) && typeof c.id === 'string') byCat.set(c.id, c);
       }
       for (const row of rows) {
@@ -2595,7 +2610,13 @@ async function runSavedSearch(
       .filter((v) => cleanId(v)).slice(0, 500);
     const sellerFacts = new Map<string, Record<string, unknown>>();
     if (sellerIds.length) {
-      try {
+      // Chunked under D1's 100-bind cap: up to 500 seller ids + 5
+      // scalar binds threw on production, and the catch below then
+      // failed the post-filter closed -- an empty saved-search run
+      // exactly when many sellers matched.
+      for (let i = 0; i < sellerIds.length; i += 90) {
+        const chunk = sellerIds.slice(i, i + 90);
+        try {
         const found = await actor.db.prepare(
           'SELECT u.id, u.profile_json, u.phone_verified_at, ' +
           'u.phone_proof_method, u.email_verified_at, ' +
@@ -2615,15 +2636,16 @@ async function runSavedSearch(
           'us.store_cover, us.business_hours_json ' +
           'FROM users u LEFT JOIN user_storefronts us ' +
           'ON us.user_id = u.id AND us.country_code = ? ' +
-          `WHERE u.id IN (${sellerIds.map(() => '?').join(',')})`,
-        ).bind(country, country, Date.now(), country, country, ...sellerIds)
+          `WHERE u.id IN (${chunk.map(() => '?').join(',')})`,
+        ).bind(country, country, Date.now(), country, country, ...chunk)
           .all<Record<string, unknown>>();
         for (const r of found?.results ?? []) {
           if (isRow(r) && typeof r.id === 'string') {
             sellerFacts.set(r.id, r);
           }
         }
-      } catch { /* facts unobserved: post-filter fails closed */ }
+        } catch { /* facts unobserved: post-filter fails closed */ }
+      }
     }
     rows = rows.filter((row) => {
       const facts = sellerFacts.get(row.seller_id);
