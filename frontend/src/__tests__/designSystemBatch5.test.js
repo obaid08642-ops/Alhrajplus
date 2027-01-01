@@ -96,7 +96,9 @@ describe("shaary identity batch 5 (rest + admin, whole-project sweep)", () => {
         const offenders = [];
         for (const rel of ALL) {
             const src = strip(read(rel));
-            if (/fontSize:\s*(?:[0-9]|10)\b/.test(src)) offenders.push(`${rel}: fontSize<11`);
+            // Ternary sizes count too (compact ? 9 : 11 hid a sub-11
+            // badge from the plain-literal sweep until post-736).
+            if (/fontSize:[^,}]*\b(?:[0-9]|10)\b/.test(src)) offenders.push(`${rel}: fontSize<11`);
             if (/text-\[(?:[0-9]|10)px\]/.test(src)) offenders.push(`${rel}: text<11px`);
             if (/min-h-\[(?:3\d|4[0-3])px\]/.test(src)) offenders.push(`${rel}: min-h<44`);
         }
