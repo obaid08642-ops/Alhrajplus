@@ -21,6 +21,7 @@
 // image-search validate input deterministically, then answer an honest
 // 501 provider_not_configured -- never fabricated AI output.
 import { applyAdminMfaDowngrade } from './admin-gate.ts';
+import { isMissingDemoColumn } from './demo-guard.ts';
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
@@ -1782,7 +1783,10 @@ async function aiPriceBadge(
   try {
     // Demo rows never move the market, when is_demo has migrated.
     results = await runComparables(' AND l.is_demo = 0');
-  } catch {
+  } catch (err) {
+    // Only pre-0020 may drop the demo exclusion; a transient
+    // failure must not let samples move comparables.
+    if (!isMissingDemoColumn(err)) return internalError();
     results = await runComparables('');
   }
   if (!results || results.some((r) => !isRow(r) ||
