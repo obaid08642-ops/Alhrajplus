@@ -13,7 +13,11 @@ const COUNTRIES = ["sa", "ae", "kw", "qa", "bh", "om", "eg"];
 // those prefixes, so shared market-report links opened the browser
 // instead of the app (iOS AASA in workers/src/phase7-seo.ts claims
 // the same public set -- keep the two lists in sync).
-const SECTIONS = ["listing", "category", "city", "seller", "company", "model", "jobs", "market", "answer"];
+// store/entity join post-748: canonical /{cc}/store/{slug} is what
+// the sitemap and store-share emit, and /{cc}/entity/{id} is a
+// public web route, but neither was claimed https on either
+// platform, so shared links opened the browser instead of the app.
+const SECTIONS = ["listing", "category", "city", "seller", "company", "model", "jobs", "market", "answer", "store", "entity"];
 // Exact public pages the app linking config owns (mobile/App.js).
 // app.json claimed these, but app.config.js overrides intentFilters
 // with this module, so they silently stopped opening the app on
@@ -24,8 +28,21 @@ const EXACT_SECTIONS = [
   "deals", "auctions", "reels", "guides", "search", "map", "compare",
   "trust", "trust-transparency", "terms", "privacy", "about",
   "contact", "safety", "refunds", "verify-email", "download", "flights",
+  // Public web sections (post-748): /free and /entities answered on
+  // web + custom scheme but were never claimed https.
+  "free", "entities",
 ];
-const COUNTRY_EXACT_SECTIONS = ["deals", "download", "flights"];
+// Every public exact section also answers under /{cc}/... on web
+// (App.js country routes; guides/compare/search/map included), so
+// claim the country form too — canonical /{cc}/guides/{slug} links
+// previously opened the browser. verify-email stays bare-only:
+// the emailed token link keeps its existing single claimed form.
+const COUNTRY_EXACT_SECTIONS = [
+  "deals", "download", "flights", "auctions", "reels", "guides",
+  "search", "map", "compare", "trust", "trust-transparency",
+  "terms", "privacy", "about", "contact", "safety", "refunds",
+  "free", "entities",
+];
 
 // Custom-scheme hosts: shaary://{host}/... puts the first segment in
 // the host slot, so every first segment the resolver/linking config

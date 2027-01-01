@@ -1123,6 +1123,19 @@ REQUIRED_VERCEL_REWRITES = (
     "/llms-full.txt", "/agent/home.md",
     "/listing/:path*", "/category/:path*", "/city/:path*",
     "/llms.txt", "/sitemap.xml", "/robots.txt",
+    # Country-prefixed canonical forms (canon() in phase7-seo emits
+    # /{cc}/guides/{slug}, /{cc}/answer/...; the Pages middleware
+    # proxies them, so Vercel must too or crawlers get the SPA shell
+    # for the exact URLs the sitemap/canonicals advertise).
+    "/:cc(sa|ae|kw|qa|bh|om|eg)/answer/:path*",
+    "/:cc(sa|ae|kw|qa|bh|om|eg)/guides",
+    "/:cc(sa|ae|kw|qa|bh|om|eg)/guides/:path*",
+    "/:cc(sa|ae|kw|qa|bh|om|eg)/compare",
+    "/:cc(sa|ae|kw|qa|bh|om|eg)/robots.txt",
+    "/:cc(sa|ae|kw|qa|bh|om|eg)/llms.txt",
+    "/:cc(sa|ae|kw|qa|bh|om|eg)/llms-full.txt",
+    "/:cc(sa|ae|kw|qa|bh|om|eg)/feed.xml",
+    "/:cc(sa|ae|kw|qa|bh|om|eg)/feed.atom",
 )
 
 
@@ -1136,7 +1149,8 @@ def check_vercel_rewrites(tree: Tree) -> list[Result]:
     """
     raw = tree.read("vercel.json")
     try:
-        rewrites = json.loads(raw).get("rewrites") or []
+        config = json.loads(raw)
+        rewrites = config.get("rewrites") or []
     except (json.JSONDecodeError, AttributeError):
         return [Result("vercel.rewrites", False,
                        "vercel.json is not valid JSON with rewrites")]
@@ -1154,11 +1168,33 @@ def check_vercel_rewrites(tree: Tree) -> list[Result]:
         destination = str(row.get("destination") or "")
         if index > fallback:
             problems.append(f"rewrite {source} after SPA fallback")
+        # Vercel destinations name the capture (:cc), never its
+        # regex constraint, so normalize before the suffix check.
+        suffix = source.replace(":cc(sa|ae|kw|qa|bh|om|eg)", ":cc")
         if not destination.startswith("https://") \
-                or not destination.endswith(source):
+                or not destination.endswith(suffix):
             problems.append(
                 f"rewrite {source} destination {destination!r} does "
                 f"not preserve the path on the backend origin")
+    # Cache-header parity with frontend/public/_headers (post-748):
+    # a generic extension rule once pinned /sw.js, /config.js and
+    # /boot.js immutable for a year on the Vercel topology, so SW
+    # updates and runtime-config fixes could never propagate.
+    header_rows = config.get("headers") or []
+    cache_by_source = {}
+    for row in header_rows:
+        for header in row.get("headers") or []:
+            if str(header.get("key", "")).lower() == "cache-control":
+                cache_by_source[str(row.get("source") or "")] = \
+                    str(header.get("value") or "")
+    for source, value in cache_by_source.items():
+        if "immutable" in value and not source.startswith("/static/"):
+            problems.append(
+                f"immutable cache on non-hashed source {source}")
+    for source in ("/sw.js", "/boot.js", "/config.js",
+                   "/posthog-loader.js", "/voice-call.js"):
+        if cache_by_source.get(source) != "no-cache":
+            problems.append(f"{source} must be no-cache on Vercel")
     return [Result(
         "vercel.rewrites", not problems,
         f"{len(REQUIRED_VERCEL_REWRITES)} bot/agent rewrites precede "

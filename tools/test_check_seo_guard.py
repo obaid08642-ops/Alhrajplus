@@ -446,11 +446,18 @@ def build_tree(root: Path, overrides: dict[str, str] | None = None) -> Path:
             'api.get("/seo/guide"); api.get("/seo/guides");',
         "tools/seo_guard_allowlist.json": json.dumps(
             {"same_as": {}, "img_alt": {}}),
-        "vercel.json": json.dumps({"rewrites": [
-            {"source": source,
-             "destination": f"https://backend.example{source}"}
-            for source in guard.REQUIRED_VERCEL_REWRITES] + [
-            {"source": "/(.*)", "destination": "/index.html"}]}),
+        "vercel.json": json.dumps({
+            "rewrites": [
+                {"source": source,
+                 "destination": "https://backend.example" + source.replace(
+                     ":cc(sa|ae|kw|qa|bh|om|eg)", ":cc")}
+                for source in guard.REQUIRED_VERCEL_REWRITES] + [
+                {"source": "/(.*)", "destination": "/index.html"}],
+            "headers": [
+                {"source": source, "headers": [
+                    {"key": "Cache-Control", "value": "no-cache"}]}
+                for source in ("/sw.js", "/boot.js", "/config.js",
+                               "/posthog-loader.js", "/voice-call.js")]}),
     }
     files.update(overrides or {})
     for rel, content in files.items():
@@ -487,7 +494,8 @@ class SeoGuardTest(unittest.TestCase):
 
     def test_missing_vercel_landing_rewrite_fails(self):
         rewrites = [{"source": source,
-                     "destination": f"https://backend.example{source}"}
+                     "destination": "https://backend.example" + source.replace(
+                         ":cc(sa|ae|kw|qa|bh|om|eg)", ":cc")}
                     for source in guard.REQUIRED_VERCEL_REWRITES
                     if source != "/model/:path*"]
         rewrites.append({"source": "/(.*)",

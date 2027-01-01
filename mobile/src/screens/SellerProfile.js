@@ -419,7 +419,11 @@ export default function SellerProfileScreen(props) {
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مشاركة / نسخ الرابط")} testID="store-share-btn"
                             onPress={()=>{
                               const slug=seller.store_slug;
-                              const url=slug?`${SITE_URL}/store/${encodeURIComponent(slug)}`:`${SITE_URL}/seller/${sellerId}`;
+                              // Canonical store form is /{cc}/store/{slug}
+                              // (sitemap + web share); bare /store was the
+                              // only share surface still emitting it.
+                              const cc=/^(SA|AE|KW|QA|BH|OM|EG)$/.test(seller.country_code||"")?seller.country_code.toLowerCase():null;
+                              const url=slug?`${SITE_URL}${cc?`/${cc}`:""}/store/${encodeURIComponent(slug)}`:`${SITE_URL}/seller/${sellerId}`;
                               tryCall(()=>Share.share({message:url,url}),undefined);
                             }} style={s.actionBtn}>
                             <Text style={s.actionText}>{t("مشاركة / نسخ الرابط")}</Text>

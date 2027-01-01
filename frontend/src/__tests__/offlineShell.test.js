@@ -80,19 +80,33 @@ test("public navigation caches shell; offline reload serves it", async () => {
     let online = true;
     const { handlers, store } = loadWorker(async () => {
         if (!online) throw new Error("offline");
-        return makeResponse("<html>shell</html>");
+        return makeResponse('<html><div id="root">shell</div></html>');
     });
     const res = await dispatchFetch(handlers, nav("https://www.shaary.net/eg"));
     expect(res.body).toContain("shell");
     expect(store.has("/__offline-shell__")).toBe(true);
     online = false;
     const offline = await dispatchFetch(handlers, nav("https://www.shaary.net/sa"));
-    expect(offline.body).toContain("shell");
+    expect(await offline.text()).toContain("shell");
+});
+
+test("SEO snapshot without #root never becomes the offline shell", async () => {
+    // Post-748: the Pages middleware merge-failure fallback serves the
+    // Worker snapshot verbatim (no #root/bundle); caching it pinned
+    // every offline navigation to a dead static document.
+    const { handlers, store } = loadWorker(async () =>
+        makeResponse("<html><main>listing snapshot</main></html>"));
+    await dispatchFetch(handlers, nav("https://www.shaary.net/sa/listing/x"));
+    expect(store.has("/__offline-shell__")).toBe(false);
 });
 
 test("private/auth/admin navigations are never stored as shell", async () => {
-    const { handlers, store } = loadWorker(async () => makeResponse("<html>private</html>"));
-    for (const p of ["/admin", "/eg/login", "/sa/profile", "/chat", "/eg/my-listings"]) {
+    const { handlers, store } = loadWorker(async () =>
+        makeResponse('<html><div id="root">private</div></html>'));
+    for (const p of ["/admin", "/eg/login", "/sa/profile", "/chat", "/eg/my-listings",
+        "/coins", "/eg/referral", "/wallet", "/delete-account",
+        "/sa/cancel-deletion", "/verify-email", "/eg/verify-seller",
+        "/ban-appeal"]) {
         await dispatchFetch(handlers, nav("https://www.shaary.net" + p));
     }
     expect(store.has("/__offline-shell__")).toBe(false);
