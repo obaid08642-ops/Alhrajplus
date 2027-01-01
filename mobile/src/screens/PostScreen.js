@@ -1633,7 +1633,7 @@ const s = makeStyles(palette);
                         <TouchableOpacity testID="post-categories-retry" accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")}
                             onPress={() => setCatsRetry(n => n + 1)}
                             style={{ alignSelf: "flex-start", minHeight: 48, justifyContent: "center", paddingHorizontal: 18, borderRadius: 999, borderWidth: 2, borderColor: palette.borderStrong }}>
-                            <Text style={{ fontSize: 16, fontWeight: "800", color: palette.primary }}>{t("إعادة المحاولة")}</Text>
+                            <Text style={{ fontSize: 16, fontWeight: "800", color: palette.primaryText }}>{t("إعادة المحاولة")}</Text>
                         </TouchableOpacity>
                     </View>
                 )}
@@ -1723,7 +1723,7 @@ const s = makeStyles(palette);
                     {err ? <Text style={s.errText}>{err}</Text> : null}
                     {readinessOpen && <TouchableOpacity onPress={previewDiscovery} disabled={discoveryBusy || busy} style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 8, opacity: discoveryBusy || busy ? 0.5 : 1 }} accessibilityRole="button" testID="post-discovery-preview">
                         <Sparkles size={18} color={palette.primary} />
-                        <Text style={[s.readinessText, { color: palette.primary }]}>{discoveryBusy ? t("جاري التقييم...") : discovery ? t("تحديث تقييم الظهور") : t("تقييم ظهور الإعلان")}</Text>
+                        <Text style={[s.readinessText, { color: palette.primaryText }]}>{discoveryBusy ? t("جاري التقييم...") : discovery ? t("تحديث تقييم الظهور") : t("تقييم ظهور الإعلان")}</Text>
                     </TouchableOpacity>}
                     <View style={{ flexDirection: "row", gap: 8 }}>
                     {wizardStep > 0 && <Pressable onPress={wizardBack}
@@ -2554,7 +2554,7 @@ function Step2({
                     <View style={s.taxonomyRow}>
                         <View style={s.taxonomyCell}>
                             <Text style={s.taxonomyLabel}>{t("سعر البداية") + ` (${country?.currency_code || form.currency || ""}) *`}</Text>
-                            <TextInput value={form.price || ""} onChangeText={v => setForm(f => ({
+                            <TextInput value={form.price || ""} accessibilityLabel={t("سعر البداية")} onChangeText={v => setForm(f => ({
                                 ...f, price: toLatinDigits(v).replace(/[^0-9.]/g, ""),
                                 custom_fields: { ...f.custom_fields,
                                   starting_price: undefined, starting_bid: undefined },
@@ -2587,7 +2587,7 @@ function Step2({
                     <View style={s.taxonomyRow}>
                         <View style={s.taxonomyCell}>
                             <Text style={s.taxonomyLabel}>{t("أقل زيادة")}</Text>
-                            <TextInput value={String(cf.min_increment || "")}
+                            <TextInput value={String(cf.min_increment || "")} accessibilityLabel={t("أقل زيادة")}
                                 onChangeText={v => applyTaxonomyPatch({ min_increment: toLatinDigits(v).replace(/[^0-9.]/g, "") })}
                                 keyboardType="numeric" placeholderTextColor={palette.textMuted}
                                 placeholder={auctionStart > 0 ? String(Math.max(1, Math.round(auctionStart * 0.01))) : ""}
@@ -2600,11 +2600,11 @@ function Step2({
                     <View style={s.taxonomyRow}>
                         <View style={s.taxonomyCell}>
                             <Text style={s.taxonomyLabel}>{t("السعر الاحتياطي (سري)")}</Text>
-                            <TextInput value={String(cf.reserve_price || "")} onChangeText={v => updateCF("reserve_price", toLatinDigits(v).replace(/[^0-9.]/g, ""))} keyboardType="numeric" placeholderTextColor={palette.textMuted} style={s.input} maxLength={2000} />
+                            <TextInput value={String(cf.reserve_price || "")} accessibilityLabel={t("السعر الاحتياطي (سري)")} onChangeText={v => updateCF("reserve_price", toLatinDigits(v).replace(/[^0-9.]/g, ""))} keyboardType="numeric" placeholderTextColor={palette.textMuted} style={s.input} maxLength={2000} />
                         </View>
                         <View style={s.taxonomyCell}>
                             <Text style={s.taxonomyLabel}>{t("اشتر الآن (Buy Now)")}</Text>
-                            <TextInput value={String(cf.buy_now_price || "")} onChangeText={v => updateCF("buy_now_price", toLatinDigits(v).replace(/[^0-9.]/g, ""))} keyboardType="numeric" placeholderTextColor={palette.textMuted} style={s.input} maxLength={2000} />
+                            <TextInput value={String(cf.buy_now_price || "")} accessibilityLabel={t("اشتر الآن (Buy Now)")} onChangeText={v => updateCF("buy_now_price", toLatinDigits(v).replace(/[^0-9.]/g, ""))} keyboardType="numeric" placeholderTextColor={palette.textMuted} style={s.input} maxLength={2000} />
                         </View>
                     </View>
                     {auctionIncrement > 0 && auctionStart > 0 && auctionIncrement < auctionStart * 0.01 && <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><TriangleAlert size={16} color={palette.warning} /><Text style={s.taxonomyWarn}>{t("أقل زيادة منخفضة جداً (يفضّل 1% من سعر البداية أو أعلى)")}</Text></View>}
@@ -2618,7 +2618,7 @@ function Step2({
 
             {wizardStep === 4 && <View {...section("title")}>
             <Field label={(form.category === "jobs" ? t("المسمى الوظيفي") : t("العنوان")) + " *"}>
-                <TextInput ref={titleRef} value={form.title}
+                <TextInput ref={titleRef} value={form.title} accessibilityLabel={form.category === "jobs" ? t("المسمى الوظيفي") : t("العنوان")}
                     onChangeText={v => { setForm(f => ({ ...f, title: v,
                       custom_fields: f.category === "jobs"
                         ? { ...f.custom_fields, job_title: v } : f.custom_fields }));
@@ -2660,7 +2660,7 @@ function Step2({
                 onPress={() => setPriceMoreOpen(v => !v)}
                 style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 10 }} accessibilityRole="button">
                 <ChevronDown size={20} color={palette.primary} />
-                <Text style={[s.readinessText, { color: palette.primary }]}>
+                <Text style={[s.readinessText, { color: palette.primaryText }]}>
                     {`${t("خيارات إضافية")} — ${t("مقايضة / إيجار / حد أدنى للعروض")}`}
                 </Text>
             </TouchableOpacity>
@@ -2729,7 +2729,7 @@ function Step2({
                     <Text style={s.suggestChipText}>{t("توليد الوصف من المواصفات")}</Text>
                 </TouchableOpacity>
                 <TextInput ref={descRef} value={form.description} onBlur={() => onFieldBlur("description")} onChangeText={v => { update("description", v); onFieldErrors?.(er => ({ ...er, description: undefined })); }}
-                    placeholder={t("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} placeholderTextColor={palette.textMuted}
+                    placeholder={t("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} accessibilityLabel={t("الوصف")} placeholderTextColor={palette.textMuted}
                     style={[s.input, { height: 110, textAlignVertical: "top" }, errors.description && s.inputError]}
                     multiline maxLength={4000} testID="post-description-input" />
                 {!!errors.description && <Text style={s.fieldError}>{errors.description}</Text>}
@@ -2807,7 +2807,7 @@ function Step2({
                     <TextInput
                         value={form.custom_phone}
                         onChangeText={v => update("custom_phone", toLatinDigits(v).replace(/[^\d+]/g, "").slice(0, 16))}
-                        placeholder={t("مثال: 5xxxxxxxx (بدون كود الدولة)")}
+                        placeholder={t("مثال: 5xxxxxxxx (بدون كود الدولة)")} accessibilityLabel={t("إضافة رقم آخر مخصص لهذا الإعلان")}
                         placeholderTextColor={palette.textMuted}
                         keyboardType="phone-pad"
                         style={s.customPhoneInput}
@@ -2822,7 +2822,7 @@ function Step2({
                 onPress={() => setReadinessMoreOpen(v => !v)}
                 style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 10 }} accessibilityRole="button">
                 <ChevronDown size={20} color={palette.primary} />
-                <Text style={[s.readinessText, { color: palette.primary }]}>
+                <Text style={[s.readinessText, { color: palette.primaryText }]}>
                     {t("خيارات إضافية")}
                 </Text>
             </TouchableOpacity>
@@ -2966,7 +2966,7 @@ function PriceSection({ form, setForm, country, error, onFieldErrors, onAdvance 
       <View style={[s.priceWrap, { marginTop: 10 }]}>
         <TextInput value={form.price} onChangeText={v => { const clean = toLatinDigits(v).replace(/[^0-9.]/g, ""); setForm(f => ({ ...f, price: clean })); onFieldErrors?.(er => (er.price ? { ...er, price: clean && !(Number(clean) > 0) ? t("أدخل سعرًا صحيحًا أكبر من صفر") : undefined } : er)); }}
             onBlur={() => onFieldBlur("price")}
-            placeholder={t("أدخل السعر")} placeholderTextColor={palette.textMuted}
+            placeholder={t("أدخل السعر")} accessibilityLabel={t("أدخل السعر")} placeholderTextColor={palette.textMuted}
             style={[s.input, { flex: 1 }, error && s.inputError]}
             keyboardType="numeric" testID="post-price-input" maxLength={2000} />
       </View>
@@ -3418,7 +3418,7 @@ const makeStyles = (palette) => StyleSheet.create({
     marginBottom: 14
   },
   catChipText: {
-    color: palette.primary,
+    color: palette.primaryText,
     fontSize: 12,
     fontWeight: "800"
   },
@@ -3456,7 +3456,7 @@ const makeStyles = (palette) => StyleSheet.create({
     position: "absolute",
     end: 12,
     top: 13,
-    color: palette.primary,
+    color: palette.primaryText,
     fontWeight: "800",
     fontSize: 12
   },
@@ -3668,7 +3668,7 @@ const makeStyles = (palette) => StyleSheet.create({
     paddingVertical: 10,
     fontSize: 16,
     color: palette.text,
-    textAlign: "right"
+    textAlign: "auto"
   },
   // Market price hint
   mpBox: {
@@ -3756,7 +3756,7 @@ const makeStyles = (palette) => StyleSheet.create({
   mpFooter: {
     fontSize: 12,
     color: palette.textMuted,
-    textAlign: "right"
+    textAlign: "auto"
   },
   // Bottom bar
   bottomBar: {
@@ -3954,7 +3954,7 @@ const makeStyles = (palette) => StyleSheet.create({
   mediaJobError: { color: palette.danger, fontWeight: "900" },
   mediaJobText: { flex: 1, fontSize: 12, color: palette.textMuted },
   mediaRetryBtn: { borderWidth: 1, borderColor: palette.primary, borderRadius: 999, paddingHorizontal: 12, minHeight: 48, justifyContent: "center" },
-  mediaRetryText: { fontSize: 12, fontWeight: "700", color: palette.primary },
+  mediaRetryText: { fontSize: 12, fontWeight: "700", color: palette.primaryText },
   lastCatCard: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.primary, borderRadius: 14, padding: 12, marginTop: 14 },
   lastCatText: { flex: 1, fontSize: 12, fontWeight: "700", color: palette.text },
   formatHint: { fontSize: 12, color: palette.textMuted, marginTop: 8, lineHeight: 16 },
@@ -3965,7 +3965,7 @@ const makeStyles = (palette) => StyleSheet.create({
   modalX: { width: 36, height: 36, borderRadius: 999, backgroundColor: palette.surfaceElevated, alignItems: "center", justifyContent: "center" },
   pickerEmpty: { fontSize: 14, color: palette.textMuted, textAlign: "center", paddingVertical: 24 },
   foldToggle: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 48, paddingVertical: 8 },
-  foldToggleText: { fontSize: 12, fontWeight: "700", color: palette.primary },
+  foldToggleText: { fontSize: 12, fontWeight: "700", color: palette.primaryText },
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   aiPrivacy: { fontSize: 12, lineHeight: 16, color: palette.textMuted, marginTop: 6, marginBottom: 4 },
   subChip: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 48, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
@@ -3978,12 +3978,12 @@ const makeStyles = (palette) => StyleSheet.create({
   summaryValue: { fontSize: 16, fontWeight: "700", color: palette.text, marginTop: 2 },
   summarySub: { fontSize: 12, color: palette.textMuted, marginTop: 2 },
   summaryChangeBtn: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 48, borderWidth: 1, borderColor: palette.primary, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
-  summaryChangeText: { fontSize: 14, fontWeight: "700", color: palette.primary },
+  summaryChangeText: { fontSize: 14, fontWeight: "700", color: palette.primaryText },
   expandPanel: { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 16, padding: 12, marginBottom: 14 },
   fieldError: { fontSize: 14, color: palette.danger, fontWeight: "700", marginTop: 5, marginBottom: 10 },
   inputError: { borderColor: palette.danger, borderWidth: 1.4 },
   suggestChip: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", borderWidth: 1, borderColor: palette.primary, borderRadius: 999, paddingHorizontal: 12, minHeight: 48, marginTop: 8 },
-  suggestChipText: { fontSize: 14, fontWeight: "700", color: palette.primary },
+  suggestChipText: { fontSize: 14, fontWeight: "700", color: palette.primaryText },
   aiReviewBox: { borderWidth: 1, borderColor: palette.border, backgroundColor: palette.primaryTintBg, borderRadius: 16, padding: 12, marginBottom: 12 },
   aiReviewTitle: { fontSize: 14, fontWeight: "700", color: palette.text },
   aiReviewDismiss: { fontSize: 12, fontWeight: "700", color: palette.textMuted },
@@ -3995,10 +3995,10 @@ const makeStyles = (palette) => StyleSheet.create({
   readinessRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
   readinessText: { fontSize: 14, fontWeight: "700", color: palette.text },
   previewBtn: { flexDirection: "row", alignItems: "center", gap: 5, borderWidth: 1, borderColor: palette.primary, borderRadius: 999, paddingHorizontal: 12, minHeight: 48 },
-  previewBtnText: { fontSize: 14, fontWeight: "700", color: palette.primary },
+  previewBtnText: { fontSize: 14, fontWeight: "700", color: palette.primaryText },
   previewImage: { width: "100%", height: 210, borderRadius: 16, marginBottom: 12 },
   previewTitle: { fontSize: 20, fontWeight: "900", color: palette.text },
-  previewPrice: { fontSize: 16, fontWeight: "700", color: palette.primary, marginTop: 5 },
+  previewPrice: { fontSize: 16, fontWeight: "700", color: palette.primaryText, marginTop: 5 },
   previewMeta: { fontSize: 14, color: palette.textMuted, marginTop: 7, lineHeight: 17 },
   previewDesc: { fontSize: 14, color: palette.text, marginTop: 12, lineHeight: 20 },
   previewSpecRow: { flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: palette.border },
