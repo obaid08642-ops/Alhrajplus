@@ -37,7 +37,7 @@ export default function SEOPanel() {
         if (busyRef.current || !seo) return;
         busyRef.current = true; setBusy(true);
         try {
-            await api.post("/admin/seo", normSeo(seo));
+            await api.post("/admin/seo", { settings: normSeo(seo) });
             dirtyRef.current = false;
             toast.success(tr("تم حفظ إعدادات SEO"));
         } catch (_) { toast.error(tr("فشل الحفظ")); } finally { busyRef.current = false; setBusy(false); }
@@ -52,7 +52,8 @@ export default function SEOPanel() {
             <SEOField label={tr("الوصف (Meta Description)")} value={seo.site_description} onChange={(v) => edit({ site_description: v.slice(0, 500) })} testid="seo-description" textarea />
             <SEOField label={tr("الكلمات المفتاحية")} value={seo.meta_keywords} onChange={(v) => edit({ meta_keywords: v.slice(0, 500) })} testid="seo-keywords" />
             <SEOField label={tr("صورة OpenGraph")} value={seo.og_image} onChange={(v) => edit({ og_image: v.slice(0, 500) })} testid="seo-og" />
-            <SEOField label="robots.txt" value={seo.robots_txt} onChange={(v) => edit({ robots_txt: v.slice(0, 5000) })} testid="seo-robots" textarea />
+            <SEOField label="robots.txt" value={seo.robots_txt} onChange={() => {}} testid="seo-robots" textarea readOnly />
+            <p className="text-xs font-arabic-body text-[var(--text-muted)]">{tr("robots.txt يُولَّد تلقائيًا من الخادم ولا يُحرَّر يدويًا")}</p>
             <div className="flex gap-2 pt-2">
                 <button type="submit" disabled={busy} data-testid="seo-save-btn" className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] px-5 py-2 min-h-[48px] rounded-xl font-arabic font-bold text-sm">{busy ? tr("حفظ...") : tr("حفظ الإعدادات")}</button>
                 <a href="/sitemap.xml" target="_blank" rel="noreferrer" className="bg-[var(--surface-elevated)] text-[var(--text)] px-4 py-2 min-h-[48px] inline-flex items-center rounded-xl font-arabic font-bold text-sm border border-[var(--border)]">{tr("عرض sitemap.xml")}</a>
@@ -182,14 +183,14 @@ function DealPostGenerator() {
     );
 }
 
-function SEOField({ label, value, onChange, testid, textarea }) {
+function SEOField({ label, value, onChange, testid, textarea, readOnly }) {
     return (
         <div>
             <label className="block text-xs font-arabic font-bold text-[var(--text)] mb-1">{label}</label>
             {textarea ? (
-                <textarea aria-label={label} data-testid={testid} value={value || ""} onChange={(e) => onChange(e.target.value)} rows={3} className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl p-2.5 text-sm font-mono" />
+                <textarea aria-label={label} data-testid={testid} value={value || ""} readOnly={!!readOnly} onChange={(e) => onChange(e.target.value)} rows={3} className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl p-2.5 text-sm font-mono" />
             ) : (
-                <input aria-label={label} data-testid={testid} value={value || ""} onChange={(e) => onChange(e.target.value)} className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl p-2.5 text-sm font-arabic-body" />
+                <input aria-label={label} data-testid={testid} value={value || ""} readOnly={!!readOnly} onChange={(e) => onChange(e.target.value)} className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl p-2.5 text-sm font-arabic-body" />
             )}
         </div>
     );

@@ -7,6 +7,7 @@ import { loginUrlFor } from "@/lib/guestGate";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import { useState, useRef, useEffect, lazy, Suspense } from "react";
 import api from "@/lib/api";
+import { fetchSuggestions } from "@/lib/searchSuggest";
 import { magneticOffsetOf } from "@/lib/chromeMotion";
 import { toast } from "sonner";
 // Search-suggestion highlighting only renders inside the open
@@ -101,13 +102,16 @@ export default function TopBar() {
         const seq = ++suggSeq.current;
         if (q.length < 2) { setAutoSugg([]); return; }
         suggDebounce.current = setTimeout(async () => {
-            try {
-                const r = await api.get("/search/suggest", { params: { q, limit: 8 } });
-                if (seq === suggSeq.current) setAutoSugg(normAutoSugg(r.data));
-            } catch (e) { if (seq === suggSeq.current) setAutoSugg([]); }
+            // Abort + prefix session cache + retry:false + 429
+            // cooldown live in searchSuggest.js; null keeps the
+            // previous list instead of flickering to empty.
+            const data = await fetchSuggestions(api, q, { lang });
+            if (data != null && seq === suggSeq.current) {
+                setAutoSugg(normAutoSugg(data));
+            }
         }, 180);
         return () => { if (suggDebounce.current) clearTimeout(suggDebounce.current); };
-    }, [searchVal]);
+    }, [searchVal, lang]);
 
     // Static placeholder (owner report 2027-01-01): rotating hints
     // read as flicker/pulse on the search screen. One stable label.
@@ -183,7 +187,9 @@ export default function TopBar() {
         if (!query || submitRef.current) return;
         submitRef.current = true;
         setTimeout(() => { submitRef.current = false; }, 800);
-        try { await api.post("/search/log", { query }); } catch (e) { /* silent */ }
+        // No pre-log here: the search page logs the settled search
+        // once (searchLog.js). Logging in both places double-counted
+        // every TopBar search.
         setShowSugg(false);
         nav(`/search?q=${encodeURIComponent(query)}`);
     };
