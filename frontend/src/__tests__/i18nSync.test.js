@@ -57,6 +57,27 @@ describe("i18n sync: web tr()/t() coverage", () => {
   });
 });
 
+describe("canonical table and runtime chunks cannot drift", () => {
+  // A plain-string canonical entry (robots.txt note) plus four
+  // chunk-only improvements left split_translations --check and
+  // check_i18n_coverage red while runtime silently used chunks.
+  test("every canonical entry is a 5-language map equal to chunks", () => {
+    const drift = [];
+    for (const [key, entry] of Object.entries(canon)) {
+      if (!entry || typeof entry !== "object") { drift.push(`${key}: not a language map`); continue; }
+      for (const [lang, chunk] of Object.entries(CHUNKS)) {
+        if (entry[lang] !== chunk[key]) drift.push(`${key} ${lang}`);
+      }
+    }
+    for (const [lang, chunk] of Object.entries(CHUNKS)) {
+      for (const key of Object.keys(chunk)) {
+        if (!canon[key]) drift.push(`${key} extra in ${lang}`);
+      }
+    }
+    expect(drift).toEqual([]);
+  });
+});
+
 describe("formerly hardcoded labels go through tr()", () => {
   const read = (rel) => fs.readFileSync(path.join(SRC, rel), "utf8");
   test("admin option labels", () => {
