@@ -19,6 +19,7 @@
 // classifieds only: chat, calls and auctions record intent between
 // the two parties; no payment, escrow, shipping or guarantee is
 // added or implied.
+import { DEMO_LISTING_CODE, isDemoListing } from './demo-guard.ts';
 import { errorBody } from './logic.mjs';
 import { minorToMajor } from './currency.mjs';
 import type { Env } from './env.ts';
@@ -1937,6 +1938,12 @@ async function startCallImpl(
   if (loaded === 'invalid_create') return err(400, 'create_invalid');
   if (!loaded) return notFound('conversation');
   if (!participantOf(loaded.participants, ctx.actorId)) return notFound('conversation');
+  // Sample listings: chat allowed, phone/call refused (deepest
+  // point, so HTTP voice + masked-call + WS all share the law).
+  if (await isDemoListing(ctx.db, ctx.country,
+    input.listingId ?? loaded.convo.listing_id)) {
+    return err(403, DEMO_LISTING_CODE);
+  }
   const other = loaded.participants.find((p) => p.user_id !== ctx.actorId);
   if (!other) return err(409, 'no_call_peer');
 
@@ -2522,6 +2529,10 @@ async function placeBidImpl(
   if (replay) {
     return recordBid(ctx, auction, { ...input, kind: 'bid' });
   }
+  // No bidding on a sample listing, even if an auction row exists.
+  if (await isDemoListing(ctx.db, ctx.country, ctx.listingId)) {
+    return err(403, DEMO_LISTING_CODE);
+  }
   if (auction.seller_id === ctx.actorId) return err(403, 'seller_cannot_bid');
   const gate = await auctionBidGate(ctx, auction);
   if (gate) return gate;
@@ -2567,6 +2578,9 @@ async function buyNowImpl(
     'SELECT id FROM bids WHERE bidder_id = ? AND client_bid_id = ?',
   ).bind(ctx.actorId, input.clientBidId).first<{ id: string }>();
   if (!replay) {
+    if (await isDemoListing(ctx.db, ctx.country, ctx.listingId)) {
+      return err(403, DEMO_LISTING_CODE);
+    }
     if (auction.seller_id === ctx.actorId) return err(403, 'seller_cannot_bid');
     const gate = await auctionBidGate(ctx, auction);
     if (gate) return gate;

@@ -26,6 +26,7 @@
 // the single owner of follower-offer/offer-to-interested/
 // deal-confirmation/deal-receipt (group C duplicates removed).
 import { applyAdminMfaDowngrade } from './admin-gate.ts';
+import { DEMO_LISTING_CODE, isDemoListing } from './demo-guard.ts';
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
@@ -829,6 +830,10 @@ async function createOffer(actor: Actor, listingId: string, body: Body): Promise
   if (cid === 'invalid') return invalid('client_offer_id_invalid');
   const listing = await loadListing(actor, listingId);
   if (!listing || listing.status !== 'active') return notFound('listing');
+  // Sample listings take chat, never offers.
+  if (await isDemoListing(actor.db, actor.country, listingId)) {
+    return err(403, DEMO_LISTING_CODE);
+  }
   if (listing.seller_id === actor.user.id) return err(400, 'own_listing_offer');
   const mode = listingMode(listing);
   if (mode === 'barter') return err(409, 'barter_listing_offer');
@@ -1326,6 +1331,10 @@ async function decideOffer(actor: Actor, offerId: string, body: Body): Promise<R
   } else if (offer.status === 'countered' && isSeller) {
     return err(403, 'buyer_decides_counter_offer');
   }
+  if ((action === 'accept' || action === 'counter') &&
+      await isDemoListing(actor.db, actor.country, offer.listing_id)) {
+    return err(403, DEMO_LISTING_CODE);
+  }
   if (action === 'accept') {
     return acceptOfferAtomic(actor, offer, body, message, cid, now);
   }
@@ -1453,6 +1462,9 @@ export async function sweepOfferExpiry(
 async function setHaggleRule(actor: Actor, listingId: string, body: Body): Promise<Response> {
   const listing = await loadListing(actor, listingId);
   if (!listing || listing.seller_id !== actor.user.id) return notFound('listing');
+  if (await isDemoListing(actor.db, actor.country, listingId)) {
+    return err(403, DEMO_LISTING_CODE);
+  }
   if (listingMode(listing) !== 'standard' || listing.price_minor === null
     || listing.price_minor <= 0) return err(409, 'haggle_requires_priced_standard_listing');
   if (!['active', 'paused'].includes(listing.status)) return err(409, 'listing_not_active');
@@ -1531,6 +1543,9 @@ async function offerToInterested(actor: Actor, listingId: string, body: Body): P
   const listing = await loadListing(actor, listingId);
   if (!listing || listing.seller_id !== actor.user.id || listing.status !== 'active') {
     return notFound('listing');
+  }
+  if (await isDemoListing(actor.db, actor.country, listingId)) {
+    return err(403, DEMO_LISTING_CODE);
   }
   if (listingMode(listing) !== 'standard') return err(409, 'seller_offer_standard_only');
   if (listing.price_minor === null || listing.price_minor <= 0) {
@@ -1627,6 +1642,9 @@ async function followerOffer(actor: Actor, listingId: string, body: Body): Promi
   const listing = await loadListing(actor, listingId);
   if (!listing || listing.seller_id !== actor.user.id || listing.status !== 'active') {
     return notFound('listing');
+  }
+  if (await isDemoListing(actor.db, actor.country, listingId)) {
+    return err(403, DEMO_LISTING_CODE);
   }
   const pctRaw = body.discount_pct;
   const hours = intIn(body.hours, 1, 168, 24);
@@ -1855,6 +1873,9 @@ async function proposeViewing(actor: Actor, body: Body): Promise<Response> {
   if (placeName.length < 3 || placeName.length > 120) return invalid('place_name_invalid');
   if (noteRaw.length > 500) return invalid('note_too_long');
   if (cid === 'invalid') return invalid('client_viewing_id_invalid');
+  if (await isDemoListing(actor.db, actor.country, listingId)) {
+    return err(403, DEMO_LISTING_CODE);
+  }
   const proposedRaw = body.proposed_at;
   const proposedAt = typeof proposedRaw === 'number' &&
       Number.isInteger(proposedRaw)
@@ -2219,6 +2240,9 @@ async function createDealConfirmation(actor: Actor, listingId: string,
   if (cleanId(counterpartyId, 120) === null) return invalid('counterparty_invalid');
   if (finalMinor === null) return invalid('final_price_invalid');
   if (cid === 'invalid') return invalid('client_deal_id_invalid');
+  if (await isDemoListing(actor.db, actor.country, listingId)) {
+    return err(403, DEMO_LISTING_CODE);
+  }
   if (cid !== null) {
     const replay = await actor.db.prepare(
       'SELECT * FROM deal_confirmations WHERE initiator_id = ? AND client_deal_id = ?',
@@ -2720,6 +2744,9 @@ async function createReceipt(actor: Actor, listingId: string, body: Body): Promi
   if (finalMinor === null) return invalid('receipt_price_invalid');
   if (!RECEIPT_CONDITIONS.includes(condition)) return invalid('receipt_condition_invalid');
   if (cid === 'invalid') return invalid('client_receipt_id_invalid');
+  if (await isDemoListing(actor.db, actor.country, listingId)) {
+    return err(403, DEMO_LISTING_CODE);
+  }
   if (cid !== null) {
     const replay = await actor.db.prepare(
       'SELECT * FROM deal_receipts WHERE initiator_id = ? AND client_receipt_id = ?',

@@ -5,6 +5,8 @@
 // Arabic values are t() keys (canonical table carries x5).
 // Unknown codes resolve to null so callers render nothing invented.
 
+import { isDemoListing } from "./demoListing";
+
 export const QUALITY_GRADE_LABELS = {
     excellent: "جودة ممتازة", // i18n-data: t() key
     good: "جودة جيدة", // i18n-data: t() key
@@ -246,13 +248,14 @@ export function confirmedAvailableAt(listing, now = Date.now()) {
     // Never badge a sold/paused/rejected/expired listing as available,
     // even on raw-stamp fallback payloads (mirrors backend rule). A
     // present-but-malformed status/moderation ("" / ["active"]) fails
-    // closed; only a real boolean true bans/demos the seller, so a
+    // closed; only a real boolean true bans the seller and only a
+    // server-stamped is_demo 1/true demos it (demoListing.js), so a
     // string "false" cannot hide a genuinely available listing.
     const status = fieldOf(listing, "status");
     const moderation = fieldOf(listing, "moderation");
     if (status != null && status !== "active") return null;
     if (moderation != null && moderation !== "approved") return null;
-    if (fieldOf(listing, "seller_banned") === true || fieldOf(listing, "is_demo") === true) return null;
+    if (fieldOf(listing, "seller_banned") === true || isDemoListing(listing)) return null;
     if (typeof now !== "number" || !Number.isFinite(now)) return null;
     let hasStamp = false;
     try { hasStamp = "confirmed_available_at" in listing; } catch (_) { return null; }

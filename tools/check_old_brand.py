@@ -2,7 +2,10 @@
 """Fail when the pre-rename brand returns to runtime surfaces.
 
 Scope: web/mobile/workers/backend runtime code, store metadata, SEO
-data and current ops tooling. Documented exceptions only (see
+data, DB seed files and current ops tooling. DB-stored reference
+text itself is cleaned by migration 0081 (2027-01-01: production
+categories still said the old name in six Gulf countries while
+this guard was green — code-only scanning missed stored data). Documented exceptions only (see
 docs/OLD-BRAND-REMOVAL-AR.md): the real competitor named Haraj in
 comparison/keyword-guard data, the owner-decision bundle id and Expo
 owner, the internal identifier-hash namespace, load-test denylist,
@@ -21,6 +24,7 @@ PATHS = [
     "frontend/src", "frontend/public", "mobile/src", "mobile/App.js",
     "mobile/app.json", "mobile/app.config.deeplinks.js",
     "mobile/store-metadata.json", "workers/src", "workers/loadtest",
+    "workers/seeds",
     "backend", "data/seo", "tools", "scripts",
 ]
 SKIP_PARTS = ("/tests/", "/data/", "locations_data", "__pycache__")

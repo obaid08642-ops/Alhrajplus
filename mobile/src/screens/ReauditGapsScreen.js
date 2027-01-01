@@ -411,16 +411,16 @@ export function ReauditGapsScreen() { const { palette } = useThemeMode(); const 
             ) : null}
             <View style={[s.section, shadowCard]} testID="finance-calc">
                 <Text style={s.title}>{t("حاسبة تمويل توضيحية")}</Text>
-                <TextInput accessibilityLabel={t("السعر")} style={s.input} keyboardType="numeric"
+                <TextInput placeholderTextColor={palette.textMuted} accessibilityLabel={t("السعر")} style={s.input} keyboardType="numeric"
                     placeholder={t("السعر")} value={textOf(field(plainCopyOf(calc), "price"), 30)}
                     onChangeText={(v) => setCalc((prev) => ({ ...plainCopyOf(prev), price: textOf(v, 30) }))} />
-                <TextInput accessibilityLabel={t("الدفعة الأولى")} style={s.input} keyboardType="numeric"
+                <TextInput placeholderTextColor={palette.textMuted} accessibilityLabel={t("الدفعة الأولى")} style={s.input} keyboardType="numeric"
                     placeholder={t("الدفعة الأولى")} value={textOf(field(plainCopyOf(calc), "down_payment"), 30)}
                     onChangeText={(v) => setCalc((prev) => ({ ...plainCopyOf(prev), down_payment: textOf(v, 30) }))} />
-                <TextInput accessibilityLabel={t("عدد الأشهر")} style={s.input} keyboardType="numeric"
+                <TextInput placeholderTextColor={palette.textMuted} accessibilityLabel={t("عدد الأشهر")} style={s.input} keyboardType="numeric"
                     placeholder={t("عدد الأشهر")} value={textOf(field(plainCopyOf(calc), "months"), 30)}
                     onChangeText={(v) => setCalc((prev) => ({ ...plainCopyOf(prev), months: textOf(v, 30) }))} />
-                <TextInput accessibilityLabel={t("النسبة السنوية")} style={s.input} keyboardType="numeric"
+                <TextInput placeholderTextColor={palette.textMuted} accessibilityLabel={t("النسبة السنوية")} style={s.input} keyboardType="numeric"
                     placeholder={t("النسبة السنوية")} value={textOf(field(plainCopyOf(calc), "annual_rate_pct"), 30)}
                     onChangeText={(v) => setCalc((prev) => ({ ...plainCopyOf(prev), annual_rate_pct: textOf(v, 30) }))} />
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("احسب")} style={s.btn} onPress={() => once("runCalc", runCalc)}>
@@ -574,7 +574,7 @@ export function ReauditGapsScreen() { const { palette } = useThemeMode(); const 
                         onPress={() => setAutoReply((prev) => ({ enabled: !field(plainCopyOf(prev), "enabled"), template: textOf(field(plainCopyOf(prev), "template"), 1000) }))}>
                         <Text style={s.body}>{autoReply.enabled ? "✓ " : ""}{t("تفعيل الرد الآلي على سؤال التوفر")}</Text>
                     </TouchableOpacity>
-                    <TextInput accessibilityLabel={t("رد آلي بموافقتك")} style={s.input} multiline value={textOf(field(plainCopyOf(autoReply), "template"), 1000)}
+                    <TextInput placeholderTextColor={palette.textMuted} accessibilityLabel={t("رد آلي بموافقتك")} style={s.input} multiline value={textOf(field(plainCopyOf(autoReply), "template"), 1000)}
                         placeholder={t("نعم، {title} ما زال متاحًا بسعر {price} في {city}")}
                         onChangeText={(v) => setAutoReply((prev) => ({ enabled: !!field(plainCopyOf(prev), "enabled"), template: textOf(v, 1000) }))} />
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حفظ")} style={s.btn} onPress={() => once("saveAutoReply", saveAutoReply)}><Text style={s.btnText}>{t("حفظ")}</Text></TouchableOpacity>
@@ -586,7 +586,7 @@ export function ReauditGapsScreen() { const { palette } = useThemeMode(); const 
                 <View style={[s.section, shadowCard]} testID="bundle-preset">
                     <Text style={s.title}>{t("خصم حزمة معد مسبقًا")}</Text>
                     {[2, 3, 5].map((n) => (
-                        <TextInput key={n} accessibilityLabel={`${n}+`} style={s.input} keyboardType="numeric"
+                        <TextInput placeholderTextColor={palette.textMuted} key={n} accessibilityLabel={`${n}+`} style={s.input} keyboardType="numeric"
                             placeholder={`${n}+ %`} value={textOf(field(plainCopyOf(tiers), String(n)), 10)}
                             onChangeText={(v) => setTiers((prev) => ({ ...plainCopyOf(prev), [n]: textOf(v, 10) }))} />
                     ))}
@@ -597,7 +597,7 @@ export function ReauditGapsScreen() { const { palette } = useThemeMode(); const 
             {user ? (
                 <View style={[s.section, shadowCard]} testID="collections-create">
                     <Text style={s.title}>{t("مجموعات مشتركة")}</Text>
-                    <TextInput accessibilityLabel={t("مجموعات مشتركة")} style={s.input} value={collectionTitle}
+                    <TextInput placeholderTextColor={palette.textMuted} accessibilityLabel={t("مجموعات مشتركة")} style={s.input} value={collectionTitle}
                         placeholder={t("اسم المجموعة")} onChangeText={(v) => setCollectionTitle(textOf(v, 200))} />
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إنشاء")} style={s.btn} onPress={() => once("createCollection", createCollection)}><Text style={s.btnText}>{t("إنشاء")}</Text></TouchableOpacity>
                 </View>
@@ -605,7 +605,7 @@ export function ReauditGapsScreen() { const { palette } = useThemeMode(); const 
 
             <View style={[s.section, shadowCard]} testID="multi-location">
                 <Text style={s.title}>{t("أدوات البائع والبحث")}</Text>
-                <TextInput accessibilityLabel={t("ابحث عن مدينة...")} style={s.input} value={places}
+                <TextInput placeholderTextColor={palette.textMuted} accessibilityLabel={t("ابحث عن مدينة...")} style={s.input} value={places}
                     placeholder={t("ابحث عن مدينة...")} onChangeText={(v) => setPlaces(textOf(v, 500))} />
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("بحث")} style={s.btn} onPress={() => once("searchPlaces", searchPlaces)}><Text style={s.btnText}>{t("بحث")}</Text></TouchableOpacity>
                 {rowsOf(placeResults).map((i, iIndex) => <Text key={idOf(field(i, "id")) || `place-${iIndex}`} style={s.body}>{textOf(field(i, "title"), 300)}</Text>)}
@@ -613,7 +613,7 @@ export function ReauditGapsScreen() { const { palette } = useThemeMode(); const 
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel="QR" style={s.btn} onPress={() => once("loadSharePack", loadSharePack)}><Text style={s.btnText}>QR</Text></TouchableOpacity>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("جدولة تجديد غدًا")} style={s.btn} onPress={() => once("scheduleRenew", scheduleRenew)}><Text style={s.btnText}>{t("جدولة تجديد غدًا")}</Text></TouchableOpacity>
                 {sharePack ? <Text style={s.body}>{textOf(field(plainCopyOf(sharePack), "qr_payload"), 2000)}</Text> : null}
-                <TextInput accessibilityLabel={t("اسم المعرض أو الوكالة")} placeholder={t("اسم المعرض أو الوكالة")} style={s.input} value={entityName} onChangeText={(v) => setEntityName(textOf(v, 200))} />
+                <TextInput placeholderTextColor={palette.textMuted} accessibilityLabel={t("اسم المعرض أو الوكالة")} placeholder={t("اسم المعرض أو الوكالة")} style={s.input} value={entityName} onChangeText={(v) => setEntityName(textOf(v, 200))} />
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("عرض")} style={s.btn} onPress={() => once("loadEntity", loadEntity)}><Text style={s.btnText}>{t("عرض")}</Text></TouchableOpacity>
                 {entity ? <Text style={s.body}>{textOf(field(plainCopyOf(entity), "name"), 300)}: {numberTextOf(field(plainCopyOf(field(plainCopyOf(entity), "capsule")), "listing_count"))}</Text> : null}
                 {rowsOf(collections).map((c, cIndex) => (

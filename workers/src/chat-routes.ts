@@ -15,6 +15,7 @@
 // Object; this file never writes those tables directly. List/search/
 // star/block/privacy reads+writes are single-row and stay here.
 import { applyAdminMfaDowngrade } from './admin-gate.ts';
+import { DEMO_LISTING_CODE, isDemoListing } from './demo-guard.ts';
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { minorToMajor } from './currency.mjs';
@@ -2371,6 +2372,10 @@ async function handleCreateAuction(
   if (listing.seller_id !== actor.user.id) {
     return errorJson(403, 'not_listing_seller', 'not_listing_seller');
   }
+  // Sample listings never get an auction (no bidding on a demo).
+  if (await isDemoListing(actor.db, actor.user.country_code, listingId)) {
+    return errorJson(403, DEMO_LISTING_CODE, DEMO_LISTING_CODE);
+  }
   // Active listings go live; pending_review listings get a scheduled
   // auction that sweepAuction activates on approval (window shifts,
   // so moderation never eats the duration). Anything else is refused.
@@ -2654,6 +2659,11 @@ async function handleAuctionLifecycle(
   ).bind(listingId, country).first());
   if (!listing || listing.seller_id !== actor.user.id) {
     return notFound('listing');
+  }
+  // Relist clones into a fresh real listing + auction; a demo must
+  // not launder itself into a biddable real listing that way.
+  if (await isDemoListing(actor.db, country, listingId)) {
+    return errorJson(403, DEMO_LISTING_CODE, DEMO_LISTING_CODE);
   }
   const parsed = parseAuctionTerms(
     { auction: body }, {}, now, auction.start_price_minor,
@@ -2963,6 +2973,10 @@ async function handleMaskedCall(
   }
   if (listing.seller_id === actor.user.id) {
     return errorJson(400, 'cannot_call_self', 'cannot_call_self');
+  }
+  // Sample listings: chat messages allowed, phone/call not.
+  if (await isDemoListing(actor.db, actor.user.country_code, listingId)) {
+    return errorJson(403, DEMO_LISTING_CODE, DEMO_LISTING_CODE);
   }
   if (listing.contact_hidden === 1 || listing.show_phone === 0) {
     return errorJson(403, 'seller_contact_hidden', 'seller_contact_hidden');

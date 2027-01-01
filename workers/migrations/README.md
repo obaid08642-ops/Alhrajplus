@@ -1,8 +1,8 @@
 # D1 migrations — numbering decision (2026-12-23)
 
 > **Current state (2027-01-01, main 9daee3a1 + this slice):**
-> migrations run 0001–0080; duplicate prefixes 0002/0027/0050 are
-> frozen historical names — see below. Next free number is `0081`
+> migrations run 0001–0081; duplicate prefixes 0002/0027/0050 are
+> frozen historical names — see below. Next free number is `0082`
 > (`tools/check_migration_numbers.py` is the authority).
 > `0080_taxonomy_options.sql` seeds DB-stored picker options
 > (taxonomy_option_sets/taxonomy_options, country-isolated) and is
@@ -10,6 +10,11 @@
 > — regenerate, do not hand-edit seed rows. Apply before deploying
 > code that reads the tables; the API falls back to embedded
 > catalogs (source='fallback') on a pre-0080 D1.
+> `0081_old_brand_db_cleanup.sql` rewrites DB-stored platform text
+> (categories slug='all' becomes «كل الفئات» / All categories in all
+> seven countries; six Gulf rows still carried the pre-rename name
+> live, EG said «كل الإعلانات») — apply staging then production, verify
+> /api/meta/categories for all seven countries afterwards.
 > The 2026-12-23 snapshot below is history, not current state: in
 > particular `0029_gap_routes.sql` exists, and the old "renumber
 > 0050_retention to 0051" correction plan is VOID — 0051 is

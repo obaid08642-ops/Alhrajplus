@@ -236,7 +236,7 @@ export function MyCarsScreen(props) { const { palette } = useThemeMode(); const 
                     {Object.entries(DOC_LABELS).map(([key, label]) => (
                         <View key={key} style={styles.row}>
                             <Text style={styles.line}>{t(label)} — {t("تاريخ الانتهاء")}</Text>
-                            <TextInput accessibilityLabel={t(label)} style={styles.input} placeholder="YYYY-MM-DD"
+                            <TextInput placeholderTextColor={palette.textMuted} accessibilityLabel={t(label)} style={styles.input} placeholder="YYYY-MM-DD"
                                 value={docExpiry[`${car.id}:${key}`] ?? (car.documents[key]?.expiry || "")}
                                 onChangeText={(v) => onDocExpiryChange(car.id, key, v)} />
                         </View>
@@ -266,7 +266,7 @@ export function MyCarsScreen(props) { const { palette } = useThemeMode(); const 
                         </View>
                     ))}
                     <View style={styles.row}>
-                        <TextInput accessibilityLabel={recordPlaceholder} style={[styles.input, { flex: 1 }]}
+                        <TextInput placeholderTextColor={palette.textMuted} accessibilityLabel={recordPlaceholder} style={[styles.input, { flex: 1 }]}
                             placeholder={recordPlaceholder}
                             value={recordTitle[String(car.id)] || ""}
                             onChangeText={(v) => onRecordTitleChange(car.id, v)} />
@@ -315,11 +315,11 @@ export function MyCarsScreen(props) { const { palette } = useThemeMode(); const 
                     options={yearOptions} selectedKey={form.year}
                     valueLabel={form.year}
                     onChange={(o) => onFormChange("year", o.key)} />
-                <TextInput accessibilityLabel={t("الممشى الحالي (كم)")} style={styles.input}
+                <TextInput placeholderTextColor={palette.textMuted} accessibilityLabel={t("الممشى الحالي (كم)")} style={styles.input}
                     placeholder={t("الممشى الحالي (كم)")} keyboardType="numeric"
                     value={form.mileage_km}
                     onChangeText={(v) => onFormChange("mileage_km", v.replace(/[^0-9]/g, ""))} />
-                <TextInput accessibilityLabel={t("رقم اللوحة (خاص، لا يظهر أبدًا)")} style={styles.input}
+                <TextInput placeholderTextColor={palette.textMuted} accessibilityLabel={t("رقم اللوحة (خاص، لا يظهر أبدًا)")} style={styles.input}
                     placeholder={t("رقم اللوحة (خاص، لا يظهر أبدًا)")}
                     value={form.plate}
                     onChangeText={(v) => onFormChange("plate", v)} />
