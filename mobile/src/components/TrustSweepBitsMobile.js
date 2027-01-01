@@ -307,7 +307,7 @@ export function PossessionActionMobile({ listing }) { const { palette } = useThe
                         <Text style={s.label}>{t("رابط الصورة")}</Text>
                         <TextInput placeholderTextColor={palette.textMuted} value={photoUrl}
                             onChangeText={(v) => setPhotoUrl(textOf(v, 2000))}
-                            placeholder="https://…"
+                            placeholder="https://…" accessibilityLabel={t("رابط الصورة")}
                             autoCapitalize="none" style={s.input} maxLength={2000} />
                     </View>
                 )}
@@ -362,11 +362,11 @@ export function OfferToInterestedActionMobile({ listing }) { const { palette } =
                     {t("يصل العرض فقط لمن فضّل إعلانك أو تابعه أو قدّم عرضًا عليه في دولتك — ليس إعلانًا عامًا. الدفع خارج المنصة.")}
                 </Text>
                 <Text style={s.label}>{t("نسبة الخصم ٪")}</Text>
-                <TextInput keyboardType="numeric" value={percent}
+                <TextInput keyboardType="numeric" value={percent} accessibilityLabel={t("نسبة الخصم ٪")}
                     onChangeText={(v) => setPercent(textOf(v, 2000))} style={s.input} maxLength={2000} />
                 <Text style={s.label}>
                     {t("رسالة للمهتمين (اختياري — دون بيانات تواصل)")}</Text>
-                <TextInput value={message} maxLength={500}
+                <TextInput value={message} maxLength={500} accessibilityLabel={t("رسالة للمهتمين (اختياري — دون بيانات تواصل)")}
                     onChangeText={(v) => setMessage(textOf(v, 2000))} style={s.input} />
             </ActionModal>
         </>
@@ -399,7 +399,7 @@ export function MinOfferFieldMobile({ form, setForm }) { const { palette } = use
             <TextInput placeholderTextColor={palette.textMuted} keyboardType="numeric"
                 value={formRec.min_offer_amount != null
                     ? textOf(formRec.min_offer_amount, 20) : ""}
-                placeholder={t("العروض الأقل تُرفض تلقائيًا")}
+                placeholder={t("العروض الأقل تُرفض تلقائيًا")} accessibilityLabel={t("الحد الأدنى للعروض (اختياري)")}
                 onChangeText={(v) => updateForm((f) => ({ ...recOf(f), min_offer_amount: textOf(v, 20) }))} style={s.input} maxLength={2000} />
             <Text style={s.label}>{t("ظهور الحد الأدنى")}</Text>
             <View style={s.chipsRow}>

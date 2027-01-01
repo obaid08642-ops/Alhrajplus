@@ -6,7 +6,7 @@ import { useI18n } from "@/contexts/I18nContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { APPLICATION_STATUS } from "@/components/jobs/JobSections";
 import EmployerProfilePanel from "@/components/jobs/EmployerProfilePanel";
-import { Icon } from "../components/ui";
+import { Icon, Skeleton } from "../components/ui";
 import { toast } from "sonner";
 
 /**
@@ -209,7 +209,7 @@ export default function MyApplicationsPage() {
     // Guest gate (defect-hunt 2026-12-31): mobile already gates this
     // screen; web fired /users/me/* as guest and showed a load error
     // plus "you have not applied yet" at the same time.
-    if (authLoading) return <main className="max-w-5xl mx-auto px-3 sm:px-6 py-20 text-center text-[var(--text-muted)] font-arabic-body" role="status">{tr("جاري التحميل...")}</main>;
+    if (authLoading) return <main className="max-w-5xl mx-auto px-3 sm:px-6 py-6" role="status" aria-label={tr("جاري التحميل...")} data-testid="my-applications-skeleton"><Skeleton variant="list" lines={5} /></main>;
     if (!user) return (
         <main className="max-w-xl mx-auto px-4 py-16 text-center font-arabic-body" data-testid="my-applications-guest">
             <Icon name="briefcase" className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" />
@@ -219,7 +219,7 @@ export default function MyApplicationsPage() {
         </main>
     );
     return (
-        <main className="max-w-5xl mx-auto px-3 sm:px-6 py-5 pb-28">
+        <main className="max-w-5xl mx-auto px-3 sm:px-6 py-5 pb-6">
             <div className="flex items-center justify-between gap-3 mb-5">
                 <div className="flex items-center gap-3">
                     <div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary-text)] flex items-center justify-center">

@@ -243,6 +243,21 @@ export function parseDeepLink(rawUrl, ownHosts = []) {
   return { ok: false, reason: "unknown_path" };
 }
 
+// Cold-start deep link state must carry Main UNDER the linked
+// screen: a single-route state traps Android hardware/gesture back
+// (it exits the app) even though the header back button lands on
+// Main. With the underlay, every back path pops to the tabs.
+export function withMainUnderlay(state) {
+  if (!state || typeof state !== "object" || !Array.isArray(state.routes)
+      || state.routes.length === 0) return state;
+  const first = state.routes[0];
+  if (!first || typeof first !== "object" || first.name === "Main") return state;
+  const index = Number.isSafeInteger(state.index)
+    && state.index >= 0 && state.index < state.routes.length
+    ? state.index + 1 : state.routes.length;
+  return { ...state, index, routes: [{ name: "Main" }, ...state.routes] };
+}
+
 // Canonical share/deep link for a listing: country-prefixed web URL
 // (opens the app via App Links/Universal Links when installed, the web
 // listing page otherwise) + the custom-scheme twin.

@@ -11,6 +11,7 @@ import api from "../api";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
 import { useThemeMode } from "../ThemeContext";
+import { toLatinDigits } from "../latinDigits";
 
 const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const clean = (v, max = 300) => (typeof v === "string"
@@ -18,7 +19,9 @@ const clean = (v, max = 300) => (typeof v === "string"
     : "");
 const listOf = (v, max) => (Array.isArray(v) ? v.slice(0, max).filter(isRecord) : []);
 const numOrNull = (v) => {
-    const n = Number(v);
+    // Arabic-Indic digits typed on an Arabic keyboard must not
+    // silently drop the filter (Number("٦٠") is NaN).
+    const n = Number(toLatinDigits(String(v ?? "")).replace(/,/g, ""));
     return v !== "" && v !== null && v !== undefined && Number.isFinite(n) && n >= 0
         ? Math.round(n) : null;
 };
@@ -32,6 +35,7 @@ export default function BuyingAgentScreen({ navigation }) {
     const [parsed, setParsed] = useState(null);
     const [filters, setFilters] = useState(null);
     const [results, setResults] = useState([]);
+    const [searched, setSearched] = useState(false);
     const [selected, setSelected] = useState([]);
     const [comparison, setComparison] = useState([]);
     const [sectorPanel, setSectorPanel] = useState(null);
@@ -60,7 +64,7 @@ export default function BuyingAgentScreen({ navigation }) {
             { text: text.trim(), country_code: country || undefined });
         if (!isRecord(data) || !isRecord(data.filters)) throw new Error("bad");
         setParsed(data); setFilters({ ...data.filters });
-        setResults([]); setSelected([]); setComparison([]); setDraft("");
+        setResults([]); setSearched(false); setSelected([]); setComparison([]); setDraft("");
         const sector = clean(data.sector, 32);
         if (["cars", "jobs", "realestate"].includes(sector)) {
             const panel = await api.get(`/ai/buying-agent/sectors/${sector}`,
@@ -85,7 +89,7 @@ export default function BuyingAgentScreen({ navigation }) {
         const params = isRecord(data?.search_params)
             ? { ...data.search_params, limit: 24 } : { limit: 24 };
         const res = await api.get("/listings", { params });
-        setResults(listOf(res.data?.items, 24));
+        setResults(listOf(res.data?.items, 24)); setSearched(true);
         setSelected([]); setComparison([]);
     });
 
@@ -114,7 +118,7 @@ export default function BuyingAgentScreen({ navigation }) {
     const field = (label, key, keyboard = "numeric") => (
         <View style={s.field}>
             <Text style={s.label}>{label}</Text>
-            <TextInput style={s.input} keyboardType={keyboard}
+            <TextInput style={s.input} keyboardType={keyboard} accessibilityLabel={label}
                 value={filters?.[key] === null || filters?.[key] === undefined
                     ? "" : String(filters[key])}
                 onChangeText={(v) => setF(key, v)} />
@@ -128,12 +132,14 @@ export default function BuyingAgentScreen({ navigation }) {
             <Text style={s.note} testID="buying-agent-disclosure">{disclosureText}</Text>
             <Text style={s.label}>{t("صف ما تبحث عنه بكلماتك")}</Text>
             <TextInput style={[s.input, s.multiline]} multiline maxLength={500}
+                accessibilityLabel={t("صف ما تبحث عنه بكلماتك")}
                 value={text} onChangeText={setText}
                 placeholder={t("مثال: سيارة موديل 2020 فأحدث تحت 60 ألف في الرياض")}
                 placeholderTextColor={palette.textMuted} />
-            <TouchableOpacity style={s.primary} onPress={parse}
-                disabled={busy || !text.trim()} accessibilityRole="button">
-                {busy ? <ActivityIndicator color={palette.onMedia} />
+            <TouchableOpacity style={[s.primary, (busy || !text.trim()) && { opacity: 0.55 }]} onPress={parse}
+                disabled={busy || !text.trim()} accessibilityRole="button"
+                accessibilityState={{ disabled: busy || !text.trim(), busy }}>
+                {busy ? <ActivityIndicator color={palette.onPrimary} />
                     : <Text style={s.primaryText}>{t("حوّل الوصف إلى فلاتر")}</Text>}
             </TouchableOpacity>
             {!!error && <Text style={s.error}>{error}</Text>}
@@ -149,6 +155,7 @@ export default function BuyingAgentScreen({ navigation }) {
                     <View style={s.field}>
                         <Text style={s.label}>{t("بحث")}</Text>
                         <TextInput style={s.input} value={clean(filters.q, 200)}
+                            accessibilityLabel={t("بحث")}
                             onChangeText={(v) => setF("q", v)} />
                     </View>
                     {field(t("أقل سعر"), "min_price")}
@@ -202,6 +209,13 @@ export default function BuyingAgentScreen({ navigation }) {
                 </View>
             )}
 
+            {searched && results.length === 0 && !busy && (
+                <View style={s.card} testID="buying-agent-empty">
+                    <Text accessibilityLiveRegion="polite" style={s.body}>
+                        {t("لا توجد إعلانات مطابقة لهذه الفلاتر. وسّع السعر أو غيّر المدينة ثم ابحث مجددًا.")}
+                    </Text>
+                </View>
+            )}
             {results.length > 0 && (
                 <View testID="buying-agent-results">
                     <Text style={s.cardTitle}>{t("نتائج البحث")}</Text>
@@ -211,6 +225,8 @@ export default function BuyingAgentScreen({ navigation }) {
                         return (
                             <View key={id} style={s.card}>
                                 <TouchableOpacity accessibilityRole="button"
+                                    accessibilityLabel={clean(item.title, 160)}
+                                    style={{ minHeight: 48, justifyContent: "center" }}
                                     onPress={() => navigation?.navigate?.("ListingDetail", { id })}>
                                     <Text style={s.resultTitle}>{clean(item.title, 160)}</Text>
                                 </TouchableOpacity>
@@ -235,8 +251,9 @@ export default function BuyingAgentScreen({ navigation }) {
                             </View>
                         );
                     })}
-                    <TouchableOpacity style={s.primary} onPress={compare}
-                        disabled={busy || selected.length < 2} accessibilityRole="button">
+                    <TouchableOpacity style={[s.primary, (busy || selected.length < 2) && { opacity: 0.55 }]} onPress={compare}
+                        disabled={busy || selected.length < 2} accessibilityRole="button"
+                        accessibilityState={{ disabled: busy || selected.length < 2, busy }}>
                         <Text style={s.primaryText}>{t("مقارنة إعلانات")}</Text>
                     </TouchableOpacity>
                 </View>
@@ -262,6 +279,7 @@ export default function BuyingAgentScreen({ navigation }) {
                 <View testID="buying-agent-draft">
                     <Text style={s.label}>{t("مسودة رسالة — لن تُرسل تلقائيًا")}</Text>
                     <TextInput style={[s.input, s.multiline]} multiline maxLength={2000}
+                    accessibilityLabel={t("مسودة رسالة — لن تُرسل تلقائيًا")}
                         value={draft} onChangeText={setDraft} />
                 </View>
             )}
@@ -290,7 +308,7 @@ const makeStyles = (palette) => StyleSheet.create({
         alignItems: "center", backgroundColor: palette.primary, minHeight: 48,
         justifyContent: "center",
     },
-    primaryText: { color: palette.onMedia, fontWeight: "700", fontSize: 14 },
+    primaryText: { color: palette.onPrimary, fontWeight: "700", fontSize: 14 },
     error: { marginTop: 10, fontSize: 14, color: palette.warning || palette.textMuted },
     card: {
         marginTop: 16, padding: 14, borderRadius: 18,

@@ -308,7 +308,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     },
     identity: { flex: 1, minWidth: 0 },
     name: { color: palette.onMedia, fontSize: 20, fontWeight: "700" },
-    status: { color: palette.borderStrong, fontSize: 14, marginTop: 2 },
+    status: { color: palette.onMedia, opacity: 0.8, fontSize: 14, marginTop: 2 },
     badges: { alignItems: "flex-end", gap: 6 },
     badge: {
         flexDirection: "row", alignItems: "center", gap: 5,
@@ -326,7 +326,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     },
     turnNote: {
         position: "absolute", top: 186, left: 20, right: 140, zIndex: 10,
-        backgroundColor: palette.mediaOverlay, color: palette.warningBg,
+        backgroundColor: palette.mediaOverlay, color: palette.lime,
         borderRadius: 12, paddingHorizontal: 10, paddingVertical: 7, fontSize: 12,
     },
     dockWrap: {
@@ -352,8 +352,8 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     dockDisabled: { opacity: 0.38 },
     dockPressed: { transform: [{ scale: 0.94 }] },
     dockLabel: { color: palette.onMedia, fontSize: 12, fontWeight: "700", maxWidth: 54 },
-    dockLabelActive: { color: palette.brandBlack },
+    dockLabelActive: { color: palette.onBubbleOwn },
     effectsNote: {
-        color: palette.textMuted, fontSize: 12, textAlign: "center", marginTop: 9,
+        color: palette.onMedia, opacity: 0.8, fontSize: 12, textAlign: "center", marginTop: 9,
     },
 });

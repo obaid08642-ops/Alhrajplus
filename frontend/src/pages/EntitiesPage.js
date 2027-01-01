@@ -11,6 +11,7 @@ import { ENTITY_KIND_LABELS } from "@/lib/freeGrowth";
 import { fill } from "@/lib/earnedCoins";
 import { resolvePageCountry } from "@/lib/countryCode";
 import { PageSEO } from "@/components/SEO";
+import { Skeleton } from "@/components/ui";
 
 // S32b (U-082): free showroom/agency/store entities. No
 // subscription, no fee, no coins — creation, members and the
@@ -212,7 +213,7 @@ export function EntityPage() {
             </div>
         </main>
     );
-    if (!entity) return <main className="max-w-4xl mx-auto px-4 py-10 font-arabic-body text-[var(--text-muted)]">{tr("جاري التحميل...")}</main>;
+    if (!entity) return <main className="max-w-6xl mx-auto px-3 sm:px-6 py-6" role="status" aria-label={tr("جاري التحميل...")} data-testid="entity-skeleton"><Skeleton variant="list" lines={5} /></main>;
 
     const isMember = user && (entity.members || []).some((m) => m.user_id === user.id);
     const isOwner = user && entity.owner_id === user.id;

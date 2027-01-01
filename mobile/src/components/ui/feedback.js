@@ -18,6 +18,7 @@ import {
     subscribeFeedback, dismissToast, pressDialogButton, dismissDialog,
 } from "../../feedbackStore";
 import { Icon } from "./Icon";
+import { tabBarClearanceOf } from "../../motionMath";
 
 const SPRING = { damping: 22, stiffness: 240, mass: 0.9, useNativeDriver: false };
 
@@ -235,7 +236,7 @@ export function ToastViewport({ toasts = [], onDismiss }) {
     return (
         <View pointerEvents="box-none" style={{
             position: "absolute", start: 16, end: 16,
-            bottom: 16 + insets.bottom, alignItems: "center", gap: 8,
+            bottom: tabBarClearanceOf(insets.bottom), alignItems: "center", gap: 8,
             zIndex: 120,
         }}>
             {toasts.map((t) => (

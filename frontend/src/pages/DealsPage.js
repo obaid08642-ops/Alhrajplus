@@ -105,7 +105,7 @@ export default function DealsPage() {
         ? country.trim().toLowerCase() : "";
     const sortedDeals = deals;
     return (
-        <div className="max-w-7xl mx-auto px-[14px] sm:px-6 py-4 pb-28">
+        <div className="max-w-7xl mx-auto px-[14px] sm:px-6 py-4 pb-6">
             <PageSEO title={tr("صفقات اليوم")}
                 description={tr("أفضل الأسعار تحت متوسط السوق — صفقات اليوم على شاري، بيع وشراء مباشر بدون وسيط")}
                 path={cc ? `/${cc}/deals` : "/deals"}

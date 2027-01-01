@@ -95,7 +95,7 @@ export function ChatSafetyNoteMobile() { const { palette } = useThemeMode();
   const t = safeTOf(useI18nOf());
   return (
     <View testID="chat-payment-safety-note" style={{ marginHorizontal: 12, marginTop: 8, borderWidth: 1, borderColor: palette.warning, backgroundColor: palette.primaryTintBg, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 }}>
-      <Text style={{ color: palette.warning, fontSize: 12, lineHeight: 16, fontWeight: "700", textAlign: "right" }}>{t("تنبيه أمان: شاري بيع مباشر فقط — لا تدفع عربونًا ولا تفتح روابط دفع أو أكواد QR يرسلها البائع، وقابل البائع وافحص السلعة قبل أي دفع.")}</Text>
+      <Text style={{ color: palette.warning, fontSize: 12, lineHeight: 16, fontWeight: "700", textAlign: "auto" }}>{t("تنبيه أمان: شاري بيع مباشر فقط — لا تدفع عربونًا ولا تفتح روابط دفع أو أكواد QR يرسلها البائع، وقابل البائع وافحص السلعة قبل أي دفع.")}</Text>
     </View>
   );
 }
@@ -191,8 +191,8 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderColor: palette.primaryTintBg,
     backgroundColor: palette.warningBg,
   },
-  title: { fontSize: 14, fontWeight: "700", color: palette.warning, textAlign: "right" },
-  body: { fontSize: 12, color: palette.textMuted, marginTop: 2, textAlign: "right" },
+  title: { fontSize: 14, fontWeight: "700", color: palette.warning, textAlign: "auto" },
+  body: { fontSize: 12, color: palette.textMuted, marginTop: 2, textAlign: "auto" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
   chip: {
     fontSize: 12, fontWeight: "700", color: palette.warning,
@@ -206,7 +206,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     backgroundColor: palette.danger, borderRadius: 999,
     paddingHorizontal: 12, paddingVertical: 6,
   },
-  reportText: { color: palette.onMedia, fontSize: 12, fontWeight: "700" },
+  reportText: { color: palette.onDanger, fontSize: 12, fontWeight: "700" },
   link: { color: palette.warning, fontSize: 12, fontWeight: "700", textDecorationLine: "underline" },
 });
 

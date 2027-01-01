@@ -219,7 +219,7 @@ export default function FreeSectionPage() {
 function PledgeDialog({ pledge, setPledge, busy, onConfirm, onClose }) {
     const trapRef = useFocusTrap(onClose);
     return (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--overlay)] p-4">
+        <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-[var(--overlay)] p-4">
             <div ref={trapRef} role="dialog" aria-modal="true" aria-label={tr("طلب عطاء")}
                 className="shaary-sheet-enter bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl p-5 max-w-md w-full">
                 <h2 className="font-arabic font-black text-[var(--text)]">{tr("طلب عطاء")}</h2>

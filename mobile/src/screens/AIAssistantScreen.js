@@ -200,10 +200,10 @@ export default function AIAssistantScreen(props) {
                             <Text style={styles.supportBtnText}>{t("الدعم البشري")}</Text>
                         </Pressable>
                     <TouchableOpacity accessibilityRole="button" onPress={openHistory} style={styles.resetBtn} testID="ai-history-btn" accessibilityLabel={historyTitleText}>
-                            <History size={16} color={palette.onMedia} />
+                            <History size={16} color={palette.onPrimary} />
                         </TouchableOpacity>
                     {messages.length > 0 && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("محادثة جديدة")} onPress={reset} style={styles.resetBtn} testID="ai-reset-btn">
-                            <RotateCcw size={16} color={palette.onMedia} />
+                            <RotateCcw size={16} color={palette.onPrimary} />
                         </TouchableOpacity>}
                 </View>
             </View>
@@ -228,7 +228,7 @@ export default function AIAssistantScreen(props) {
       }]}>
                                 <View style={[styles.bubble, isUser ? styles.userBubble : styles.botBubble]}>
                                     <Text style={[styles.bubbleText, isUser && {
-            color: palette.onMedia
+            color: palette.onPrimary
           }]}>{item.text}</Text>
                                 </View>
                             </View>;
@@ -262,13 +262,13 @@ export default function AIAssistantScreen(props) {
                         {historyLoading ? <ActivityIndicator color={palette.primary} style={{ padding: 24 }} testID="ai-history-loading" />
                           : historyError ? <View style={{ padding: 16, gap: 10 }}>
                               <Text accessibilityRole="alert" style={{ color: palette.danger, fontSize: 14 }}>{historyError}</Text>
-                              <TouchableOpacity accessibilityRole="button" accessibilityLabel={retryText} onPress={loadServerHistory} testID="ai-history-retry"><Text style={{ color: palette.primary, fontWeight: "900" }}>{retryText}</Text></TouchableOpacity>
+                              <TouchableOpacity accessibilityRole="button" accessibilityLabel={retryText} onPress={loadServerHistory} testID="ai-history-retry"><Text style={{ color: palette.primaryText, fontWeight: "900" }}>{retryText}</Text></TouchableOpacity>
                             </View>
                           : messages.length === 0 ? <Text style={{ color: safeGet(palette,"textMuted"), fontSize: 14, padding: 16 }} testID="ai-history-empty">{t("لا توجد محادثات سابقة مع المساعد")}</Text>
                           : <ScrollView style={{ maxHeight: 380 }}>
                               {messages.map((m, i) => (
                                 <View key={i} style={styles.historyRow} testID={`ai-history-row-${i}`}>
-                                    <Text style={[styles.historyRole, { color: m.role === "user" ? safeColors.primary : safeGet(palette,"textMuted") }]}>{m.role === "user" ? t("أنت") : t("المساعد الذكي")}</Text>
+                                    <Text style={[styles.historyRole, { color: m.role === "user" ? palette.primaryText : safeGet(palette,"textMuted") }]}>{m.role === "user" ? t("أنت") : t("المساعد الذكي")}</Text>
                                     <Text style={[styles.historyText, { color: safeGet(palette,"text") }]} numberOfLines={3}>{m.text}</Text>
                                 </View>
                               ))}
@@ -287,7 +287,7 @@ export default function AIAssistantScreen(props) {
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={sendText} accessibilityState={{disabled:busy||!input.trim(),busy}} onPress={() => send()} testID="ai-send-btn" disabled={busy || !input.trim()} style={[styles.sendBtn, (busy || !input.trim()) && {
         opacity: 0.5
       }]}>
-                    {busy ? <ActivityIndicator color={palette.onMedia} size="small" /> : <Send size={18} color={palette.onMedia} />}
+                    {busy ? <ActivityIndicator color={palette.onPrimary} size="small" /> : <Send size={18} color={palette.onPrimary} />}
                 </TouchableOpacity>
             </View>
         </KeyboardAvoidingView>;
@@ -312,12 +312,12 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     justifyContent: "center"
   },
   headerTitle: {
-    color: palette.onMedia,
+    color: palette.onPrimary,
     fontSize: 16,
     fontWeight: "900"
   },
   headerSub: {
-    color: palette.onMedia,
+    color: palette.onPrimary,
     fontSize: 12,
     marginTop: 1
   },

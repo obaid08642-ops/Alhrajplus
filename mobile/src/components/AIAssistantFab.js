@@ -252,7 +252,7 @@ export default function AIAssistantFab(props = {}) { const { palette } = useThem
     if (hidden) {
         return (
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إظهار المساعد الذكي")} onPress={() => { setHidden(false); persist(() => AsyncStorage.removeItem(HIDDEN_KEY)); }} style={styles.restorePill} testID="ai-fab-restore">
-                    <Sparkles size={16} color={palette.onMedia} />
+                    <Sparkles size={16} color={palette.onPrimary} />
                     <Text style={styles.restorePillText}>{t("إظهار المساعد الذكي")}</Text>
             </TouchableOpacity>
         );
@@ -265,7 +265,7 @@ export default function AIAssistantFab(props = {}) { const { palette } = useThem
             testID="ai-fab-mobile-wrap"
         >
             <View style={styles.fab} accessible accessibilityRole="button" accessibilityLabel={t("فتح المساعد الذكي")} onAccessibilityTap={openAssistant}>
-                <Sparkles size={24} color={palette.onMedia} strokeWidth={2.4} />
+                <Sparkles size={24} color={palette.onPrimary} strokeWidth={2.4} />
                 <View style={styles.aiBadge}><Text style={styles.aiBadgeText}>AI</Text></View>
             </View>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إخفاء المساعد")}
@@ -317,7 +317,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
         alignItems: "center"
     },
     aiBadgeText: {
-        color: palette.onMedia,
+        color: palette.onNotify,
         fontSize: 12,
         fontWeight: "900"
     },
@@ -353,7 +353,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
         zIndex: 1000
     },
     restorePillText: {
-        color: palette.onMedia,
+        color: palette.onPrimary,
         fontWeight: "900",
         fontSize: 12
     }

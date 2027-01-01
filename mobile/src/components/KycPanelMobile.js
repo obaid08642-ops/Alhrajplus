@@ -310,7 +310,7 @@ export default function KycPanelMobile() {
                 accessibilityRole="button" accessibilityLabel={chipLabel}
                 accessibilityState={{ selected: docType === d, disabled: !!busy }}
                 style={[s.chip, docType === d && s.chipActive]}>
-                <Text style={[s.chipText, docType === d && { color: palette.onMedia }]}>
+                <Text style={[s.chipText, docType === d && { color: palette.onSuccess }]}>
                   {chipLabel}
                 </Text>
               </TouchableOpacity>
@@ -341,7 +341,7 @@ export default function KycPanelMobile() {
             accessibilityRole="button" accessibilityLabel={submitLabel}
             accessibilityState={{ disabled: submitDisabled, busy: !!busy }}
             testID="kyc-submit" style={[s.btn, { backgroundColor: palette.success, opacity: busy || !front || !consent ? 0.5 : 1 }]}>
-            <Text style={[s.btnText, { color: palette.onMedia }]}>{submitLabel}</Text>
+            <Text style={[s.btnText, { color: palette.onSuccess }]}>{submitLabel}</Text>
           </TouchableOpacity>
         </View>
       ) : null}

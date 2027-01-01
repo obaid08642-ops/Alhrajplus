@@ -95,7 +95,7 @@ export function ForgotPasswordScreen({
         alignItems: "center"
       }}>
                     <Text style={{
-          color: palette.primary,
+          color: palette.primaryText,
           fontWeight: "700"
         }}>{t("تسجيل الدخول")}</Text>
                 </TouchableOpacity>
@@ -275,7 +275,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     fontSize: 16,
     color: palette.text,
     marginBottom: 10,
-    textAlign: "right"
+    textAlign: "auto"
   },
   btn: {
     backgroundColor: palette.primary,
@@ -299,13 +299,13 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     padding: 10,
     borderRadius: theme.radius.md,
     marginBottom: 10,
-    textAlign: "right"
+    textAlign: "auto"
   },
   hint: {
     color: palette.textMuted,
     fontSize: 14,
     marginBottom: 8,
-    textAlign: "right"
+    textAlign: "auto"
   },
   success: {
     backgroundColor: palette.successBg,
