@@ -15,7 +15,9 @@ import { useI18n, tr } from "@/contexts/I18nContext";
 
 const safeText = (v, max) => (typeof v === "string"
     ? v.replace(/[\u0000-\u001f\u007f]/g, "").slice(0, max) : "");
-const safeCountry = (v) => (/^[A-Z]{2}$/.test(safeText(v, 2)) ? v : "SA");
+// No silent Saudi fallback: an unresolved/invalid country must not
+// load Saudi cities into another market's form.
+const safeCountry = (v) => (/^[A-Z]{2}$/.test(safeText(v, 2)) ? v : "");
 
 function cleanNodes(data) {
     const rows = Array.isArray(data) ? data
@@ -43,6 +45,7 @@ export default function CityPicker({ country, value, onChange,
     const [options, setOptions] = useState([]);
     const [state, setState] = useState("idle"); // idle|loading|error|ready
     const [retryNonce, setRetryNonce] = useState(0);
+    const [activeIdx, setActiveIdx] = useState(-1);
     const rootRef = useRef(null);
 
     // Country switch: a city from another country is stale by
@@ -69,7 +72,7 @@ export default function CityPicker({ country, value, onChange,
     }, [open]);
 
     useEffect(() => {
-        if (!open) return undefined;
+        if (!open || !cc) return undefined;
         let cancelled = false;
         const timer = setTimeout(async () => {
             setState("loading");
@@ -109,13 +112,33 @@ export default function CityPicker({ country, value, onChange,
                     role="combobox"
                     aria-expanded={open}
                     aria-controls={`${testId}-list`}
+                    aria-activedescendant={open && activeIdx >= 0 && options[activeIdx]
+                        ? `${testId}-opt-${options[activeIdx].id}` : undefined}
+                    disabled={!cc}
                     aria-label={label || tr("المدينة")}
                     placeholder={selected || tr("اختر المدينة")}
                     onFocus={() => setOpen(true)}
-                    onKeyDown={(e) => {
-                        if (e.key === "Escape") { setOpen(false); setQuery(""); }
+                    onBlur={(e) => {
+                        // Tabbing away must close the dropdown instead
+                        // of leaving it covering the form.
+                        if (!rootRef.current?.contains(e.relatedTarget)) {
+                            setOpen(false); setQuery(""); setActiveIdx(-1);
+                        }
                     }}
-                    onChange={(e) => { setQuery(safeText(e.target.value, 100)); setOpen(true); }}
+                    onKeyDown={(e) => {
+                        if (e.key === "Escape") { setOpen(false); setQuery(""); setActiveIdx(-1); }
+                        else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                            e.preventDefault(); setOpen(true);
+                            setActiveIdx((i) => {
+                                if (!options.length) return -1;
+                                const d = e.key === "ArrowDown" ? 1 : -1;
+                                return ((i + d) % options.length + options.length) % options.length;
+                            });
+                        } else if (e.key === "Enter" && open && activeIdx >= 0 && options[activeIdx]) {
+                            e.preventDefault(); pick(options[activeIdx]); setActiveIdx(-1);
+                        }
+                    }}
+                    onChange={(e) => { setQuery(safeText(e.target.value, 100)); setOpen(true); setActiveIdx(-1); }}
                     className="flex-1 min-w-0 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
                 {selected && !open ? (
                     <button type="button" data-testid={`${testId}-clear`}
@@ -144,15 +167,24 @@ export default function CityPicker({ country, value, onChange,
                         </div>
                     ) : options.length === 0 ? (
                         <p className="px-3 py-3 text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد نتائج")}</p>
-                    ) : options.map((node) => (
-                        <button key={node.id} type="button" role="option"
+                    ) : (<>
+                        {options.map((node, idx) => (
+                        <button key={node.id} type="button" role="option" tabIndex={-1}
+                            id={`${testId}-opt-${node.id}`}
                             aria-selected={node.name_ar === selected}
                             data-testid={`${testId}-opt-${node.id}`}
-                            className="w-full min-h-12 text-start px-3 py-2.5 hover:bg-[var(--primary)]/10 border-b border-[var(--border)]/50 last:border-b-0 text-sm font-arabic-body text-[var(--text)]"
+                            className={`w-full min-h-12 text-start px-3 py-2.5 hover:bg-[var(--primary)]/10 border-b border-[var(--border)]/50 last:border-b-0 text-sm font-arabic-body text-[var(--text)] ${idx === activeIdx ? "bg-[var(--primary)]/10" : ""}`}
+                            onMouseEnter={() => setActiveIdx(idx)}
                             onClick={() => pick(node)}>
                             {node.name}
                         </button>
-                    ))}
+                        ))}
+                        {!query.trim() && options.length >= 30 && (
+                            <p className="px-3 py-2 text-xs text-[var(--text-muted)] font-arabic-body">
+                                {tr("اكتب اسم المدينة للبحث في كل المدن")}
+                            </p>
+                        )}
+                    </>)}
                 </div>
             )}
         </div>

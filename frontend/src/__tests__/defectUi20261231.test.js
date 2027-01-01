@@ -92,9 +92,11 @@ describe("icon-only controls have accessible names", () => {
     expect(read("../pages/SellerStorefrontPage.js"))
       .toMatch(/data-testid=\{`rate-star-\$\{n\}`\}[^>]*aria-label=/);
   });
-  test("settings back link", () => {
+  test("settings has no duplicate own back (global BackBar covers)", () => {
     expect(read("../pages/StaticPages.js"))
-      .toMatch(/<Link to="\/profile" aria-label=/);
+      .not.toMatch(/<Link to="\/profile" aria-label=/);
+    expect(read("../components/layout/BackBar.js"))
+      .toContain('data-testid="global-back-btn"');
   });
   test("lifecycle bulk-select checkbox", () => {
     expect(read("../components/admin/ListingLifecyclePanel.js"))

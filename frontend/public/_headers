@@ -22,8 +22,8 @@
 # img/media/connect are host allowlists, not bare https:/wss: (any-host
 # made CSP near-useless against exfiltration/tracking pixels). Hosts
 # inventoried from the code: media.shaary.net (R2 media) +
-# res.cloudinary.com (legacy media) + *.tile.openstreetmap.org (Leaflet
-# tiles) + social avatar CDNs (Google/X/Snapchat) + GA pixel hosts;
+# res.cloudinary.com (legacy media) + tiles.openfreemap.org (MapLibre
+# vector basemap style/tiles/glyphs/sprite) + social avatar CDNs (Google/X/Snapchat) + GA pixel hosts;
 # connect adds api.shaary.net (HTTP+WS chat/auctions),
 # *.r2.cloudflarestorage.com (presigned direct upload PUT),
 # PostHog, GA and the Cloudflare beacon.
@@ -36,7 +36,7 @@
 # runtime-injected <style> elements (sonner, maplibre, model-viewer)
 # cannot be hashed/nonce'd from a static header; splitting
 # style-src-elem would break those libraries. Measured 2026-12-31.
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://us.i.posthog.com https://us-assets.i.posthog.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://media.shaary.net https://res.cloudinary.com https://*.tile.openstreetmap.org https://lh3.googleusercontent.com https://pbs.twimg.com https://*.sc-cdn.net https://www.googletagmanager.com https://www.google-analytics.com; media-src 'self' blob: https://media.shaary.net https://res.cloudinary.com; connect-src 'self' https://api.shaary.net wss://api.shaary.net https://*.r2.cloudflarestorage.com https://us.i.posthog.com https://us-assets.i.posthog.com https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com https://cloudflareinsights.com https://static.cloudflareinsights.com; frame-src 'self'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://us.i.posthog.com https://us-assets.i.posthog.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://media.shaary.net https://res.cloudinary.com https://tiles.openfreemap.org https://lh3.googleusercontent.com https://pbs.twimg.com https://*.sc-cdn.net https://www.googletagmanager.com https://www.google-analytics.com; media-src 'self' blob: https://media.shaary.net https://res.cloudinary.com; connect-src 'self' https://tiles.openfreemap.org https://api.shaary.net wss://api.shaary.net https://*.r2.cloudflarestorage.com https://us.i.posthog.com https://us-assets.i.posthog.com https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com https://cloudflareinsights.com https://static.cloudflareinsights.com; frame-src 'self'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'
 
 # CRA hashed assets are content-addressed: cache forever (mirrors vercel.json).
 /static/*
@@ -78,3 +78,8 @@
   Cache-Control: no-cache
 /voice-call.css
   Cache-Control: no-cache
+
+# Self-hosted MapLibre RTL text plugin (Arabic basemap shaping);
+# versioned by content change, revalidate so a plugin fix propagates.
+/mapbox-gl-rtl-text.min.js
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

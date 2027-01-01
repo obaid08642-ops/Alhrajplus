@@ -350,3 +350,40 @@ test("store canonical URLs (sitemap form) are 200 index, foreign store 404", asy
     globalThis.fetch = originalFetch;
   }
 });
+
+test("audit 2027-01-01: free/entities/entity indexable, private routes noindex (were true 404)", async () => {
+  for (const p of ["/free", "/entities", "/entity/abc123"]) {
+    const { res, body } = await get(p);
+    assert.equal(res.status, 200, p);
+    assert.equal(canonical(body), `https://www.shaary.net${p}`, p);
+    assert.match(meta(body, "robots"), /^index/, p);
+  }
+  for (const p of ["/cancel-deletion", "/delete-account", "/ban-appeal",
+                   "/buying-agent", "/support/ticket123"]) {
+    const { res, body } = await get(p);
+    assert.equal(res.status, 200, p);
+    assert.equal(meta(body, "robots"), "noindex, follow", p);
+    assert.equal(canonical(body), `https://www.shaary.net${p}`, p);
+  }
+  for (const p of ["/eg/profile", "/eg/settings", "/eg/forgot-password",
+                   "/eg/reset-password", "/eg/verify-email"]) {
+    const { res, body } = await get(p);
+    assert.equal(res.status, 200, p);
+    assert.equal(meta(body, "robots"), "noindex, follow", p);
+    assert.equal(canonical(body),
+      `https://www.shaary.net${p.replace("/eg", "")}`, p);
+  }
+});
+
+test("audit 2027-01-01: plural share links redirect to singular listing", async () => {
+  for (const [from, to] of [
+    ["/eg/listings/some-slug", "/eg/listing/some-slug"],
+    ["/sa/listings/123", "/sa/listing/123"],
+    ["/listings/123", "/listing/123"],
+  ]) {
+    const { res } = await get(from);
+    assert.ok([301, 302, 307, 308].includes(res.status), `${from} ${res.status}`);
+    assert.ok((res.headers.get("location") || "").endsWith(to),
+      `${from} -> ${res.headers.get("location")}`);
+  }
+});

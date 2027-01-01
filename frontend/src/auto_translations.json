@@ -7650,6 +7650,27 @@
     "bn": "স্টোরি আপলোড করুন",
     "fr": "Télécharger une story"
   },
+  "لا توجد قصص فيديو بعد": {
+    "en": "No video stories yet",
+    "ur": "ابھی کوئی ویڈیو اسٹوری نہیں",
+    "hi": "अभी कोई वीडियो स्टोरी नहीं",
+    "bn": "এখনো কোনো ভিডিও স্টোরি নেই",
+    "fr": "Aucune story vidéo pour le moment"
+  },
+  "كن أول من ينشر إعلانًا بفيديو قصير": {
+    "en": "Be the first to post a listing with a short video",
+    "ur": "مختصر ویڈیو کے ساتھ اشتہار دینے والے پہلے بنیں",
+    "hi": "छोटे वीडियो के साथ विज्ञापन देने वाले पहले बनें",
+    "bn": "ছোট ভিডিওসহ বিজ্ঞাপন দেওয়া প্রথম ব্যক্তি হোন",
+    "fr": "Soyez le premier à publier une annonce avec une courte vidéo"
+  },
+  "انشر أول ستوري": {
+    "en": "Post the first story",
+    "ur": "پہلی اسٹوری پوسٹ کریں",
+    "hi": "पहली स्टोरी पोस्ट करें",
+    "bn": "প্রথম স্টোরি পোস্ট করুন",
+    "fr": "Publier la première story"
+  },
   "ارفع ستوري فيديو": {
     "en": "Upload Video Story",
     "ur": "ویڈیو اسٹوری اپ لوڈ کریں",
@@ -32478,5 +32499,103 @@
     "hi": "यह केवल प्लेटफ़ॉर्म का स्वरूप दिखाने के लिए नमूना विज्ञापन है और बिक्री के लिए नहीं है। आप संदेश भेज सकते हैं, लेकिन इस पर फ़ोन, मूल्य प्रस्ताव और बोली उपलब्ध नहीं हैं।",
     "bn": "এটি শুধু প্ল্যাটফর্মের রূপ দেখানোর জন্য নমুনা বিজ্ঞাপন এবং বিক্রির জন্য নয়। আপনি বার্তা পাঠাতে পারেন, কিন্তু এতে ফোন, দামের প্রস্তাব ও বিড উপলব্ধ নয়।",
     "fr": "Ceci est une annonce d'exemple pour montrer la plateforme ; elle n'est pas à vendre. Vous pouvez envoyer un message, mais le téléphone, les offres de prix et les enchères n'y sont pas disponibles."
+  },
+  "أدخل رقم جوال صحيحًا": {
+    "en": "Enter a valid mobile number",
+    "ur": "درست موبائل نمبر درج کریں",
+    "hi": "सही मोबाइल नंबर दर्ज करें",
+    "bn": "সঠিক মোবাইল নম্বর দিন",
+    "fr": "Entrez un numéro de mobile valide"
+  },
+  "أشياء مجانية للعطاء وإعادة الاستخدام في دولتك، بلا دفع ولا رسوم، والاستلام بالاتفاق المباشر في مكان عام.": {
+    "en": "Free items for giving and reuse in your country, with no payment or fees; pickup by direct agreement in a public place.",
+    "ur": "آپ کے ملک میں عطیے اور دوبارہ استعمال کے لیے مفت اشیاء، بغیر ادائیگی یا فیس؛ عوامی جگہ پر براہ راست اتفاق سے وصولی۔",
+    "hi": "आपके देश में देने और पुनः उपयोग के लिए मुफ़्त वस्तुएँ, बिना भुगतान या शुल्क; सार्वजनिक स्थान पर सीधे समझौते से प्राप्त करें।",
+    "bn": "আপনার দেশে দান ও পুনঃব্যবহারের জন্য বিনামূল্যের জিনিস, কোনো পেমেন্ট বা ফি ছাড়াই; প্রকাশ্য জায়গায় সরাসরি সম্মতিতে সংগ্রহ।",
+    "fr": "Objets gratuits à donner et à réutiliser dans votre pays, sans paiement ni frais ; remise par accord direct dans un lieu public."
+  },
+  "اختر الفئة أولاً": {
+    "en": "Choose a category first",
+    "ur": "پہلے زمرہ منتخب کریں",
+    "hi": "पहले श्रेणी चुनें",
+    "bn": "প্রথমে বিভাগ বেছে নিন",
+    "fr": "Choisissez d'abord une catégorie"
+  },
+  "ارفع سيرتك الذاتية (PDF أو Word)": {
+    "en": "Upload your CV (PDF or Word)",
+    "ur": "اپنا سی وی اپ لوڈ کریں (PDF یا Word)",
+    "hi": "अपना CV अपलोड करें (PDF या Word)",
+    "bn": "আপনার CV আপলোড করুন (PDF বা Word)",
+    "fr": "Téléversez votre CV (PDF ou Word)"
+  },
+  "اكتب اسم المدينة للبحث في كل المدن": {
+    "en": "Type a city name to search all cities",
+    "ur": "تمام شہروں میں تلاش کے لیے شہر کا نام لکھیں",
+    "hi": "सभी शहरों में खोजने के लिए शहर का नाम लिखें",
+    "bn": "সব শহরে খুঁজতে শহরের নাম লিখুন",
+    "fr": "Tapez un nom de ville pour chercher dans toutes les villes"
+  },
+  "البيانات مرتبطة بدولة حسابك": {
+    "en": "Data is tied to your account country",
+    "ur": "ڈیٹا آپ کے اکاؤنٹ کے ملک سے منسلک ہے",
+    "hi": "डेटा आपके खाते के देश से जुड़ा है",
+    "bn": "তথ্য আপনার অ্যাকাউন্টের দেশের সঙ্গে যুক্ত",
+    "fr": "Les données sont liées au pays de votre compte"
+  },
+  "المحادثات النشطة": {
+    "en": "Active conversations",
+    "ur": "فعال گفتگو",
+    "hi": "सक्रिय बातचीत",
+    "bn": "সক্রিয় কথোপকথন",
+    "fr": "Conversations actives"
+  },
+  "المعارض والوكالات والمتاجر": {
+    "en": "Showrooms, agencies and stores",
+    "ur": "شوروم، ایجنسیاں اور اسٹورز",
+    "hi": "शोरूम, एजेंसियाँ और दुकानें",
+    "bn": "শোরুম, এজেন্সি ও দোকান",
+    "fr": "Showrooms, agences et magasins"
+  },
+  "لا إشعارات غير مقروءة": {
+    "en": "No unread notifications",
+    "ur": "کوئی غیر پڑھی اطلاعات نہیں",
+    "hi": "कोई अपठित सूचना नहीं",
+    "bn": "কোনো অপঠিত বিজ্ঞপ্তি নেই",
+    "fr": "Aucune notification non lue"
+  },
+  "لا محادثات مؤرشفة": {
+    "en": "No archived conversations",
+    "ur": "کوئی محفوظ شدہ گفتگو نہیں",
+    "hi": "कोई संग्रहीत बातचीत नहीं",
+    "bn": "কোনো আর্কাইভ করা কথোপকথন নেই",
+    "fr": "Aucune conversation archivée"
+  },
+  "مزيد من الفلاتر": {
+    "en": "More filters",
+    "ur": "مزید فلٹرز",
+    "hi": "अधिक फ़िल्टर",
+    "bn": "আরও ফিল্টার",
+    "fr": "Plus de filtres"
+  },
+  "معارض ووكالات ومتاجر مجانية في دولتك على شاري — أنشئ كيانك مجانًا دون اشتراك أو رسوم.": {
+    "en": "Free showrooms, agencies and stores in your country on Shaary — create your entity free, with no subscription or fees.",
+    "ur": "شاری پر آپ کے ملک میں مفت شوروم، ایجنسیاں اور اسٹورز — بغیر سبسکرپشن یا فیس اپنا ادارہ مفت بنائیں۔",
+    "hi": "Shaary पर आपके देश में मुफ़्त शोरूम, एजेंसियाँ और दुकानें — बिना सदस्यता या शुल्क अपना संगठन मुफ़्त बनाएँ।",
+    "bn": "Shaary-তে আপনার দেশে বিনামূল্যের শোরুম, এজেন্সি ও দোকান — সাবস্ক্রিপশন বা ফি ছাড়াই বিনামূল্যে আপনার প্রতিষ্ঠান তৈরি করুন।",
+    "fr": "Showrooms, agences et magasins gratuits dans votre pays sur Shaary — créez votre entité gratuitement, sans abonnement ni frais."
+  },
+  "معرض أو وكالة أو متجر مجاني على شاري.": {
+    "en": "A free showroom, agency or store on Shaary.",
+    "ur": "شاری پر مفت شوروم، ایجنسی یا اسٹور۔",
+    "hi": "Shaary पर मुफ़्त शोरूम, एजेंसी या दुकान।",
+    "bn": "Shaary-তে বিনামূল্যের শোরুম, এজেন্সি বা দোকান।",
+    "fr": "Un showroom, une agence ou un magasin gratuit sur Shaary."
+  },
+  "مقارنة الإعلانات": {
+    "en": "Compare listings",
+    "ur": "اشتہارات کا موازنہ",
+    "hi": "विज्ञापनों की तुलना",
+    "bn": "বিজ্ঞাপন তুলনা",
+    "fr": "Comparer les annonces"
   }
 }

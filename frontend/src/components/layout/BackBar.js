@@ -1,8 +1,26 @@
+import { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Icon } from "@/components/ui";
 import { tr, useI18n } from "@/contexts/I18nContext";
+import { edgeSwipeBackOf } from "@/lib/chromeMotion";
 
 const HOME_PATHS = new Set(["/", "/sa", "/ae", "/kw", "/qa", "/bh", "/om", "/eg"]);
+// Surfaces that carry their own back affordance or are top-level
+// tabs (bottom nav present): a second global back there is the
+// duplicate/crowded defect from the 2027-01-01 screen audit —
+// listing detail and the posting wizard render their own back,
+// chat threads render theirs, and /chat + /profile are tabs.
+const OWN_BACK = [
+    /^\/listing\/[^/]+/,
+    /^\/(sa|ae|kw|qa|bh|om|eg)\/listing\/[^/]+/,
+    /^\/post\/?$/,
+    /^\/(sa|ae|kw|qa|bh|om|eg)\/post\/?$/,
+    /^\/chat\/?$/,
+    /^\/profile\/?$/,
+    /^\/(sa|ae|kw|qa|bh|om|eg)\/profile\/?$/,
+    /^\/reels/,
+    /^\/(terms|privacy|refunds|safety|about|contact|settings)\/?$/,
+];
 
 /**
  * Universal back affordance (owner report 2026-12-31: screens with
@@ -10,12 +28,44 @@ const HOME_PATHS = new Set(["/", "/sa", "/ae", "/kw", "/qa", "/bh", "/om", "/eg"
  * every non-home route and standalone on non-Layout routes (auth,
  * download, admin). History back when this tab has somewhere to go
  * back to; a deep-linked first page goes home instead of exiting.
+ * Suppressed where the surface already has its own back or is a
+ * top-level tab. Also arms edge swipe-back (start edge only, so
+ * carousels/maps keep horizontal gestures).
  */
 export default function BackBar() {
     const navigate = useNavigate();
     const location = useLocation();
     const { isRTL } = useI18n();
-    if (HOME_PATHS.has(location.pathname)) return null;
+    const touchRef = useRef(null);
+    const suppressed = HOME_PATHS.has(location.pathname)
+        || OWN_BACK.some((re) => re.test(location.pathname));
+
+    useEffect(() => {
+        if (suppressed) return undefined;
+        const onStart = (e) => {
+            const t = e.touches?.[0];
+            touchRef.current = t ? { x: t.clientX, y: t.clientY } : null;
+        };
+        const onEnd = (e) => {
+            const start = touchRef.current;
+            touchRef.current = null;
+            const t = e.changedTouches?.[0];
+            if (!start || !t) return;
+            if (!edgeSwipeBackOf(start.x, t.clientX - start.x,
+                t.clientY - start.y, window.innerWidth, isRTL)) return;
+            const idx = window.history?.state?.idx;
+            if (typeof idx === "number" && idx > 0) navigate(-1);
+            else navigate("/");
+        };
+        document.addEventListener("touchstart", onStart, { passive: true });
+        document.addEventListener("touchend", onEnd, { passive: true });
+        return () => {
+            document.removeEventListener("touchstart", onStart);
+            document.removeEventListener("touchend", onEnd);
+        };
+    }, [suppressed, isRTL, navigate]);
+
+    if (suppressed) return null;
     const goBack = () => {
         const idx = typeof window !== "undefined"
             ? window.history?.state?.idx : null;

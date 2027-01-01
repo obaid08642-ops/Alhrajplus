@@ -47,6 +47,12 @@ function getSessionId() {
     try { return safeSessionId(localStorage.getItem(SESSION_KEY)); } catch { return null; }
 }
 
+// Bottom reserve: floating bottom bar is 72px + 12px offset with a
+// capsule protruding above it on <1024px; desktop has no bar.
+function fabBottomReserve() {
+    const w = typeof window !== "undefined" ? window.innerWidth : 360;
+    return w < 1024 ? 132 : 16;
+}
 // Read initial FAB position. Defaults to bottom-end corner.
 function loadInitialPos() {
     try {
@@ -58,13 +64,13 @@ function loadInitialPos() {
             && typeof saved.y === "number" && Number.isFinite(saved.y)) {
             return {
                 x: Math.max(6, Math.min(saved.x, w0 - 62)),
-                y: Math.max(70, Math.min(saved.y, h0 - 146)),
+                y: Math.max(70, Math.min(saved.y, h0 - 56 - fabBottomReserve())),
             };
         }
     } catch { /* noop */ }
     const w = typeof window !== "undefined" ? window.innerWidth : 360;
     const h = typeof window !== "undefined" ? window.innerHeight : 640;
-    return { x: Math.max(6, w - 70), y: Math.max(70, h - 160) };
+    return { x: Math.max(6, w - 70), y: Math.max(70, h - 56 - fabBottomReserve()) };
 }
 
 export default function AIAssistantWidget() {
@@ -120,6 +126,10 @@ export default function AIAssistantWidget() {
 
     // After dismiss, the FAB ONLY renders on profile/settings pages so the user
     // can bring it back. Listen to location changes (the AuthContext etc.).
+    const onReels = (() => {
+        const p = typeof location?.pathname === "string" ? location.pathname : "";
+        return p.startsWith("/reels");
+    })();
     const isProfilePage = (() => {
         const p = typeof location?.pathname === "string" ? location.pathname : "";
         return p.startsWith("/profile") || p.startsWith("/settings") || p.startsWith("/account");
@@ -135,7 +145,7 @@ export default function AIAssistantWidget() {
         const SIZE = 56;
         return {
             x: Math.max(6, Math.min(safeCoord(x, 6), w - SIZE - 6)),
-            y: Math.max(70, Math.min(safeCoord(y, 70), h - SIZE - 90)),
+            y: Math.max(70, Math.min(safeCoord(y, 70), h - SIZE - fabBottomReserve())),
         };
     };
 
@@ -281,6 +291,7 @@ export default function AIAssistantWidget() {
         setMessages([]);
     };
 
+    if (onReels && !open) return null;
     // When hidden everywhere: render a small "إعادة إظهار المساعد" button
     // ONLY on the profile/settings page so the user has a way back.
     if (hidden) {

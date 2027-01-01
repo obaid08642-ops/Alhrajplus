@@ -133,6 +133,14 @@ const STATIC_INDEXABLE = {
     title: "صفقات اليوم الذهبية",
     description: "أفضل الأسعار تحت متوسط السوق — صفقات اليوم على شاري، بيع وشراء مباشر بدون وسيط",
   },
+  "/free": {
+    title: "القسم المجاني — عطاء وإعادة استخدام",
+    description: "أشياء مجانية للعطاء وإعادة الاستخدام في دولتك، بلا دفع ولا رسوم، والاستلام بالاتفاق المباشر في مكان عام.",
+  },
+  "/entities": {
+    title: "المعارض والوكالات والمتاجر",
+    description: "معارض ووكالات ومتاجر مجانية في دولتك على شاري — أنشئ كيانك مجانًا دون اشتراك أو رسوم.",
+  },
 };
 
 // SPA routes wrapped in NoIndexSEO in src/App.js (auth, account,
@@ -179,6 +187,10 @@ const NOINDEX_TITLES = {
   "/admin/appeals": "الطعون",
   "/reels": "ريلز",
   "/settings": "الإعدادات",
+  "/cancel-deletion": "إلغاء حذف الحساب",
+  "/delete-account": "حذف الحساب",
+  "/ban-appeal": "الاعتراض على الحظر",
+  "/buying-agent": "وكيل الشراء",
 };
 
 // Returns the Worker path to proxy to, or null to serve the SPA.
@@ -232,6 +244,13 @@ function seoMetaFor(pathname) {
   // Earned-only coins live at /coins; legacy wallet links heal there.
   if (pathname === "/wallet" || pathname === "/referral") return { redirect: "/coins" };
   if (pathname === "/flights") return { redirect: "/" };
+  // Share links built as /{cc}/listings/{slug} (plural) never matched
+  // an SPA route or a Worker section: every shared listing link 404'd
+  // for humans. Heal to the singular canonical form.
+  const pluralListing = /^\/(sa|ae|kw|qa|bh|om|eg)\/listings\/([^/]+)$/.exec(pathname);
+  if (pluralListing) return { redirect: `/${pluralListing[1]}/listing/${pluralListing[2]}` };
+  const pluralBare = /^\/listings\/([^/]+)$/.exec(pathname);
+  if (pluralBare) return { redirect: `/listing/${pluralBare[1]}` };
   if (/^\/admin\/listings\/[^/]+$/.test(pathname)) {
     return { redirect: "/admin?tab=moderation" };
   }
@@ -295,8 +314,9 @@ function seoMetaBare(pathname) {
   // true-404 branch while /{cc}/login worked — a seller sharing a
   // country-prefixed publish link hit a dead page.
   if (parts.length === 2 && COUNTRIES.has(parts[0]) &&
-      (parts[1] === "login" || parts[1] === "register" ||
-       parts[1] === "post")) {
+      ["login", "register", "post", "profile", "settings",
+       "forgot-password", "reset-password", "verify-email"]
+        .includes(parts[1])) {
     return {
       status: 200,
       title: `${NOINDEX_TITLES[`/${parts[1]}`]} | ${BRAND}`,
@@ -362,6 +382,28 @@ function seoMetaBare(pathname) {
       canonicalPath: pathname,
       robots: INDEX_ROBOTS,
       locale: storeMatch[1] ? `ar_${storeMatch[1].toUpperCase()}` : "ar_SA",
+      alternates: [],
+    };
+  }
+  if (/^\/entity\/[^/]+$/.test(pathname)) {
+    return {
+      status: 200,
+      title: HOME_TITLE,
+      description: HOME_DESCRIPTION,
+      canonicalPath: pathname,
+      robots: INDEX_ROBOTS,
+      locale: "ar_SA",
+      alternates: [],
+    };
+  }
+  if (/^\/support\/[^/]+$/.test(pathname)) {
+    return {
+      status: 200,
+      title: `الدعم | ${BRAND}`,
+      description: HOME_DESCRIPTION,
+      canonicalPath: pathname,
+      robots: NOINDEX_ROBOTS,
+      locale: "ar_SA",
       alternates: [],
     };
   }

@@ -110,7 +110,7 @@ export default function InterestsOnboarding() {
             role="dialog"
             aria-label={tr("ما الذي يهمك؟")}
             data-testid="interests-onboarding"
-            className="fixed inset-x-3 bottom-24 lg:bottom-6 z-[80] mx-auto max-w-xl bg-[var(--surface)] rounded-3xl border border-[var(--border)] p-5 shadow-2xl"
+            className="fixed inset-x-3 bottom-[calc(124px+env(safe-area-inset-bottom))] lg:bottom-6 z-[80] mx-auto max-w-xl bg-[var(--surface)] rounded-3xl border border-[var(--border)] p-5 shadow-2xl"
         >
             <div className="flex items-start gap-3 mb-2">
                 <span className="w-11 h-11 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center shrink-0">

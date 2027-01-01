@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { tr } from "@/contexts/I18nContext";
 import { Icon } from "./ui";
-import { advanceToTestId } from "@/lib/formUx";
+import useFocusTrap from "@/hooks/useFocusTrap";
 import {
     REPORT_REASONS, REPORT_REASON_LABELS, normalizeReportReason,
 } from "@/lib/reportReasons";
@@ -10,10 +10,20 @@ import {
 // every web report entry point (listing/user/comment/question/
 // message). onSubmit(reason, details) must throw on failure: the
 // dialog stays open and shows the error instead of silent success.
-export default function ReportDialog({
+export default function ReportDialog(props) {
+    // Inner component mounts only while open so the focus trap
+    // engages on open and restores focus on close.
+    if (!props.open) return null;
+    return <ReportDialogInner {...props} />;
+}
+
+function ReportDialogInner({
     open, title, initialReason = "other", initialDetails = "",
     contextPreview = "", onClose, onSubmit,
 }) {
+    const trapRef = useFocusTrap(() => {
+        if (!busyRef.current && typeof onClose === "function") onClose();
+    });
     const [reason, setReason] = useState(() => normalizeReportReason(initialReason));
     const [details, setDetails] = useState("");
     const [busy, setBusy] = useState(false);
@@ -28,8 +38,6 @@ export default function ReportDialog({
             setError("");
         }
     }, [open, initialReason, initialDetails]);
-
-    if (!open) return null;
 
     const submit = async (e) => {
         if (e && typeof e.preventDefault === "function") e.preventDefault();
@@ -52,10 +60,10 @@ export default function ReportDialog({
     };
 
     return (
-        <div className="fixed inset-0 z-[80] bg-[var(--media-overlay)] backdrop-blur-sm flex items-center justify-center p-4"
-            role="dialog" aria-modal="true" aria-label={title || tr("إبلاغ")}
-            data-testid="report-dialog">
-            <form onSubmit={submit}
+        <div className="fixed inset-0 z-[80] bg-[var(--media-overlay)] backdrop-blur-sm flex items-center justify-center p-4">
+            <form ref={trapRef} onSubmit={submit}
+                role="dialog" aria-modal="true" aria-label={title || tr("إبلاغ")}
+                data-testid="report-dialog"
                 className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] shadow-2xl p-5 font-arabic">
                 <div className="flex items-center justify-between mb-4">
                     <h2 className="font-black text-lg text-[var(--text)]">
@@ -85,7 +93,7 @@ export default function ReportDialog({
                 </label>
                 <select aria-label={tr("اختر سبب الإبلاغ")} value={reason}
                     data-testid="report-reason-select"
-                    onChange={(e) => { setReason(normalizeReportReason(e.target.value)); advanceToTestId("report-details-input", { delay: 0 }); }}
+                    onChange={(e) => setReason(normalizeReportReason(e.target.value))}
                     className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 min-h-12 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-3">
                     {REPORT_REASONS.map((code) => (
                         <option key={code} value={code}>

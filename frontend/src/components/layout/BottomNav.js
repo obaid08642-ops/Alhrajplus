@@ -1,5 +1,6 @@
-import { Link, useLocation } from "react-router-dom";
-import { Home, Film, MessageCircle, User, Plus } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Home, Film, MessageCircle, User, Plus, Search, Heart, List, Bell, Coins, Settings, X } from "lucide-react";
+import { CHROME, compactChromeOf, swipeSectionIndexOf } from "@/lib/chromeMotion";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import api from "@/lib/api";
@@ -19,9 +20,19 @@ import { tr, useI18n } from "@/contexts/I18nContext";
  * count is notify coral with BLACK text (--on-notify). Hidden inside
  * chat, above the virtual keyboard, and on reels/listing/auction
  * surfaces that carry their own bottom action bar.
+ *
+ * Menu/motion audit (2027-01-01): true gloss (78% + blur 24 +
+ * specular sheen in index.css), shrink-on-scroll with hysteresis,
+ * swipe on the bar to change section, and a long-press (or
+ * right-click) bottom-sheet menu of thumb-reach shortcuts — search
+ * first, since the header search sits outside thumb reach. A push
+ * drawer was rejected: it duplicates the account tab and moves
+ * navigation away from the thumb. Reduced-motion users never get
+ * the compact layout shift.
  */
 export default function BottomNav() {
     const { pathname } = useLocation();
+    const navigate = useNavigate();
     const { isRTL } = useI18n();
     const { user } = useAuth();
     const [unread, setUnread] = useState(0);
@@ -31,6 +42,12 @@ export default function BottomNav() {
     const barRef = useRef(null);
     const itemRefs = useRef({});
     const [pill, setPill] = useState(null);
+    const [compact, setCompact] = useState(false);
+    const [sheetOpen, setSheetOpen] = useState(false);
+    const chromeRef = useRef({ compact: false, anchorY: 0, dir: 0 });
+    const longPressRef = useRef(null);
+    const suppressClickRef = useRef(false);
+    const touchRef = useRef(null);
 
     useEffect(() => {
         const update = () => {
@@ -68,6 +85,37 @@ export default function BottomNav() {
             if (vv) vv.removeEventListener("resize", onViewport);
         };
     }, []);
+
+    // Shrink on scroll (hysteresis in chromeMotion); expanding on
+    // scroll-up/top. Reduced motion: bar never compacts.
+    useEffect(() => {
+        let reduced = false;
+        try { reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (_) {}
+        if (reduced) return undefined;
+        let raf = 0;
+        const onScroll = () => {
+            if (raf) return;
+            raf = requestAnimationFrame(() => {
+                raf = 0;
+                chromeRef.current = compactChromeOf(chromeRef.current, window.scrollY);
+                setCompact(chromeRef.current.compact);
+            });
+        };
+        window.addEventListener("scroll", onScroll, { passive: true });
+        return () => { window.removeEventListener("scroll", onScroll); if (raf) cancelAnimationFrame(raf); };
+    }, [pathname]);
+
+    useEffect(() => {
+        setSheetOpen(false);
+        chromeRef.current = { compact: false, anchorY: 0, dir: 0 };
+        setCompact(false);
+    }, [pathname]);
+    useEffect(() => {
+        if (!sheetOpen) return undefined;
+        const onKey = (e) => { if (e.key === "Escape") setSheetOpen(false); };
+        document.addEventListener("keydown", onKey);
+        return () => document.removeEventListener("keydown", onKey);
+    }, [sheetOpen]);
 
     useEffect(() => {
         if (!user) {
@@ -111,11 +159,75 @@ export default function BottomNav() {
     // Chat list keeps the bar (it is a top-level tab); only an open
     // thread (body.chat-active) hides it for the composer.
     const onChat = pathname.startsWith("/chat") && chatActive;
-    const onListing = /^\/listing\/[^/]+/.test(pathname);
+    const onListing = /^\/(?:(?:sa|ae|kw|qa|bh|om|eg)\/)?listing\/[^/]+/.test(pathname);
     const onAuction = /^\/auctions?\/[^/]+/.test(pathname);
     if (onReels || onChat || onListing || onAuction || aiOpen || keyboardOpen) return null;
 
-    const isActive = (to) => (to === "/" ? pathname === "/" : pathname.startsWith(to));
+    const barePath = pathname.replace(/^\/(sa|ae|kw|qa|bh|om|eg)(?=\/|$)/, "") || "/";
+    const isActive = (to) => (to === "/" ? barePath === "/" : barePath.startsWith(to));
+
+    // Long-press / right-click opens the shortcut sheet instead of
+    // navigating; the click that follows a long press is suppressed.
+    const startLongPress = () => {
+        clearTimeout(longPressRef.current);
+        longPressRef.current = setTimeout(() => {
+            suppressClickRef.current = true;
+            setSheetOpen(true);
+            try { navigator.vibrate?.(12); } catch (_) {}
+        }, CHROME.longPressMs);
+    };
+    const cancelLongPress = () => clearTimeout(longPressRef.current);
+    const guardClick = (e) => {
+        if (suppressClickRef.current) {
+            suppressClickRef.current = false;
+            e.preventDefault();
+        }
+    };
+    const longPressProps = {
+        onPointerDown: startLongPress,
+        onPointerUp: cancelLongPress,
+        onPointerLeave: cancelLongPress,
+        onPointerCancel: cancelLongPress,
+        onContextMenu: (e) => { e.preventDefault(); setSheetOpen(true); },
+        onClick: guardClick,
+    };
+
+    // Swipe across the bar changes section (visual order, RTL-safe).
+    const SECTION_ROUTES = ["/", "/reels", "/chat", "/profile"];
+    const SECTION_KEYS = ["home", "reels", "messages", "more"];
+    const onBarTouchStart = (e) => {
+        const t = e.touches?.[0];
+        touchRef.current = t ? { x: t.clientX, y: t.clientY } : null;
+    };
+    const onBarTouchEnd = (e) => {
+        const start = touchRef.current;
+        touchRef.current = null;
+        const t = e.changedTouches?.[0];
+        if (!start || !t) return;
+        const current = SECTION_KEYS.indexOf(activeKey);
+        if (current < 0) return;
+        const next = swipeSectionIndexOf(current,
+            t.clientX - start.x, t.clientY - start.y, isRTL, SECTION_ROUTES.length);
+        if (next !== null) {
+            suppressClickRef.current = true;
+            navigate(SECTION_ROUTES[next]);
+        }
+    };
+
+    // Thumb-reach shortcuts: search first (header search is out of
+    // thumb reach), then the account destinations.
+    const shortcuts = user ? [
+        { to: "/search", icon: Search, label: tr("بحث"), key: "search" },
+        { to: "/favorites", icon: Heart, label: tr("المفضلة"), key: "favorites" },
+        { to: "/my-listings", icon: List, label: tr("إعلاناتي"), key: "my-listings" },
+        { to: "/notifications", icon: Bell, label: tr("الإشعارات"), key: "notifications" },
+        { to: "/coins", icon: Coins, label: tr("العملات المكتسبة والدعوات"), key: "coins" },
+        { to: "/settings", icon: Settings, label: tr("الإعدادات"), key: "settings" },
+    ] : [
+        { to: "/search", icon: Search, label: tr("بحث"), key: "search" },
+        { to: "/login", icon: User, label: tr("تسجيل الدخول"), key: "login" },
+        { to: "/post", icon: Plus, label: tr("أضف إعلان"), key: "post" },
+    ];
     const SideItem = ({ to, icon: Icon, label, navKey: key, badge }) => {
         const active = isActive(to);
         return (
@@ -125,11 +237,13 @@ export default function BottomNav() {
                 data-testid={`nav-${key}`}
                 aria-label={label}
                 aria-current={active ? "page" : undefined}
+                aria-haspopup="dialog"
+                {...longPressProps}
                 className="min-h-11 relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 py-1 transition-transform [transition-duration:120ms] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-3xl"
             >
                 <div
                     data-testid={`nav-icon-${key}`}
-                    className="relative flex h-8 min-w-8 items-center justify-center rounded-2xl px-2 transition-colors duration-200"
+                    className="shaary-nav-icon relative flex h-8 min-w-8 items-center justify-center rounded-2xl px-2 transition-colors duration-200"
                     style={{ backgroundColor: active && !pill ? "var(--nav-active-bg)" : "transparent" }}
                 >
                     <Icon
@@ -144,7 +258,7 @@ export default function BottomNav() {
                         </span>
                     )}
                 </div>
-                <span className="font-arabic text-[12px] font-bold leading-tight" style={{ color: active ? "var(--nav-active)" : "var(--nav-inactive-fg)" }}>
+                <span className="shaary-nav-label font-arabic text-[12px] font-bold leading-tight" style={{ color: active ? "var(--nav-active)" : "var(--nav-inactive-fg)" }}>
                     {label}
                 </span>
             </Link>
@@ -158,12 +272,16 @@ export default function BottomNav() {
                 <div
                     ref={barRef}
                     data-testid="bottom-nav-surface"
+                    data-compact={compact || undefined}
+                    onTouchStart={onBarTouchStart}
+                    onTouchEnd={onBarTouchEnd}
+                    onFocus={() => setCompact(false)}
                     className="shaary-bottom-bar relative flex h-[72px] items-center justify-around px-2"
                 >
                     {pill ? (
                         <span aria-hidden="true" data-testid="bottom-nav-pill"
                               className="shaary-tab-pill"
-                              style={{ "--pill-x": `${pill.x}px`, "--pill-w": `${pill.w}px` }} />
+                              style={{ "--pill-x": `${pill.x}px`, "--pill-w": `${pill.w}px`, height: compact ? 44 : 56 }} />
                     ) : null}
                     <SideItem to="/" icon={Home} label={tr("الرئيسية")} navKey="home" />
                     <SideItem to="/reels" icon={Film} label={tr("قصص")} navKey="reels" />
@@ -179,7 +297,10 @@ export default function BottomNav() {
                     to="/post"
                     data-testid="nav-post-fab"
                     aria-label={tr("أضف إعلان")}
-                    className="absolute left-1/2 z-20 flex h-[80px] w-[56px] -translate-x-1/2 flex-col items-center justify-center rounded-full transition-transform [transition-duration:120ms] hover:scale-105 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                    aria-haspopup="dialog"
+                    data-compact={compact || undefined}
+                    {...longPressProps}
+                    className="shaary-post-capsule absolute left-1/2 z-20 flex h-[80px] w-[56px] -translate-x-1/2 flex-col items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                     style={{
                         bottom: 16,
                         backgroundColor: "var(--lime)",
@@ -194,6 +315,38 @@ export default function BottomNav() {
                     </span>
                 </Link>
             </div>
+
+            {sheetOpen && (
+                <div data-testid="nav-shortcut-sheet-backdrop" role="presentation"
+                    className="fixed inset-0 z-[60] flex items-end justify-center bg-[var(--media-overlay)]"
+                    onClick={() => setSheetOpen(false)}>
+                    <div data-testid="nav-shortcut-sheet" role="dialog" aria-modal="true"
+                        aria-label={tr("المزيد")}
+                        className="shaary-shortcut-sheet w-full max-w-xl rounded-t-[28px] border border-[var(--border)] bg-[var(--surface)] px-4 pt-3"
+                        style={{ paddingBottom: "calc(16px + env(safe-area-inset-bottom, 0px))" }}
+                        onClick={(e) => e.stopPropagation()}>
+                        <div aria-hidden="true" className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-[var(--border-strong)]" />
+                        <div className="mb-2 flex items-center justify-between">
+                            <span className="font-arabic text-[16px] font-bold text-[var(--text)]">{tr("المزيد")}</span>
+                            <button type="button" data-testid="nav-shortcut-close"
+                                aria-label={tr("إغلاق")} onClick={() => setSheetOpen(false)}
+                                className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
+                                <X className="h-5 w-5" aria-hidden="true" />
+                            </button>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2">
+                            {shortcuts.map(({ to, icon: Icon, label, key }) => (
+                                <Link key={key} to={to} data-testid={`nav-shortcut-${key}`}
+                                    onClick={() => setSheetOpen(false)}
+                                    className="flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-3xl bg-[var(--surface-sunken,var(--bg))] px-2 py-3 text-center font-arabic text-[13px] font-bold text-[var(--text)] transition-transform [transition-duration:120ms] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
+                                    <Icon className="h-6 w-6" style={{ color: "var(--nav-active)" }} aria-hidden="true" />
+                                    {label}
+                                </Link>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            )}
         </nav>
     );
 }

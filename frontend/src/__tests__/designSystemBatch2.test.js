@@ -32,7 +32,7 @@ describe("shaary identity batch 2", () => {
         }
     });
 
-    test("web bottom bar: floating 72/30/12, 82% blur + solid fallback", () => {
+    test("web bottom bar: floating 72/30/12, 78% blur24 gloss + solid fallback", () => {
         const nav = read("frontend/src/components/layout/BottomNav.js");
         expect(nav).toContain("h-[72px]");
         expect(nav).toContain("inset-x-3");
@@ -48,8 +48,8 @@ describe("shaary identity batch 2", () => {
         const css = read("frontend/src/index.css");
         expect(css).toContain(".shaary-bottom-bar");
         expect(css).toContain("border-radius: 30px");
-        expect(css).toContain("color-mix(in srgb, var(--surface) 82%, transparent)");
-        expect(css).toContain("backdrop-filter: blur(16px)");
+        expect(css).toContain("color-mix(in srgb, var(--surface) 78%, transparent)");
+        expect(css).toContain("backdrop-filter: blur(24px)");
         expect(css).toContain("@supports");
     });
 

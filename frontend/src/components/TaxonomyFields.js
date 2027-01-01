@@ -172,10 +172,19 @@ export function resolveFieldVariant(field, subcategory) {
 export function applicableFields(category, subcategory) {
     if (!isRecord(category)) return [];
     const sub = safeText(subcategory, 100);
-    return normFields(normFields(category.fields)
-        .map((f) => resolveFieldVariant(f, sub)))
+    // Scope BEFORE dedupe: duplicate keys exist per subcategory
+    // (cars model/year/condition, phones brand/model). Deduping
+    // first kept the first variant, so boats/motorcycles lost
+    // model/year and phone accessories lost brand/model. No
+    // subcategory: only unscoped fields — never the union.
+    const raw = (Array.isArray(category.fields) ? category.fields : [])
+        .slice(0, 400)
+        .filter((f) => isRecord(f) && safeKey(f.key))
+        .map((f) => resolveFieldVariant(f, sub))
+        .filter((f) => isRecord(f) && safeKey(f.key))
         .filter((f) => !stringList(f.subcategories).length
             || (sub && stringList(f.subcategories).includes(sub)));
+    return normFields(raw);
 }
 
 export function isFieldVisible(field, subcategory, values) {
@@ -350,11 +359,13 @@ export default function TaxonomyFields({
     );
     // Journey step partition (identity/specs/price): each field
     // renders in exactly one step; catalogs still load for all.
-    const stepPartSafe = ["identity", "specs", "price"].includes(stepPart)
-        ? stepPart : null;
-    const renderFields = stepPartSafe
-        ? fields.filter((f) => stepPartForField(f) === stepPartSafe)
-        : fields;
+    const stepPartSafe = ["identity", "specs", "price", "details"]
+        .includes(stepPart) ? stepPart : null;
+    const renderFields = stepPartSafe === "details"
+        ? fields.filter((f) => stepPartForField(f) !== "price")
+        : stepPartSafe
+            ? fields.filter((f) => stepPartForField(f) === stepPartSafe)
+            : fields;
     const [catalogs, setCatalogs] = useState({});
     const [catalogState, setCatalogState] = useState({});
     const [retryNonce, setRetryNonce] = useState(0);
