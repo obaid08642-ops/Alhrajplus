@@ -1582,8 +1582,10 @@ async function locationsAdmin(
     const childCounts = new Map<string, number>();
     const ids = rows.map((r) => r.id)
       .filter((v): v is string => typeof v === 'string' && v.length > 0);
-    for (let i = 0; i < ids.length; i += 100) {
-      const chunk = ids.slice(i, i + 100);
+    // 90, not 100: the chunk also binds country (D1 cap is 100
+    // bound parameters; 100 ids + country failed on production).
+    for (let i = 0; i < ids.length; i += 90) {
+      const chunk = ids.slice(i, i + 90);
       const marks = chunk.map(() => '?').join(',');
       const counted: unknown = await db.prepare(
         'SELECT parent_id, COUNT(*) AS n FROM locations ' +

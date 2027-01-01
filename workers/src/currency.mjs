@@ -54,13 +54,35 @@ export function minorToMajor(minor, currencyOrCountry) {
   return minor / (10 ** exp);
 }
 
+
+// Exact decimal half-up at the ISO scale (web/mobile mirror):
+// Math.round(1.005 * 100) is 100, not the documented half-up 101,
+// because the binary float sits below the half.
+function decimalMinor(text, exp) {
+  const m = /^([+-]?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(text);
+  if (!m) return null;
+  const digits = (m[2] + (m[3] || '')).replace(/^0+(?=\d)/, '');
+  const scale = exp - (m[3] || '').length + Number(m[4] || 0);
+  let q;
+  if (scale >= 0) {
+    q = BigInt(digits) * 10n ** BigInt(scale);
+  } else {
+    const divisor = 10n ** BigInt(-scale);
+    q = BigInt(digits) / divisor;
+    const rem = BigInt(digits) % divisor;
+    if (rem * 2n >= divisor) q += 1n;
+  }
+  return Number(m[1] === '-' ? -q : q);
+}
+
 /** Major (float) -> integer minor, rounding half up at the ISO
  *  scale. Null for non-finite/negative/unnamed-currency input. */
 export function majorToMinor(major, currencyOrCountry) {
   const exp = exponentFor(currencyOrCountry);
   if (exp === null || typeof major !== 'number' ||
       !Number.isFinite(major) || major < 0) return null;
-  const minor = Math.round(major * (10 ** exp));
+  const minor = decimalMinor(String(major), exp) ??
+    Math.round(major * (10 ** exp));
   return Number.isSafeInteger(minor) ? minor : null;
 }
 

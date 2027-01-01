@@ -697,8 +697,10 @@ async function mapNearby(request: Request, env: Env, url: URL): Promise<Response
   const pinIds = pins.map((p) => p.id as string);
   const coverById = new Map<string, string>();
   const demoById = new Map<string, number>();
-  for (let i = 0; i < pinIds.length; i += 100) {
-    const chunk = pinIds.slice(i, i + 100);
+  // 90, not 100: each chunk also binds country, and D1 caps bound
+  // parameters at 100 (100 pins + country failed on production).
+  for (let i = 0; i < pinIds.length; i += 90) {
+    const chunk = pinIds.slice(i, i + 90);
     const marks = chunk.map(() => '?').join(',');
     try {
       const media = await db.prepare(

@@ -1415,12 +1415,19 @@ async function cleanupDb(env: Env, db: D1Database, now: number): Promise<void> {
       const ids = rows.map((r) => safeGet(r, 'id'))
         .filter((v): v is string => typeof v === 'string' && v.length > 0);
       if (!ids.length) break;
-      const ph = ids.map(() => '?').join(', ');
-      await db.prepare(
-        "UPDATE listings SET status = 'expired', version = version + 1, " +
-        `updated_at = ? WHERE id IN (${ph}) AND status = 'active' ` +
-        'AND expires_at IS NOT NULL AND expires_at <= ?',
-      ).bind(now, ...ids, now).run();
+      // Chunked under D1's 100-bind cap: a 500-row batch + 2 scalar
+      // binds threw on production D1, so once 99+ listings were due
+      // the whole expiry sweep failed and expired listings stayed
+      // active/indexed.
+      for (let i = 0; i < ids.length; i += 90) {
+        const chunk = ids.slice(i, i + 90);
+        const ph = chunk.map(() => '?').join(', ');
+        await db.prepare(
+          "UPDATE listings SET status = 'expired', version = version + 1, " +
+          `updated_at = ? WHERE id IN (${ph}) AND status = 'active' ` +
+          'AND expires_at IS NOT NULL AND expires_at <= ?',
+        ).bind(now, ...chunk, now).run();
+      }
       const byCountry = new Map<string, Array<{ slug?: unknown; id?: unknown }>>();
       for (const r of rows) {
         const cc = safeGet(r, 'country_code');

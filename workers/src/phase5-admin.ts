@@ -2131,20 +2131,21 @@ async function adminListings(ctx: Ctx, url: URL, pendingOnly: boolean): Promise<
   const flagsById = new Map<string, string[] | null>();
   const riskLevelById = new Map<string, string | null>();
   if (items.length) {
-    const ids = items.map((r) => r.id as string);
-    const marks = ids.map(() => '?').join(',');
+    // json_each: a 100-row page + country bind threw on production
+    // D1 (cap 100) and flags/risk silently read as unobserved.
+    const idsJson = JSON.stringify(items.map((r) => r.id as string));
     let found: { results?: unknown } | null = null;
     try {
       found = await ctx.db.prepare(
         'SELECT id, moderation_flags_json, risk_level ' +
-        `FROM listings WHERE country_code = ? AND id IN (${marks})`,
-      ).bind(ctx.country, ...ids).all<Row>();
+        'FROM listings WHERE country_code = ? AND id IN (SELECT value FROM json_each(?))',
+      ).bind(ctx.country, idsJson).all<Row>();
     } catch {
       try {
         found = await ctx.db.prepare(
           'SELECT id, risk_level FROM listings ' +
-          `WHERE country_code = ? AND id IN (${marks})`,
-        ).bind(ctx.country, ...ids).all<Row>();
+          'WHERE country_code = ? AND id IN (SELECT value FROM json_each(?))',
+        ).bind(ctx.country, idsJson).all<Row>();
       } catch { /* pre-0041: neither observed */ }
     }
     for (const row of safeRows(found?.results, ctx.country)) {
@@ -2254,8 +2255,10 @@ async function listingLifecycle(ctx: Ctx, url: URL): Promise<Response> {
   // clears by approving (listingDecide below).
   const flagsById = new Map<string, string[] | null>();
   if (pageRows.length) {
-    const ids = pageRows.map((r) => r.id as string);
-    const marks = ids.map(() => '?').join(',');
+    // json_each: a 500-row page + country bind threw on production
+    // D1 (cap 100); every fallback then failed the same way and
+    // risk/flag signals silently read as unobserved.
+    const idsJson = JSON.stringify(pageRows.map((r) => r.id as string));
     let found: { results?: unknown } | null = null;
     try {
       found = await ctx.db.prepare(
@@ -2264,8 +2267,8 @@ async function listingLifecycle(ctx: Ctx, url: URL): Promise<Response> {
         'risk_reasons_json, risk_computed_at, ' +
         'moderation_flags_json FROM listings ' +
         'WHERE country_code = ? ' +
-        `AND id IN (${marks})`,
-      ).bind(ctx.country, ...ids).all<Row>();
+        'AND id IN (SELECT value FROM json_each(?))',
+      ).bind(ctx.country, idsJson).all<Row>();
     } catch {
       try {
         found = await ctx.db.prepare(
@@ -2273,22 +2276,22 @@ async function listingLifecycle(ctx: Ctx, url: URL): Promise<Response> {
           'risk_signals_json, risk_score, risk_level, ' +
           'risk_reasons_json, risk_computed_at FROM listings ' +
           'WHERE country_code = ? ' +
-          `AND id IN (${marks})`,
-        ).bind(ctx.country, ...ids).all<Row>();
+          'AND id IN (SELECT value FROM json_each(?))',
+        ).bind(ctx.country, idsJson).all<Row>();
       } catch {
       try {
         found = await ctx.db.prepare(
           'SELECT id, duplicate_identifier_other_seller AS signal, ' +
           'risk_signals_json FROM listings WHERE country_code = ? ' +
-          `AND id IN (${marks})`,
-        ).bind(ctx.country, ...ids).all<Row>();
+          'AND id IN (SELECT value FROM json_each(?))',
+        ).bind(ctx.country, idsJson).all<Row>();
       } catch {
         try {
           found = await ctx.db.prepare(
             'SELECT id, duplicate_identifier_other_seller AS signal ' +
             'FROM listings WHERE country_code = ? ' +
-            `AND id IN (${marks})`,
-          ).bind(ctx.country, ...ids).all<Row>();
+            'AND id IN (SELECT value FROM json_each(?))',
+          ).bind(ctx.country, idsJson).all<Row>();
         } catch { /* pre-0038: signals not observed */ }
       }
       }
@@ -2681,8 +2684,10 @@ async function listingsBulkDelete(ctx: Ctx, request: Request, url: URL): Promise
   let where = 'country_code = ? AND seller_id <> ? ' +
     'AND deleted_at IS NULL';
   if (ids.length) {
-    where += ` AND id IN (${ids.map(() => '?').join(',')})`;
-    binds.push(...ids);
+    // json_each: 500 ids as ONE bind (per-id binds threw past
+    // D1's 100-parameter cap, breaking bulk delete/hide waves).
+    where += ' AND id IN (SELECT value FROM json_each(?))';
+    binds.push(JSON.stringify(ids));
   }
   if (statusTrimmed) {
     where += ' AND status = ?';
@@ -2795,10 +2800,11 @@ async function listingsBulkHide(ctx: Ctx, request: Request, url: URL): Promise<R
   if (!dryRun && (!reason || reason.length < 3)) {
     return bad('reason_required');
   }
-  const binds: unknown[] = [ctx.country, ctx.actor.user.id, ...ids];
+  const binds: unknown[] = [ctx.country, ctx.actor.user.id,
+    JSON.stringify(ids)];
   const where = 'country_code = ? AND seller_id <> ? ' +
     'AND deleted_at IS NULL ' +
-    `AND id IN (${ids.map(() => '?').join(',')})`;
+    'AND id IN (SELECT value FROM json_each(?))';
   const found = await ctx.db.prepare(
     'SELECT id, slug, status, published_at, seller_id, title, version ' +
     `FROM listings WHERE ${where} ORDER BY created_at ASC, id ASC LIMIT 500`,

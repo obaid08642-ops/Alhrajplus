@@ -605,20 +605,23 @@ async function bulkRenew(
   } else if (body.all_due !== true) {
     return errorJson(400, 'listing_ids_required', 'listing_ids_required');
   }
+  // json_each keeps up to 200 ids to ONE bind (D1 cap is 100 bound
+  // parameters; per-id binds threw on production past ~97 ids).
   const sql = 'SELECT id, status, sort_at, expires_at, moderation_flags_json ' +
     'FROM listings WHERE seller_id = ? AND country_code = ? ' +
     'AND deleted_at IS NULL' +
-    (ids ? ` AND id IN (${ids.map(() => '?').join(',')})` : '') +
+    (ids ? ' AND id IN (SELECT value FROM json_each(?))' : '') +
     ' ORDER BY sort_at ASC LIMIT 500';
+  const idBinds = ids ? [JSON.stringify(ids)] : [];
   let rows: Row[];
   try {
     rows = rowsOf(await actor.db.prepare(sql)
-      .bind(scope.ownerId, country, ...(ids ?? [])).all());
+      .bind(scope.ownerId, country, ...idBinds).all());
   } catch {
     // Pre-0042 DBs have no flag store.
     rows = rowsOf(await actor.db.prepare(
       sql.replace(', moderation_flags_json', ''),
-    ).bind(scope.ownerId, country, ...(ids ?? [])).all());
+    ).bind(scope.ownerId, country, ...idBinds).all());
   }
   const found = new Set(rows.map((r) => r.id as string));
   const notFound = (ids ?? []).filter((id) => !found.has(id))

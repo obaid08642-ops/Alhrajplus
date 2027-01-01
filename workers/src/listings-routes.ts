@@ -389,17 +389,23 @@ async function stampDemoFlags(
     .filter((id) => cleanId(id) !== null))].slice(0, 100);
   if (!ids.length) return;
   try {
-    const marks = ids.map(() => '?').join(',');
-    const found = await db.prepare(
-      'SELECT id, is_demo FROM listings WHERE country_code = ? ' +
-      `AND id IN (${marks})`,
-    ).bind(country, ...ids).all<{ id: string; is_demo: unknown }>();
+    // Chunked under D1's 100-bind cap: 100 ids + country threw on
+    // production D1 and the fail-closed catch below then labelled
+    // every real listing on a full page as a sample.
     const demo = new Map<string, number>();
-    for (const r of safeRows<{ id: unknown; is_demo: unknown }>(
-      found?.results)) {
-      if (isPlainObj(r) && cleanId(r.id) !== null &&
-          (r.is_demo === 0 || r.is_demo === 1)) {
-        demo.set(r.id as string, r.is_demo);
+    for (let i = 0; i < ids.length; i += 90) {
+      const chunk = ids.slice(i, i + 90);
+      const marks = chunk.map(() => '?').join(',');
+      const found = await db.prepare(
+        'SELECT id, is_demo FROM listings WHERE country_code = ? ' +
+        `AND id IN (${marks})`,
+      ).bind(country, ...chunk).all<{ id: string; is_demo: unknown }>();
+      for (const r of safeRows<{ id: unknown; is_demo: unknown }>(
+        found?.results)) {
+        if (isPlainObj(r) && cleanId(r.id) !== null &&
+            (r.is_demo === 0 || r.is_demo === 1)) {
+          demo.set(r.id as string, r.is_demo);
+        }
       }
     }
     for (const row of rows) {
@@ -681,18 +687,25 @@ async function sellerResponseMedians(
     .slice(0, 100);
   const out = new Map<string, { median_minutes: number; samples: number }>();
   if (!ids.length) return out;
-  const ph = ids.map(() => '?').join(', ');
-  const participants = safeRows<{ conversation_id: string; user_id: string }>(
-    (await db.prepare(
-      'SELECT cp.conversation_id, cp.user_id ' +
-      'FROM conversation_participants cp ' +
-      'JOIN conversations c ON c.id = cp.conversation_id ' +
-      'WHERE c.country_code = ? AND cp.conversation_id IN (' +
-      'SELECT conversation_id FROM conversation_participants ' +
-      `WHERE user_id IN (${ph})) LIMIT 5000`,
-    ).bind(country, ...ids).all()).results)
-    .filter((r) => cleanId(r.conversation_id) !== null &&
-      cleanId(r.user_id) !== null);
+  // Every IN list below is chunked under D1's 100-bind cap
+  // (100 sellers + country, 500 counterparts and 1000 conversations
+  // each threw on production D1, killing fastest_response sort).
+  const participants: { conversation_id: string; user_id: string }[] = [];
+  for (let i = 0; i < ids.length; i += 90) {
+    const chunk = ids.slice(i, i + 90);
+    const ph = chunk.map(() => '?').join(', ');
+    participants.push(...safeRows<{ conversation_id: string; user_id: string }>(
+      (await db.prepare(
+        'SELECT cp.conversation_id, cp.user_id ' +
+        'FROM conversation_participants cp ' +
+        'JOIN conversations c ON c.id = cp.conversation_id ' +
+        'WHERE c.country_code = ? AND cp.conversation_id IN (' +
+        'SELECT conversation_id FROM conversation_participants ' +
+        `WHERE user_id IN (${ph})) LIMIT 5000`,
+      ).bind(country, ...chunk).all()).results)
+      .filter((r) => cleanId(r.conversation_id) !== null &&
+        cleanId(r.user_id) !== null));
+  }
   const byConvo = new Map<string, string[]>();
   for (const row of participants) {
     if (!byConvo.has(row.conversation_id)) byConvo.set(row.conversation_id, []);
@@ -704,17 +717,26 @@ async function sellerResponseMedians(
   const excluded = new Set<string>();
   let blockedPairs = new Set<string>();
   if (counterpartIds.length) {
-    const cph = counterpartIds.map(() => '?').join(', ');
-    const bad = safeRows<{ id: string }>((await db.prepare(
-      'SELECT id FROM users WHERE id IN (' + cph + ') AND ' +
-      "(status <> 'active' OR deleted_at IS NOT NULL OR country_code <> ?)",
-    ).bind(...counterpartIds, country).all()).results);
-    for (const row of bad) if (cleanId(row.id) !== null) excluded.add(row.id);
-    const blocks = safeRows<{ blocker_id: string; blocked_id: string }>(
-      (await db.prepare(
-        'SELECT blocker_id, blocked_id FROM blocks WHERE country_code = ? ' +
-        `AND (blocker_id IN (${ph}) OR blocked_id IN (${ph})) LIMIT 1000`,
-      ).bind(country, ...ids, ...ids).all()).results);
+    for (let i = 0; i < counterpartIds.length; i += 90) {
+      const chunk = counterpartIds.slice(i, i + 90);
+      const cph = chunk.map(() => '?').join(', ');
+      const bad = safeRows<{ id: string }>((await db.prepare(
+        'SELECT id FROM users WHERE id IN (' + cph + ') AND ' +
+        "(status <> 'active' OR deleted_at IS NOT NULL OR country_code <> ?)",
+      ).bind(...chunk, country).all()).results);
+      for (const row of bad) if (cleanId(row.id) !== null) excluded.add(row.id);
+    }
+    // ids bind twice (blocker OR blocked) + country: chunk at 45.
+    const blocks: { blocker_id: string; blocked_id: string }[] = [];
+    for (let i = 0; i < ids.length; i += 45) {
+      const chunk = ids.slice(i, i + 45);
+      const ph = chunk.map(() => '?').join(', ');
+      blocks.push(...safeRows<{ blocker_id: string; blocked_id: string }>(
+        (await db.prepare(
+          'SELECT blocker_id, blocked_id FROM blocks WHERE country_code = ? ' +
+          `AND (blocker_id IN (${ph}) OR blocked_id IN (${ph})) LIMIT 1000`,
+        ).bind(country, ...chunk, ...chunk).all()).results));
+    }
     // A blocked pair poisons only that pair's conversation, handled
     // per seller below via blockedPairs.
     blockedPairs = new Set(blocks
@@ -724,18 +746,28 @@ async function sellerResponseMedians(
   }
   const keptIds = [...byConvo.keys()].slice(0, 1000);
   if (!keptIds.length) return out;
-  const kph = keptIds.map(() => '?').join(', ');
-  const messages = safeRows<{
+  const messageRows: {
     conversation_id: string; sender_id: string; created_at: number;
-  }>((await db.prepare(
-    'SELECT conversation_id, sender_id, created_at FROM messages ' +
-    `WHERE country_code = ? AND conversation_id IN (${kph}) ` +
-    'AND deleted_for_all_at IS NULL ORDER BY created_at ASC, id ASC ' +
-    'LIMIT 20000',
-  ).bind(country, ...keptIds).all()).results)
-    .filter((m) => cleanId(m.conversation_id) !== null &&
-      cleanId(m.sender_id) !== null &&
-      typeof m.created_at === 'number' && Number.isFinite(m.created_at));
+  }[] = [];
+  for (let i = 0; i < keptIds.length; i += 90) {
+    const chunk = keptIds.slice(i, i + 90);
+    const kph = chunk.map(() => '?').join(', ');
+    messageRows.push(...safeRows<{
+      conversation_id: string; sender_id: string; created_at: number;
+    }>((await db.prepare(
+      'SELECT conversation_id, sender_id, created_at FROM messages ' +
+      `WHERE country_code = ? AND conversation_id IN (${kph}) ` +
+      'AND deleted_for_all_at IS NULL ORDER BY created_at ASC, id ASC ' +
+      'LIMIT 20000',
+    ).bind(country, ...chunk).all()).results)
+      .filter((m) => cleanId(m.conversation_id) !== null &&
+        cleanId(m.sender_id) !== null &&
+        typeof m.created_at === 'number' && Number.isFinite(m.created_at)));
+  }
+  // Same global oldest-first cap the single query enforced.
+  const messages = messageRows
+    .sort((a, b) => a.created_at - b.created_at)
+    .slice(0, 20000);
   for (const sid of ids) {
     const mine = new Map<string, string[]>();
     for (const [convoId, parties] of byConvo) {
