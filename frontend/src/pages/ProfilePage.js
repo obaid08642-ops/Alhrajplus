@@ -506,6 +506,7 @@ export default function ProfilePage() {
                         <Link to="/post" data-testid="profile-post-cta" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2 rounded-full font-arabic font-bold text-sm">{t("cta_post")}</Link>
                     </div>
                 ) : (
+                    <>
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
                         {safeMyListings.map((l) => (
                             <div key={l.id} className="relative group">
@@ -523,6 +524,10 @@ export default function ProfilePage() {
                             </div>
                         ))}
                     </div>
+                    {(safeStats?.total_listings > safeMyListings.length || safeMyListings.length >= 24) && (
+                        <div className="text-center mt-4"><Link to="/my-listings" data-testid="profile-listings-view-all" className="inline-flex min-h-11 items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-5 text-sm font-arabic font-bold text-[var(--text)]">{tr("عرض الكل")}</Link></div>
+                    )}
+                    </>
                 )
             ) : safeTab === "favorites" ? (
                 safeFavorites.length === 0 ? (
@@ -530,9 +535,14 @@ export default function ProfilePage() {
                         <p className="text-[var(--text-muted)] font-arabic-body">{tr("لا توجد إعلانات في المفضلة")}</p>
                     </div>
                 ) : (
+                    <>
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
                         {safeFavorites.map((l) => <ListingCard key={l.id} listing={l} compact />)}
                     </div>
+                    {(safeStats?.favorites_count > safeFavorites.length || safeFavorites.length >= 24) && (
+                        <div className="text-center mt-4"><Link to="/favorites" data-testid="profile-favorites-view-all" className="inline-flex min-h-11 items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-5 text-sm font-arabic font-bold text-[var(--text)]">{tr("عرض الكل")}</Link></div>
+                    )}
+                    </>
                 )
             ) : (
                 safeOffers.length === 0 ? (
@@ -573,6 +583,9 @@ export default function ProfilePage() {
                                 </div>
                             </article>
                         ))}
+                        {safeOffers.length >= 100 && (
+                            <div className="text-center pt-1"><Link to="/offers" data-testid="profile-offers-view-all" className="inline-flex min-h-11 items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-5 text-sm font-arabic font-bold text-[var(--text)]">{tr("عرض الكل")}</Link></div>
+                        )}
                     </div>
                 )
             )}

@@ -740,7 +740,12 @@ function ensureAndroidChannelsOnce() {
                     lightColor: colors.primary,
                     sound: "default",
                     bypassDnd: false,
-                    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+                    // PRIVATE: message/notification text stays hidden
+                    // on the lock screen until unlock (the user can
+                    // relax this per-channel in Android settings).
+                    // Calls below stay PUBLIC so a ringing caller is
+                    // identifiable without unlocking.
+                    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
                     enableLights: true,
                     enableVibrate: true,
                 });

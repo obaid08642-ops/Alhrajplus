@@ -75,8 +75,8 @@ async function enableBiometricImpl(email, password) {
     try {
         result = await LocalAuthentication.authenticateAsync({
             promptMessage: tr("أثبت هويتك لتفعيل الدخول بالبصمة"),
-            fallbackLabel: tr("استخدم كلمة المرور"),
-            disableDeviceFallback: false,
+            fallbackLabel: tr("استخدم كلمة المرور"), // label only: PIN fallback disabled below, password login is the fallback
+            disableDeviceFallback: true,
         });
     } catch (_) { return false; }
     if (!authSucceeded(result)) return false;
@@ -134,7 +134,7 @@ async function tryBiometricLoginImpl() {
         result = await LocalAuthentication.authenticateAsync({
             promptMessage: tr("الدخول إلى شاري"),
             fallbackLabel: tr("كلمة المرور"),
-            disableDeviceFallback: false,
+            disableDeviceFallback: true,
         });
     } catch (_) { return null; }
     if (!authSucceeded(result)) return null;

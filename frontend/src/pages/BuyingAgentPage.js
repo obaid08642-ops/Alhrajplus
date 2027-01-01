@@ -350,7 +350,7 @@ export default function BuyingAgentPage() {
                     <textarea id="ba-draft" rows={6} value={draft} maxLength={2000}
                         onChange={(e) => setDraft(e.target.value)} className={inputCls} />
                     <button type="button"
-                        onClick={() => { if (navigator.clipboard) navigator.clipboard.writeText(draft).catch(() => toast.error(tr("تعذر النسخ؛ انسخ النص يدوياً."))); }}
+                        onClick={() => { if (navigator.clipboard?.writeText) navigator.clipboard.writeText(draft).catch(() => toast.error(tr("تعذر النسخ؛ انسخ النص يدوياً."))); else toast.error(tr("تعذر النسخ؛ انسخ النص يدوياً.")); }}
                         className="mt-2 rounded-xl border border-[var(--border)] px-4 py-2 text-sm font-arabic font-bold text-[var(--text)]">
                         {tr("نسخ")}
                     </button>

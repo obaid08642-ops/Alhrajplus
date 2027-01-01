@@ -33,8 +33,8 @@
         <meta property="og:title" content="شاري | بيع، اشترِ، استأجر، وظّف" />
         <meta property="og:description" content="سوق رقمي للإعلانات المبوبة - سيارات، عقارات، إلكترونيات، وظائف وخدمات." />
         <meta property="og:image" content="https://www.shaary.net/og-image.png" />
-        <meta property="og:image:width" content="1200" />
-        <meta property="og:image:height" content="630" />
+        <meta property="og:image:width" content="512" />
+        <meta property="og:image:height" content="512" />
         <meta property="og:locale" content="ar_SA" />
         <meta property="og:site_name" content="شاري" />
 
@@ -88,9 +88,9 @@
         <link rel="preconnect" href="https://media.shaary.net" crossorigin />
         <link rel="preconnect" href="https://res.cloudinary.com" crossorigin />
         <link rel="dns-prefetch" href="https://res.cloudinary.com" />
-        <!-- Identity fonts are self-hosted (public/fonts/, @font-face in src/index.css); no external font loading. -->
-        <link rel="preload" href="%PUBLIC_URL%/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2" as="font" type="font/woff2" crossorigin />
-        <link rel="preload" href="%PUBLIC_URL%/fonts/readex-pro-arabic-700-normal.woff2" as="font" type="font/woff2" crossorigin />
+        <!-- System font stack (owner decision 2026-12-31, src/index.css):
+             identity woff2 binaries are not in the repo, so no font
+             preload -- the old preloads 404'd on every page load. -->
         <!--
         manifest.json provides metadata used when your web app is installed on a
         user's mobile device or desktop. See https://developers.google.com/web/fundamentals/web-app-manifest/

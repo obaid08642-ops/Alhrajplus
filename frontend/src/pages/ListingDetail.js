@@ -217,6 +217,11 @@ export default function ListingDetail() {
     const listingOwnerId = listing ? listing.user_id : null;
     const currentUserId = user ? user.id : null;
 
+    // Post-737 audit: per-listing UI state must not leak across
+    // prev/next/similar navigation (same route component): a
+    // comment/offer/report draft typed on listing A was still
+    // sitting in the form on listing B, ready to post there.
+    const loadedIdRef = useRef(null);
     useEffect(() => {
         let cancelled = false;
         const load = async () => {
@@ -224,6 +229,20 @@ export default function ListingDetail() {
             setListing(null);
             setRevealedPhone("");
             setShowPhone(false);
+            if (loadedIdRef.current !== safeIdParam) {
+                loadedIdRef.current = safeIdParam;
+                setActiveImg(0); setShowViewer(false); setShow3D(false);
+                setFollowing(false); setWatching(false); setFav(false);
+                setShowOffer(false); setOfferAmount(""); setOfferMessage("");
+                setShowApply(false); setDescExpanded(false);
+                setComments([]); setCommentsTotal(null);
+                setCommentText(""); setCommentClientId(""); setReplyTo(null);
+                setCommentError(""); setSimilar([]); setNeighbors(null);
+                setSellerTrust(null); setSellerResponseTime(null);
+                setShowReport(false); setReportReason("scam");
+                setReportCommentId(null); setReportMessage("");
+                setShowViewing(false); setShowUpgrade(false);
+            }
             try {
                 if (!safeIdParam) throw new Error("invalid_listing_id");
                 // The listing itself is required. Optional metadata must never

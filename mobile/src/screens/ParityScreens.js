@@ -11,6 +11,7 @@ import api, { formatApiError } from "../api";
 import { colors, shadow } from "../theme";
 import { useCountry } from "../CountryContext";
 import { useI18n } from "../I18nContext";
+import { toLatinDigits } from "../latinDigits";
 import { useAuth } from "../AuthContext";
 import ListingCard from "../components/ListingCard";
 import { setHiddenCached } from "../listingFlags";
@@ -18,6 +19,7 @@ import ListingCompareMobile from "../components/ListingCompareMobile";
 import { loadCompareIds } from "../compareStore";
 import { useThemeMode } from "../ThemeContext";
 import CityPickerMobile from "../components/CityPickerMobile";
+import { SITE_URL } from "../siteConfig";
 import { Select } from "../components/ui/primitives";
 // FlatList perf defaults — defined once at module scope.
 const FLAT_PERF = {
@@ -68,7 +70,7 @@ function itemsOf(data) {
 }
 function finiteOf(v, fallback = 0) {
   try {
-    const num = typeof v === "number" || typeof v === "string" ? Number(v) : NaN;
+    const num = typeof v === "number" || typeof v === "string" ? Number(toLatinDigits(v)) : NaN;
     return Number.isFinite(num) ? num : fallback;
   } catch (_) { return fallback; }
 }
@@ -243,7 +245,7 @@ export function VerifySellerScreen() { const { palette } = useThemeMode(); const
             <Text style={s.title}>{t("التحقق من البائع")}</Text>
             <Text style={s.muted}>{t("أدخل رقم جوال البائع للتحقق من حسابه قبل التعامل معه")}</Text>
             <TextInput placeholderTextColor={palette.textMuted} testID="verify-seller-phone" accessibilityLabel={t("رقم الجوال")} style={s.input} keyboardType="phone-pad"
-                placeholder="+9665xxxxxxxx" value={phone} onChangeText={(v) => setPhone(textOf(v, 40))} />
+                placeholder="+9665xxxxxxxx" value={phone} onChangeText={(v) => setPhone(toLatinDigits(textOf(v, 40)).replace(/[^0-9+]/g, "").slice(0, 20))} />
             <TouchableOpacity testID="verify-seller-check" disabled={busy || !phone.trim()} onPress={check}
                 style={[s.btn, (busy || !phone.trim()) && s.disabled]}
                 accessibilityRole="button" accessibilityLabel={t("تحقق الآن")}
@@ -339,7 +341,7 @@ export function CompareScreen(props) { const { palette } = useThemeMode(); const
                     })}
                     <Text style={s.muted}>{textOf(field(data, "disclaimer"), 2000)}</Text>
                     <TouchableOpacity style={s.btn} accessibilityRole="button" accessibilityLabel={t("مشاركة")}
-                        onPress={() => { const now = Date.now(); if (now - shareRef.current < 600) return; shareRef.current = now; try { const shared = Share.share({ title, message: title }); if (shared && typeof shared.catch === "function") shared.catch(() => {}); } catch (_) {} }}>
+                        onPress={() => { const now = Date.now(); if (now - shareRef.current < 600) return; shareRef.current = now; try { const shared = Share.share({ title, message: `${title}\n${SITE_URL}/compare`, url: `${SITE_URL}/compare` }); if (shared && typeof shared.catch === "function") shared.catch(() => {}); } catch (_) {} }}>
                         <Text style={s.btnText}>{t("مشاركة")}</Text>
                     </TouchableOpacity>
                 </>

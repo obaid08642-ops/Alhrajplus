@@ -889,6 +889,11 @@ export function MapPage() {
     // link resolves to the id once categories load.
     const [categoryId, setCategoryId] = useState(safeId(searchParams.get("category_id")) || "");
     const legacyCategorySlug = safeKey(searchParams.get("category"));
+    // Post-737 audit: category/search map links carry ?sub=<slug>
+    // but the map dropped it, showing the whole category.
+    const [subcategoryId, setSubcategoryId] = useState(safeId(searchParams.get("subcategory_id")) || "");
+    const legacySubcategorySlug = safeKey(searchParams.get("sub"));
+    const subResolvedRef = useRef(false);
     const [cityId, setCityId] = useState(safeId(searchParams.get("city_id")) || "");
     const [query, setQuery] = useState(safeStr(searchParams.get("q"), 200));
     const [categories, setCategories] = useState([]);
@@ -932,9 +937,22 @@ export function MapPage() {
     }, [lang, country]);
 
     useEffect(() => {
-        if (categoryId || !legacyCategorySlug || !safeMapCategories.length) return;
-        const match = safeMapCategories.find((c) => c.key === legacyCategorySlug);
-        if (match && safeId(match.id)) setCategoryId(safeId(match.id));
+        if (!safeMapCategories.length) return;
+        let parent = categoryId
+            ? safeMapCategories.find((c) => safeId(c.id) === safeId(categoryId))
+            : null;
+        if (!parent && legacyCategorySlug) {
+            parent = safeMapCategories.find((c) => c.key === legacyCategorySlug) || null;
+            if (parent && safeId(parent.id) && !categoryId) setCategoryId(safeId(parent.id));
+        }
+        if (parent && legacySubcategorySlug && !subcategoryId && !subResolvedRef.current) {
+            const subMatch = (parent.subcategories || [])
+                .find((s) => s.key === legacySubcategorySlug);
+            if (subMatch && safeId(subMatch.id)) {
+                subResolvedRef.current = true;
+                setSubcategoryId(safeId(subMatch.id));
+            }
+        }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [categories]);
 
@@ -950,7 +968,7 @@ export function MapPage() {
             };
             const params = mapParams({
                 country: safeCountry(country),
-                categoryId: safeId(categoryId) || undefined,
+                categoryId: safeId(subcategoryId) || safeId(categoryId) || undefined,
                 cityId: safeId(cityId) || undefined,
                 q: safeQuery,
                 bounds: near ? null : bounds,
@@ -983,7 +1001,7 @@ export function MapPage() {
         }, 350);
         return () => { clearTimeout(timer); controller.abort(); };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [country, categoryId, cityId, query, bounds, radiusKm, minPrice, maxPrice, retryNonce]);
+    }, [country, categoryId, subcategoryId, cityId, query, bounds, radiusKm, minPrice, maxPrice, retryNonce]);
 
     const locate = () => {
         if (typeof navigator === "undefined" || !navigator.geolocation) { toast.error(tr("المتصفح لا يدعم تحديد الموقع")); return; }
@@ -999,8 +1017,11 @@ export function MapPage() {
         : tr("لا توجد إعلانات بإحداثيات مطابقة في هذه المنطقة");
 
     const selectedItem = safeItems.find((it) => it.id === selectedId) || null;
-    const activeFilterCount = [cityId, minPrice, maxPrice, radiusKm > 0 ? "r" : ""]
+    const activeFilterCount = [cityId, subcategoryId, minPrice, maxPrice, radiusKm > 0 ? "r" : ""]
         .filter(Boolean).length;
+    const mapSubcategories = (safeMapCategories
+        .find((c) => safeId(c.id) === safeId(categoryId))?.subcategories || [])
+        .filter((s) => safeId(s.id));
     const selectPin = (it) => {
         setSelectedId(it.id);
         const strip = cardStripRef.current;
@@ -1065,14 +1086,14 @@ export function MapPage() {
                     <div className="flex gap-2 overflow-x-auto px-3 pb-1 sm:px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                         role="listbox" aria-label={tr("الفئة")} data-testid="map-category-chips">
                         <button type="button" role="option" aria-selected={!categoryId}
-                            data-testid="map-category-all" onClick={() => setCategoryId("")}
+                            data-testid="map-category-all" onClick={() => { setCategoryId(""); setSubcategoryId(""); }}
                             className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-[13px] font-bold font-arabic shadow-md backdrop-blur border ${!categoryId ? "bg-[var(--brand-black)] text-[var(--on-media)] border-transparent" : "bg-[var(--surface)]/95 text-[var(--text)] border-[var(--border)]"}`}>
                             {tr("كل الفئات")}
                         </button>
                         {safeMapCategories.map((c) => (
                             <button key={c.id} type="button" role="option"
                                 aria-selected={categoryId === c.id}
-                                data-testid={`map-category-${c.key}`} onClick={() => setCategoryId(c.id)}
+                                data-testid={`map-category-${c.key}`} onClick={() => { setCategoryId(c.id); setSubcategoryId(""); }}
                                 className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-bold font-arabic shadow-md backdrop-blur border ${categoryId === c.id ? "bg-[var(--brand-black)] text-[var(--on-media)] border-transparent" : "bg-[var(--surface)]/95 text-[var(--text)] border-[var(--border)]"}`}>
                                 <PremiumCategoryIcon categoryKey={c.key} size={17} />
                                 {c.name}
@@ -1088,12 +1109,16 @@ export function MapPage() {
                         <div className="mb-3 flex items-center justify-between">
                             <span className="font-arabic text-[15px] font-black text-[var(--text)]">{tr("الفلاتر")}</span>
                             <button type="button" data-testid="map-filters-clear"
-                                onClick={() => { setCityId(""); setMinPrice(""); setMaxPrice(""); setRadiusKm(0); }}
+                                onClick={() => { setCityId(""); setSubcategoryId(""); setMinPrice(""); setMaxPrice(""); setRadiusKm(0); }}
                                 className="min-h-9 rounded-full px-3 text-[13px] font-bold font-arabic text-[var(--primary-text)]">
                                 {tr("مسح كل الفلاتر")}
                             </button>
                         </div>
                         <div className="grid grid-cols-2 gap-2.5">
+                            <select aria-label={tr("الفئة الفرعية")} data-testid="map-subcategory-filter" value={safeId(subcategoryId) || ""} onChange={(e) => setSubcategoryId(safeId(e.target.value) || "")} disabled={!mapSubcategories.length} className="col-span-2 min-h-12 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 text-[14px] font-arabic text-[var(--text)] disabled:opacity-60">
+                                <option value="">{tr("الكل")}</option>
+                                {mapSubcategories.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                            </select>
                             <select aria-label={tr("المدينة")} data-testid="map-city-filter" value={safeId(cityId) || ""} onChange={(e) => setCityId(safeId(e.target.value) || "")} className="col-span-2 min-h-12 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 text-[14px] font-arabic text-[var(--text)]">
                                 <option value="">{tr("كل المدن")}</option>
                                 {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}

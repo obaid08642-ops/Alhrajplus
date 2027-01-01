@@ -72,6 +72,11 @@ export default function DealsPage() {
     const [error, setError] = useState("");
     const [retryTick, setRetryTick] = useState(0);
     const [sortBy, setSortBy] = useState("discount");
+    // Post-737 audit: sort + paging are server-side now; sorting
+    // only the first 30 discount-ranked deals client-side made
+    // "cheapest"/"biggest savings" wrong and hid the rest.
+    const [hasMore, setHasMore] = useState(false);
+    const [loadingMore, setLoadingMore] = useState(false);
     const [viewMode, setViewModeState] = useState(() => {
         try { return window.localStorage.getItem("shaary_view_mode") === "list" ? "list" : "grid"; }
         catch (_) { return "grid"; }
@@ -83,26 +88,22 @@ export default function DealsPage() {
 
     useEffect(() => {
         let cancelled = false;
-        const params = { limit: 30 };
+        const params = { limit: 30, sort: sortBy };
         if (typeof country === "string" && /^[A-Za-z]{2}$/.test(country.trim())) params.country_code = country.trim().toUpperCase();
         setError("");
         setLoading(true);
         let request;
         try { request = api.get("/deals/today", { params }); } catch (_) { request = Promise.reject(new Error("request")); }
         Promise.resolve(request)
-            .then((res) => { if (!cancelled) { const data = getField(res, "data"); setDeals(sanitizeDeals(Array.isArray(data) ? data : getField(data, "items"))); } })
+            .then((res) => { if (!cancelled) { const data = getField(res, "data"); const rows = sanitizeDeals(Array.isArray(data) ? data : getField(data, "items")); setDeals(rows); setHasMore(rows.length >= 30); } })
             .catch(() => { if (!cancelled) { setDeals([]); setError(tr("تعذر تحميل الصفقات الحالية")); } })
             .finally(() => { if (!cancelled) setLoading(false); });
         return () => { cancelled = true; };
-    }, [country, retryTick]);
+    }, [country, retryTick, sortBy]);
 
     const cc = typeof country === "string" && /^[A-Za-z]{2}$/.test(country.trim())
         ? country.trim().toLowerCase() : "";
-    const sortedDeals = [...deals].sort((a, b) => {
-        if (sortBy === "price_asc") return (a.price ?? Infinity) - (b.price ?? Infinity);
-        if (sortBy === "savings") return (b.savings ?? 0) - (a.savings ?? 0);
-        return (b.discount_pct ?? 0) - (a.discount_pct ?? 0);
-    });
+    const sortedDeals = deals;
     return (
         <div className="max-w-7xl mx-auto px-[14px] sm:px-6 py-4 pb-28">
             <PageSEO title={tr("صفقات اليوم")}
@@ -123,7 +124,7 @@ export default function DealsPage() {
                 </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 mb-4">
-                <span data-testid="deals-count" className="text-[14px] font-arabic font-bold text-[var(--text-muted)]">{deals.length.toLocaleString()} {tr("نتيجة")}</span>
+                <span data-testid="deals-count" className="text-[14px] font-arabic font-bold text-[var(--text-muted)]">{deals.length.toLocaleString()}{hasMore ? "+" : ""} {tr("نتيجة")}</span>
                 <select aria-label={tr("ترتيب النتائج")} data-testid="deals-sort" value={sortBy} onChange={(e) => setSortBy(["discount", "savings", "price_asc"].includes(e.target.value) ? e.target.value : "discount")} className="min-h-11 px-4 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[14px] text-[var(--text)] font-arabic">
                     <option value="discount">{tr("الأعلى خصمًا")}</option>
                     <option value="savings">{tr("الأكبر توفيرًا")}</option>
@@ -148,9 +149,33 @@ export default function DealsPage() {
                     <EmptyState icon="tag" title={tr("لا توجد صفقات بارزة الآن")} message={tr("نحتاج المزيد من الإعلانات لمقارنة الأسعار")} actionLabel={tr("العودة للرئيسية")} onAction={() => navigate("/")} />
                 </div>
             ) : (
+                <>
                 <div data-testid="deals-results" className={viewMode === "list" ? "grid grid-cols-1 lg:grid-cols-2 gap-3" : "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3"}>
                     {sortedDeals.map((d) => <DealCard key={d.id} deal={d} layout={viewMode} />)}
                 </div>
+                {hasMore && (
+                    <div className="text-center mt-5">
+                        <button type="button" data-testid="deals-load-more" disabled={loadingMore}
+                            onClick={async () => {
+                                if (loadingMore) return;
+                                setLoadingMore(true);
+                                try {
+                                    const params = { limit: 30, sort: sortBy, offset: deals.length };
+                                    if (typeof country === "string" && /^[A-Za-z]{2}$/.test(country.trim())) params.country_code = country.trim().toUpperCase();
+                                    const res = await api.get("/deals/today", { params });
+                                    const data = getField(res, "data");
+                                    const rows = sanitizeDeals(Array.isArray(data) ? data : getField(data, "items"));
+                                    setDeals((prev) => [...prev, ...rows.filter((n) => !prev.some((x) => x.id === n.id))]);
+                                    setHasMore(rows.length >= 30);
+                                } catch (_) { setError(tr("تعذر تحميل الصفقات الحالية")); }
+                                finally { setLoadingMore(false); }
+                            }}
+                            className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-6 text-sm font-arabic font-bold text-[var(--text)] disabled:opacity-50">
+                            {loadingMore ? tr("جاري التحميل...") : tr("عرض المزيد")}
+                        </button>
+                    </div>
+                )}
+                </>
             )}
         </div>
     );

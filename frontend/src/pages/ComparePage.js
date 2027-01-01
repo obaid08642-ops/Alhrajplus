@@ -192,10 +192,12 @@ function ListingCompare({ ids, country }) {
                                     if (navigator.share) {
                                         navigator.share({ title: tr("مقارنة إعلانات"), url: shareUrl })
                                             .catch((e) => { if (e?.name !== "AbortError") toast.error(tr("تعذر تنفيذ الإجراء")); });
-                                    } else if (navigator.clipboard) {
+                                    } else if (navigator.clipboard?.writeText) {
                                         navigator.clipboard.writeText(shareUrl)
                                             .then(() => toast.success(tr("تم نسخ رابط الإعلان")))
                                             .catch(() => toast.error(tr("تعذر تنفيذ الإجراء")));
+                                    } else {
+                                        toast.error(tr("تعذر تنفيذ الإجراء"));
                                     }
                                 }}>
                                 {tr("مشاركة المقارنة")}

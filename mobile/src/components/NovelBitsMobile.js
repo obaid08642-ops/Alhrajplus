@@ -9,17 +9,18 @@ import {
 import api, { formatApiError } from "../api";
 import { colors, radius } from "../theme";
 import { useI18n } from "../I18nContext";
+import { toLatinDigits } from "../latinDigits";
 import { useThemeMode } from "../ThemeContext";
 // --- watch-0512 hardening helpers (correct-data behaviour preserved) ---
 const recOf = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const arrOf = (v) => (Array.isArray(v) ? v : []);
 const textOf = (v, cap = 200) => (typeof v === "string" || typeof v === "number"
   ? String(v).replace(/[\u0000-\u001F\u007F]/g, " ").slice(0, cap) : "");
-const finiteOf = (v, fb = 0) => { const n = Number(v); return Number.isFinite(n) ? n : fb; };
+const finiteOf = (v, fb = 0) => { const n = Number(typeof v === "string" ? toLatinDigits(v) : v); return Number.isFinite(n) ? n : fb; };
 const clampOf = (v, lo, hi) => Math.min(hi, Math.max(lo, finiteOf(v, lo)));
 const countOf = (v) => Math.round(clampOf(v, 0, 1000000000));
 const pctOf = (v) => Math.round(clampOf(v, 0, 100));
-const moneyOf = (v) => { const n = Number(String(v ?? "").replace(/[^0-9.]/g, ""));
+const moneyOf = (v) => { const n = Number(toLatinDigits(String(v ?? "")).replace(/[^0-9.]/g, ""));
   return Number.isFinite(n) && n >= 0 ? Math.min(n, 1000000000000) : null; };
 const idOf = (v) => { const s = textOf(v, 128).trim(); return s && !/[\s/\\?#]/.test(s) ? s : ""; };
 const encId = (v) => encodeURIComponent(idOf(v));

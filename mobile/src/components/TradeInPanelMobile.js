@@ -6,6 +6,7 @@ import {
 } from "react-native";
 import api from "../api";
 import { useI18n } from "../I18nContext";
+import { toLatinDigits } from "../latinDigits";
 import { colors as palette } from "../theme";
 import { useThemeMode } from "../ThemeContext";
 import { Select } from "./ui/primitives";
@@ -63,7 +64,7 @@ export default function TradeInPanelMobile({ listing, user, onLogin }) { const {
 
   const submit = async () => {
     if (!user) { if (onLogin) onLogin(); return; }
-    const declared = Number(value);
+    const declared = Number(toLatinDigits(value));
     if (!title.trim() || !Number.isFinite(declared) || declared < 0) {
       showFeedback(t("خطأ"), t("أدخل سيارتك وقيمتها كما تقدّرها"));
       return;
@@ -112,7 +113,7 @@ export default function TradeInPanelMobile({ listing, user, onLogin }) { const {
             onChange={(o) => setYear(o.key)} />
           <TextInput placeholderTextColor={palette.textMuted} value={value} keyboardType="decimal-pad"
             accessibilityLabel={t("القيمة التي تقدّرها لسيارتك")}
-            onChangeText={setValue}
+            onChangeText={(v) => setValue(toLatinDigits(v).replace(/[^0-9.]/g, "").slice(0, 20))}
             placeholder={t("القيمة التي تقدّرها لسيارتك")}
             style={styles.input} testID="trade-in-value" />
           <TextInput placeholderTextColor={palette.textMuted} value={message} maxLength={1000} multiline

@@ -613,6 +613,22 @@ test('deals/today: public median deals, isolation, blocked, limit', async () => 
   assert.equal(guest.body[0].savings, 50000);
   assert.equal('phone_e164' in guest.body[0], false);
   assert.equal('lat' in guest.body[0], false);
+  // Post-737: server sort + offset paging for the web deals page.
+  const sorted = await bodyOf(await call(env,
+    '/api/deals/today?country_code=EG&sort=price_asc&limit=1&offset=0',
+    { method: 'GET' }));
+  assert.equal(sorted.status, 200);
+  assert.equal(sorted.body[0].id, 'lst-eg-4');
+  const paged = await bodyOf(await call(env,
+    '/api/deals/today?country_code=EG&sort=savings&limit=1&offset=1',
+    { method: 'GET' }));
+  assert.deepEqual(paged.body, []);
+  const badSort = await bodyOf(await call(env,
+    '/api/deals/today?country_code=EG&sort=nope', { method: 'GET' }));
+  assert.equal(badSort.status, 400);
+  const badOffset = await bodyOf(await call(env,
+    '/api/deals/today?country_code=EG&offset=-1', { method: 'GET' }));
+  assert.equal(badOffset.status, 400);
   // SA has one listing only: no median group, no deals, no EG leakage.
   const sa = await bodyOf(await call(env,
     '/api/deals/today?country_code=SA', { method: 'GET' }));

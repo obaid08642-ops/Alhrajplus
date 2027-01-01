@@ -15,6 +15,7 @@ import { colors, radius } from "../theme";
 import { useAuth } from "../AuthContext";
 import { useCountry } from "../CountryContext";
 import { useI18n } from "../I18nContext";
+import { toLatinDigits } from "../latinDigits";
 import ListingCard from "../components/ListingCard";
 import { Novel2Hub } from "../components/Novel2Bits";
 import { Novel3Hub } from "../components/Novel3Bits";
@@ -64,7 +65,7 @@ function idOf(v) {
 }
 function finiteOf(v, fallback = 0) {
   try {
-    const num = typeof v === "number" || typeof v === "string" ? Number(v) : NaN;
+    const num = typeof v === "number" || typeof v === "string" ? Number(toLatinDigits(v)) : NaN;
     return Number.isFinite(num) ? num : fallback;
   } catch (_) { return fallback; }
 }

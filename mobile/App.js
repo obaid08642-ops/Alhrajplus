@@ -42,6 +42,7 @@ import AIAssistantFab from "./src/components/AIAssistantFab";
 import { AuthProvider, useAuth } from "./src/AuthContext";
 import NameOnboardingGate from "./src/components/NameOnboardingGate";
 import OfflineBanner from "./src/components/OfflineBanner";
+import SiteBannerMobile from "./src/components/SiteBannerMobile";
 import { FeedbackHost } from "./src/components/ui/feedback";
 import PushPermissionPriming from "./src/components/PushPermissionPriming";
 import ErrorBoundary from "./src/ErrorBoundary";
@@ -580,6 +581,7 @@ export default function App() {
                                         screen, so normal users never saw
                                         it. Renders null while online. */}
                                     <View style={{ flex: 1 }}>
+                                        <SiteBannerMobile />
                                         <OfflineBanner />
                                         <PushPrimingBridge />
                                         <View style={{ flex: 1 }}>

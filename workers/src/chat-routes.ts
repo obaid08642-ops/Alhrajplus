@@ -2188,6 +2188,9 @@ async function handleAuctionsActive(
   if (!db) return dbNotConfigured();
   const now = Date.now();
   const limit = intQuery(url, 'limit', 50, 1, 100, 'limit_invalid', true);
+  // Post-737 web audit: offset paging (auctions past the first
+  // page were unreachable from the web list).
+  const offset = intQuery(url, 'offset', 0, 0, 100000, 'offset_invalid', true);
   const results = rowsOf(await db.prepare(
     'SELECT a.*, l.title AS listing_title, l.slug AS listing_slug, ' +
     'l.price_minor AS listing_price_minor, city.name_ar AS city_name, ' +
@@ -2201,8 +2204,8 @@ async function handleAuctionsActive(
     'AND city.country_code = l.country_code ' +
     "WHERE a.country_code = ? AND a.status IN ('live', 'scheduled') " +
     "AND a.ends_at > ? AND l.deleted_at IS NULL AND l.status = 'active' " +
-    'ORDER BY a.ends_at ASC LIMIT ?',
-  ).bind(resolved.country, now, limit).all(), limit);
+    'ORDER BY a.ends_at ASC, a.id ASC LIMIT ? OFFSET ?',
+  ).bind(resolved.country, now, limit, offset).all(), limit);
   const items = results
     .filter((r) => auctionRowOk(r, resolved.country) &&
       cleanTextOrNull(r.listing_title, 500))

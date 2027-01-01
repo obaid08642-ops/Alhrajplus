@@ -84,7 +84,7 @@ export function ForgotPasswordScreen({
                             <Text style={styles.btnText}>{t("إعادة تعيين كلمة المرور")}</Text>
                         </TouchableOpacity>
                     </> : <>
-                        <TextInput accessibilityLabel={t("البريد الإلكتروني")} placeholder={t("البريد الإلكتروني")} placeholderTextColor={palette.textMuted} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" keyboardType="email-address" style={styles.input} testID="mobile-forgot-email" autoFocus
+                        <TextInput accessibilityLabel={t("البريد الإلكتروني")} placeholder={t("البريد الإلكتروني")} placeholderTextColor={palette.textMuted} value={email} maxLength={254} onChangeText={(v) => setEmail(v.slice(0, 254))} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" keyboardType="email-address" style={styles.input} testID="mobile-forgot-email" autoFocus
                             returnKeyType="send" onSubmitEditing={submit} />
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرسال رابط الاستعادة")} accessibilityState={{ disabled: busy || !email.trim(), busy }} onPress={submit} disabled={busy || !email.trim()} style={[styles.btn, (busy || !email.trim()) && styles.btnDisabled]} testID="mobile-forgot-submit">
                             <Text style={styles.btnText}>{busy ? "..." : t("إرسال رابط الاستعادة")}</Text>
@@ -141,7 +141,7 @@ export function ResetPasswordScreen({
             <View style={styles.card}>
                 <Text style={styles.title}>{t("إعادة تعيين كلمة المرور")}</Text>
                 {err ? <Text style={styles.err}>{err}</Text> : null}
-                <TextInput accessibilityLabel={t("رمز التحقق")} placeholder={t("رمز التحقق")} placeholderTextColor={palette.textMuted} value={token} onChangeText={setToken} autoCapitalize="none" autoCorrect={false} autoComplete="one-time-code" textContentType="oneTimeCode" style={styles.input} testID="mobile-reset-token"
+                <TextInput accessibilityLabel={t("رمز التحقق")} placeholder={t("رمز التحقق")} placeholderTextColor={palette.textMuted} value={token} maxLength={4096} onChangeText={(v) => setToken(v.slice(0, 4096))} autoCapitalize="none" autoCorrect={false} autoComplete="one-time-code" textContentType="oneTimeCode" style={styles.input} testID="mobile-reset-token"
                     autoFocus={!token} returnKeyType="next"
                     onSubmitEditing={() => pwRef.current?.focus()} />
                 <TextInput accessibilityLabel={t("كلمة المرور الجديدة")} placeholder={t("كلمة المرور الجديدة")} placeholderTextColor={palette.textMuted} value={pw} onChangeText={setPw} secureTextEntry autoComplete="new-password" textContentType="newPassword" style={styles.input} maxLength={128} testID="mobile-reset-password"

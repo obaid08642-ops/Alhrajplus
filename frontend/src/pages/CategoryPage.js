@@ -67,7 +67,13 @@ export default function CategoryPage() {
     const categoryKey = (() => { try { return safeKey(rawParams.categoryKey); } catch (_) { return ""; } })();
     const [rawSearchParams, rawSetSearchParams] = (() => { try { const r = rawUseSearchParams(); return Array.isArray(r) ? r : [null, null]; } catch (_) { return [null, null]; } })();
     const searchParams = rawSearchParams && typeof rawSearchParams.get === "function" ? rawSearchParams : new URLSearchParams();
-    const setSearchParams = (params) => { try { if (typeof rawSetSearchParams !== "function" || !isObj(params)) return; const out = {}; for (const k of Object.keys(params).slice(0, 80)) { if (!/^[A-Za-z0-9_-]{1,64}$/.test(k) && !/^cf\[[a-z0-9_]{1,64}\](\[(min|max)\])?$/.test(k)) continue; const val = params[k]; if (typeof val === "string" && safeStr(val, 500)) out[k] = safeStr(val, 500); } rawSetSearchParams(out); } catch (_) {} };
+    // Post-737 audit: filter edits replace the history entry (each
+    // price keystroke used to push one, so Back crawled through
+    // filter states) and the written query is remembered so the
+    // adoption effect below can tell our writes from external
+    // navigation (back/forward, category switch, shared link).
+    const lastWrittenUrlRef = useRef(null);
+    const setSearchParams = (params) => { try { if (typeof rawSetSearchParams !== "function" || !isObj(params)) return; const out = {}; for (const k of Object.keys(params).slice(0, 80)) { if (!/^[A-Za-z0-9_-]{1,64}$/.test(k) && !/^cf\[[a-z0-9_]{1,64}\](\[(min|max)\])?$/.test(k)) continue; const val = params[k]; if (typeof val === "string" && safeStr(val, 500)) out[k] = safeStr(val, 500); } lastWrittenUrlRef.current = new URLSearchParams(out).toString(); rawSetSearchParams(out, { replace: true }); } catch (_) {} };
     const param = (name) => { try { const v = searchParams.get(name); return typeof v === "string" ? safeStr(v, 500) : ""; } catch (_) { return ""; } };
     const user = (() => { try { const r = rawUseAuth(); return isObj(r) ? r.user ?? null : null; } catch (_) { return null; } })();
     const country = (() => { try { const r = rawUseCountry(); return isObj(r) ? safeCountry(r.country) : ""; } catch (_) { return ""; } })();
@@ -166,6 +172,46 @@ export default function CategoryPage() {
         }).catch(() => {});
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [effectiveCountry]);
+
+    // Post-737 audit: external navigation adoption. Filters were
+    // seeded from the URL once at mount, so switching category
+    // (same route component) carried the previous category's
+    // subcategory/cf/location into the new one, and back/forward
+    // changed the URL without changing the results.
+    const adoptedUrlRef = useRef(null);
+    useEffect(() => {
+        const current = searchParams.toString();
+        const key = `${categoryKey}?${current}`;
+        if (adoptedUrlRef.current === null) { adoptedUrlRef.current = key; return; }
+        if (adoptedUrlRef.current === key) return;
+        adoptedUrlRef.current = key;
+        if (current === lastWrittenUrlRef.current) return;
+        setFilters({
+            subcategory: safeKey(param("sub")),
+            city: safeStr(param("city"), 100),
+            min_price: strictPrice(param("min")),
+            max_price: strictPrice(param("max")),
+            sort: safeSort(param("sort") || "newest"),
+            days: safeDays(param("days")),
+        });
+        setCfFilters(cfFromSearchParams(searchParams));
+        setCatQuery("");
+        const locId = safeId(param("location_id")) || "";
+        const cityName = safeStr(param("city"), 100);
+        if (!locId && !cityName) { setLocationFilter({}); return; }
+        if (!effectiveCountry) return;
+        let cancelled = false;
+        Promise.resolve().then(() => locId
+            ? rawFetchSelectionById(locId, effectiveCountry, lang)
+            : rawResolveLegacySelection(country || effectiveCountry, cityName, "", lang))
+            .then((selection) => {
+                if (cancelled) return;
+                const safeSel = safeSelection(selection);
+                setLocationFilter(Object.keys(safeSel).length ? safeSel : {});
+            }).catch(() => { if (!cancelled) setLocationFilter({}); });
+        return () => { cancelled = true; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [categoryKey, searchParams.toString()]);
 
     const prevCategoryCountryRef = useRef("");
     useEffect(() => {
@@ -300,6 +346,7 @@ export default function CategoryPage() {
         if (clean.days) params.days = clean.days;
         const leaf = selectionLeaf(nextLocation);
         if (leaf?.id) params.location_id = leaf.id;
+        else if (clean.city) params.city = clean.city;
         if (pinnedCountry) params.country_code = pinnedCountry;
         Object.assign(params, cfParams(nextCf));
         setSearchParams(params);
