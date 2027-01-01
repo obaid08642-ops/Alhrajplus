@@ -3419,4 +3419,7 @@ module.exports = {
   "اضغط الانضمام لقبول الدعوة؛ فتح الرابط وحده لا يضيفك إلى المجموعة": "Tap Join to accept the invite; opening the link alone does not add you",
   "سجّل الدخول أولًا ثم افتح رابط الدعوة مرة أخرى للانضمام": "Log in first, then open the invite link again to join",
   "الانضمام إلى المجموعة": "Join the collection",
+    "لا توجد إعلانات مطابقة لهذه الفلاتر. وسّع السعر أو غيّر المدينة ثم ابحث مجددًا.": "No listings match these filters. Widen the price or change the city, then search again.",
+    "اضغط مطولًا لخيارات الرسالة": "Long press for message options",
+    "خيارات الرسالة": "Message options",
 };

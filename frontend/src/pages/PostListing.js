@@ -2642,7 +2642,7 @@ export default function PostListing() {
     }[draftState] || "";
 
     return (
-        <div className="max-w-4xl mx-auto px-3 sm:px-6 py-6 pb-24">
+        <div className="max-w-4xl mx-auto px-3 sm:px-6 py-6 pb-6">
             <div className="mb-6">
                 <h1 className="font-arabic font-black text-2xl sm:text-3xl text-[var(--text)] mb-2">{t("post_title")}</h1>
                 <ol data-testid="post-progress" className="flex items-stretch gap-1" aria-label={tr("خطوات إضافة الإعلان")}>
@@ -3730,7 +3730,7 @@ export default function PostListing() {
             {wizardStep === 5 && <div className="mt-6"><SafetyNotice testId="posting-safety-notice" /></div>}
             {/* Sticky one-page bar: readiness + jump-to-first-missing
                 + the single publish action. No back/continue screens. */}
-            <div data-testid="post-sticky-bar" className={`flex justify-between items-center gap-2 mt-6 sticky ${keyboardOpen ? "bottom-2" : "bottom-20 sm:bottom-6"} bg-[var(--surface)]/90 backdrop-blur border border-[var(--border)] rounded-2xl shadow-lg p-2 -mx-3 sm:mx-0 z-10`} style={{ paddingBottom: "calc(8px + var(--safe-bottom))" }}>
+            <div data-testid="post-sticky-bar" className={`flex justify-between items-center gap-2 mt-6 sticky ${keyboardOpen ? "bottom-2" : "bottom-[calc(12px+env(safe-area-inset-bottom,0px))]"} bg-[var(--surface)]/90 backdrop-blur border border-[var(--border)] rounded-2xl shadow-lg p-2 -mx-3 sm:mx-0 z-10`} style={{ paddingBottom: "calc(8px + var(--safe-bottom))" }}>
                 <span data-testid="readiness-count" className="text-xs font-arabic-body text-[var(--text-muted)]">
                     {readiness.filter((r) => r.done && !r.optional).length}/{readiness.filter((r) => !r.optional).length} {tr("عناصر مطلوبة")}
                     {firstMissing ? ` — ${firstMissing.label}` : ""}
