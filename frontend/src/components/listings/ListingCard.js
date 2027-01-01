@@ -85,6 +85,8 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
         e.preventDefault(); e.stopPropagation();
         const result = toggleCompareId(listing.id);
         setInCompare(result.ids.includes(listing.id));
+        // A full set used to swallow the tap silently.
+        if (result.full) toast.error(tr("يمكنك مقارنة 4 إعلانات كحد أقصى"));
     };
     const [hidden, setHidden] = useState(false);
     const favBusyRef = useRef(false);

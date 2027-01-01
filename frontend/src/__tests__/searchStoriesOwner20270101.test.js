@@ -77,7 +77,7 @@ describe("bottom bar / AI FAB overlap", () => {
     });
     test("FAB clamp and default share the bar reserve; hidden on reels", () => {
         expect(fab).toContain("fabBottomReserve");
-        expect(fab).toContain("h - SIZE - fabBottomReserve()");
+        expect(fab).toContain("h - FAB_SIZE - fabBottomReserve()");
         expect(fab).not.toContain("h - SIZE - 90");
         expect(fab).toContain("if (onReels && !open) return null;");
     });

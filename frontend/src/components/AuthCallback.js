@@ -5,7 +5,7 @@ import { tr, useI18n } from "@/contexts/I18nContext";
 import { Icon } from "../components/ui";
 import { tokenStore, plantSessionCookies } from "@/lib/api";
 import { consumeOAuthPendingDestination } from "@/lib/oauthPending";
-import { PENDING_ACTION_KEY, parsePendingAction, resolvePendingAction, loginUrlFor } from "@/lib/guestGate";
+import { PENDING_ACTION_KEY, parsePendingAction, resolvePendingAction, loginUrlFor, sanitizeReturnTo } from "@/lib/guestGate";
 import { callbackErrorKey } from "@/lib/authErrors";
 
 /**
@@ -36,8 +36,9 @@ const safeErrorCode = (v) => (typeof v === "string"
     : "");
 const isTruthyFlag = (v) => typeof v === "string" && v.trim() !== ""
     && !/^(0|false|no)$/i.test(v.trim());
-const safeDestination = (v) => (typeof v === "string"
-    && /^\/(?![/\\])[^\s\\\u0000-\u001f\u007f]*$/.test(v) ? v : "/");
+// Central sanitizer, not a local regex: the old one accepted
+// /login?returnTo=... and /%2f%2fevil as OAuth landings.
+const safeDestination = (v) => sanitizeReturnTo(v) || "/";
 
 export default function AuthCallback() {
     const nav = useNavigate();

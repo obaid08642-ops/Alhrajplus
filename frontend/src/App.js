@@ -284,6 +284,10 @@ function Layout({ children, hideNav = false }) {
     // CTA never covers the footer's last row.
     const bare = barePathOf(pathname);
     const bottomReserve = hideNav ? ""
+        // /map owns its floating-bar reserve (MAP_BOTTOM_RESERVE
+        // padding inside its 100dvh frame); adding the layout
+        // reserve too double-counted it and clipped the map sheet.
+        : bare === "/map" ? ""
         : bare === "/post"
             ? "pb-[calc(96px+env(safe-area-inset-bottom,0px))] lg:pb-0"
             : /^\/listing\/[^/]+/.test(bare)
@@ -375,7 +379,7 @@ function AppRouter() {
     // Egypt sitemap home / deals card looked broken. Sync once per
     // pathname so a manual country switch afterwards is not overridden.
     useEffect(() => {
-        const m = /^\/(sa|ae|kw|qa|bh|om|eg)(?:\/(deals|register|login|listing|category|city|model|jobs|market|answer|guides|compare)(?:\/|$)|\/?$)/.exec(location.pathname || "");
+        const m = /^\/(sa|ae|kw|qa|bh|om|eg)(?:\/(deals|register|login|listing|category|city|model|jobs|market|answer|guides|compare|terms|privacy|refunds|safety|about|contact|search|map)(?:\/|$)|\/?$)/.exec(location.pathname || "");
         // Public surfaces only, visit-only "link" source: a shared
         // foreign link must not permanently pin the browsing market,
         // and account routes (/{cc}/profile|settings|post) must
@@ -537,6 +541,22 @@ function AppRouter() {
             <Route path="/notifications" element={<><NoIndexSEO /><Layout><NotificationsPage /></Layout></>} />
             <Route path="/search" element={<><NoIndexSEO /><Layout><SearchPage /></Layout></>} />
             <Route path="/map" element={<><NoIndexSEO /><Layout><MapPage /></Layout></>} />
+            {/* Country-prefixed twins (discover audit 2027-01-01):
+                /{cc}/compare|category|listing existed but
+                /{cc}/search|map|favorites fell to the SPA 404, so a
+                canonical-style shared search/favorites link died.
+                Search/map are public (country syncs from the link
+                above); favorites is an account surface, so its
+                prefix must never move the browsing market. */}
+            {COUNTRY_ROUTE_CODES.map((cc) => (
+                <Route key={`${cc}-search`} path={`/${cc}/search`} element={<><NoIndexSEO /><Layout><SearchPage /></Layout></>} />
+            ))}
+            {COUNTRY_ROUTE_CODES.map((cc) => (
+                <Route key={`${cc}-map`} path={`/${cc}/map`} element={<><NoIndexSEO /><Layout><MapPage /></Layout></>} />
+            ))}
+            {COUNTRY_ROUTE_CODES.map((cc) => (
+                <Route key={`${cc}-favorites`} path={`/${cc}/favorites`} element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
+            ))}
             <Route path="/admin" element={<><NoIndexSEO /><BackBar /><AdminRoute><AdminPage /></AdminRoute></>} />
             {/* Appeal deep links land on the same console tab. */}
             <Route path="/admin/appeals" element={<Navigate to="/admin?tab=appeals" replace />} />
@@ -556,6 +576,21 @@ function AppRouter() {
             <Route path="/about" element={<Layout><AboutPage /></Layout>} />
             <Route path="/contact" element={<Layout><ContactPage /></Layout>} />
             <Route path="/safety" element={<Layout><SafetyPage /></Layout>} />
+            {/* Country-prefixed legal/static pages (/{cc}/privacy …):
+                the mobile deep-link resolver and per-country sitemaps
+                already use this form, but the SPA had no route, so a
+                shared /eg/privacy link landed on the 404 page. Same
+                complete page, country/dialect synced from the URL. */}
+            {COUNTRY_ROUTE_CODES.flatMap((cc) => [
+                <Route key={`${cc}-terms`} path={`/${cc}/terms`} element={<Layout><TermsPage /></Layout>} />,
+                <Route key={`${cc}-privacy`} path={`/${cc}/privacy`} element={<Layout><PrivacyPage /></Layout>} />,
+                <Route key={`${cc}-refunds`} path={`/${cc}/refunds`} element={<Layout><RefundsPage /></Layout>} />,
+                <Route key={`${cc}-about`} path={`/${cc}/about`} element={<Layout><AboutPage /></Layout>} />,
+                <Route key={`${cc}-contact`} path={`/${cc}/contact`} element={<Layout><ContactPage /></Layout>} />,
+                <Route key={`${cc}-safety`} path={`/${cc}/safety`} element={<Layout><SafetyPage /></Layout>} />,
+                <Route key={`${cc}-delete-account`} path={`/${cc}/delete-account`} element={<><NoIndexSEO /><BackBar /><CancelDeletionPage mode="confirm-delete" /></>} />,
+                <Route key={`${cc}-cancel-deletion`} path={`/${cc}/cancel-deletion`} element={<><NoIndexSEO /><BackBar /><CancelDeletionPage mode="cancel" /></>} />,
+            ])}
             <Route path="*" element={<><NoIndexSEO /><Layout><main className="mx-auto max-w-xl px-4 py-20 text-center" data-testid="not-found"><p className="text-5xl font-bold text-[var(--text)]">404</p><h1 className="mt-3 text-xl font-bold text-[var(--text)]">{tr("الصفحة غير موجودة")}</h1><Link to="/" className="mt-6 inline-block rounded-xl bg-[var(--primary)] px-5 py-3 text-sm font-bold text-[var(--primary-fg)]">{tr("العودة للرئيسية")}</Link></main></Layout></>} />
         </Routes>
         </Suspense>
