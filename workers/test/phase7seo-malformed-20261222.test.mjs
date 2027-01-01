@@ -133,11 +133,16 @@ test('foreign guide/static/share rows never served; share changes strict', async
 });
 
 test('sitemap: huge count capped, garbage rows/dates dropped', async () => {
-  const db = fakeDb([{ m: 'COUNT(*) AS n FROM listings l', first: { n: 1e15 } },
+  // Count+lastmod merged into one aggregate (post-752 D1 budget);
+  // the fixture pattern follows the real query shape.
+  const db = fakeDb([{ m: 'COUNT(*) AS n, MAX(l.updated_at) AS lastmod FROM listings l', first: { n: 1e15, lastmod: NOW } },
     { m: 'COUNT(*) AS n FROM (SELECT 1 FROM listings l', first: { n: 1e15 } }]);
   const r = await call(makeEnv(db), 'GET', '/eg/sitemap.xml');
   assert.equal(r.status, 200);
-  assert.ok((await r.text()).length < 20000000);
+  const indexBody = await r.text();
+  assert.ok(indexBody.length < 20000000);
+  // Sitemap-index ceiling: 50,000 entries (post-753 cap).
+  assert.ok((indexBody.match(/<sitemap>/g) ?? []).length <= 50000);
   const db2 = fakeDb([{ m: 'SELECT id, slug, updated_at FROM listings', all: { results: [
     { id: 'l1', slug: 'car-eg', updated_at: NOW },
     { id: 'l2', slug: 'javascript:alert(1)', updated_at: 'garbage' },

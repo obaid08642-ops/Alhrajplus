@@ -888,7 +888,12 @@ async function sitemapIndex(request: Request, c: Ctx): Promise<Response> {
   const landingCount = countOf(ln);
   if (landingCount === null) throw new Error('db_shape');
   const pages = Math.min(100000, Math.max(1, Math.ceil(count / PAGE_SIZE)));
-  const landingPages = Math.max(1, Math.ceil(landingCount / PAGE_SIZE));
+  // Landing/seller part files are listed directly in this index
+  // (no shard level), so cap each at 1,000 parts (1M URLs): an
+  // uncapped count minted 100,000 index entries, past the 50,000
+  // sitemap-index ceiling and invalidating the whole index.
+  const landingPages = Math.min(1000,
+    Math.max(1, Math.ceil(landingCount / PAGE_SIZE)));
   // S20: seller store sitemaps (slug stores with >=1 active listing).
   let sellerPages = 1;
   try {
@@ -903,7 +908,8 @@ async function sitemapIndex(request: Request, c: Ctx): Promise<Response> {
       'AND COALESCE(l.is_demo, 0) = 0 ' +
       'AND (l.expires_at IS NULL OR l.expires_at > ?))',
     ).bind(c.country, Date.now()).first<Row>();
-    sellerPages = Math.max(1, Math.ceil((countOf(sn) ?? 0) / PAGE_SIZE));
+    sellerPages = Math.min(1000,
+      Math.max(1, Math.ceil((countOf(sn) ?? 0) / PAGE_SIZE)));
   } catch { sellerPages = 1; }
   const cc = c.country.toLowerCase();
   const maps: Array<string | { loc: string; lastmod?: number | null }> =

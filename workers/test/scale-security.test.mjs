@@ -128,11 +128,20 @@ test('router: public anon GET is edge-cached, second hit skips origin', async ()
     });
     assert.equal(second.status, 200);
     assert.equal(second.headers.get('x-cache'), 'HIT');
-    // Authed request never reads the shared cache.
+    // /api/meta/countries is an audited semi-static surface
+    // (user-independent taxonomy): credentialed readers share the
+    // same copy by design (D1 budget), so authed is a HIT here.
     const authed = await handleRequest(new Request(url, {
       headers: { authorization: 'Bearer x' },
     }), env);
-    assert.equal(authed.headers.get('x-cache'), null);
+    assert.equal(authed.headers.get('x-cache'), 'HIT');
+    // Outside the semi-static allowlist the old law holds: an
+    // authed request never reads the shared cache.
+    const authedBrowse = await handleRequest(new Request(
+      'https://api.invalid/api/listings?country=EG', {
+        headers: { authorization: 'Bearer x' },
+      }), env);
+    assert.equal(authedBrowse.headers.get('x-cache'), null);
   } finally {
     delete globalThis.caches;
   }
