@@ -446,7 +446,7 @@ export default function CategoryPage() {
             noindex={!hubIndexable}
             alternates={hubAlternates}
         />
-        <div className="max-w-7xl mx-auto px-[14px] sm:px-6 py-4 sm:py-6 pb-28">
+        <div className="max-w-7xl mx-auto px-[14px] sm:px-6 py-4 sm:py-6 pb-6">
             <div className="flex items-center gap-2 mb-4 sm:mb-6">
                 <Link to="/" className="text-[var(--text-muted)] hover:text-[var(--primary-text)]"><ChevronLeft className="w-5 h-5 ltr:rotate-180" /></Link>
                 <div>

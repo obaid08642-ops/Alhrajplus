@@ -276,8 +276,8 @@ export function SellerDashboardScreen(props) { const { palette } = useThemeMode(
 
     if (!loading && !user) return (<View testID="seller-dashboard-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14, backgroundColor: safePalette.bg }}>
       <Text style={{ fontSize: 16, fontWeight: "700", textAlign: "center", color: safePalette.text }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} testID="seller-dashboard-guest-login-btn" onPress={() => go("Login", { returnTo: "SellerDashboard" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
-        <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} testID="seller-dashboard-guest-login-btn" onPress={() => go("Login", { returnTo: "SellerDashboard" })} style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
+        <Text style={{ color: palette.onPrimary, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
       </TouchableOpacity>
     </View>);
     const listings = plainCopyOf(field(data, "listings"));
@@ -313,7 +313,7 @@ export function SellerDashboardScreen(props) { const { palette } = useThemeMode(
                 sub={`${t("البيانات مرتبطة بالدولة المختارة")}: ${country || ""}`}
                 busy={busy} onRefresh={load} t={t} />
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("أدوات البائع والبحث")} testID="seller-tools-tab" onPress={() => go("SellerTools")} style={{ alignSelf: "flex-start", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, borderWidth: 1, borderColor: safePalette.border, backgroundColor: safePalette.surface }}>
-                <Text style={{ color: safePalette.primary, fontWeight: "800" }}>{t("أدوات البائع والبحث")}</Text>
+                <Text style={{ color: safePalette.primaryText, fontWeight: "800" }}>{t("أدوات البائع والبحث")}</Text>
             </TouchableOpacity>
             {!!error && (
                 <View accessibilityLiveRegion="polite" style={s.errorBox}>
@@ -560,8 +560,8 @@ export function MyReportsScreen(props) { const { palette } = useThemeMode(); con
 
     if (!loading && !user) return (<View testID="my-reports-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14, backgroundColor: safePalette.bg }}>
       <Text style={{ fontSize: 16, fontWeight: "700", textAlign: "center", color: safePalette.text }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} testID="my-reports-guest-login-btn" onPress={() => go("Login", { returnTo: "MyReports" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
-        <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} testID="my-reports-guest-login-btn" onPress={() => go("Login", { returnTo: "MyReports" })} style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
+        <Text style={{ color: palette.onPrimary, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
       </TouchableOpacity>
     </View>);
     return (
@@ -625,7 +625,7 @@ export function MyReportsScreen(props) { const { palette } = useThemeMode(); con
                                     </View>
                                     {!!categoryKey && (
                                         <View style={[s.chip, { backgroundColor: palette.primaryTintBg }]}>
-                                            <Text style={[s.chipText, { color: palette.primaryHover }]}>
+                                            <Text style={[s.chipText, { color: palette.primaryText }]}>
                                                 {t(categoryKey)}
                                             </Text>
                                         </View>
@@ -723,7 +723,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     itemTitle: { fontSize: 14, fontWeight: "700", color: palette.text },
     expiringRow: { flexDirection: "row", alignItems: "center", gap: 10 },
     expiringText: { fontSize: 12, fontWeight: "700", color: palette.warning },
-    linkText: { fontSize: 12, fontWeight: "700", color: palette.primaryHover },
+    linkText: { fontSize: 12, fontWeight: "700", color: palette.primaryText },
     emptyBox: {
         borderWidth: 1, borderStyle: "dashed", borderColor: palette.border,
         backgroundColor: palette.surface, borderRadius: 20, padding: 28,
@@ -734,7 +734,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         backgroundColor: palette.primaryHover, borderRadius: 12,
         paddingHorizontal: 16, paddingVertical: 10,
     },
-    primaryBtnText: { color: palette.onMedia, fontSize: 14, fontWeight: "700" },
+    primaryBtnText: { color: palette.onPrimary, fontSize: 14, fontWeight: "700" },
     reportCard: {
         borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface,
         borderRadius: 20, padding: 16, gap: 10,

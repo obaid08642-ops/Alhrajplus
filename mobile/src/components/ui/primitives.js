@@ -485,7 +485,9 @@ export function CollapsibleSection({ title, summary, expanded, onToggle,
                         fontFamily: font.bodyFamily,
                     }}>{summary}</Text>
                 ) : null}
-                <Icon name="chevronDown" size={22} color={palette.textMuted} />
+                <View style={{ transform: [{ rotate: isOpen ? "180deg" : "0deg" }] }}>
+                    <Icon name="chevronDown" size={22} color={palette.textMuted} />
+                </View>
             </Pressable>
             {isOpen ? (
                 <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>{children}</View>
@@ -522,6 +524,7 @@ export function Chip({ selected, count, children, onPress, style, testID, disabl
     const [pressed, setPressed] = useState(false);
     return (
         <PressableScale squash testID={testID} accessibilityRole="button" disabled={disabled}
+                   accessibilityLabel={typeof children === "string" ? children : undefined}
                    accessibilityState={{ selected: !!selected, disabled: !!disabled }}
                    onPressIn={() => setPressed(true)}
                    onPressOut={() => setPressed(false)}
@@ -656,7 +659,7 @@ export function ToggleSwitch({ checked, onChange, label, disabled, testID }) {
                    }}>
             <View style={{
                 width: 44, height: 24, borderRadius: 999, padding: 2,
-                backgroundColor: checked ? palette.primary : palette.border,
+                backgroundColor: checked ? palette.primary : palette.borderStrong,
             }}>
                 <Animated.View style={[{
                     width: 20, height: 20, borderRadius: 999,
@@ -772,7 +775,8 @@ export function Header({ title = "شاري", actions, onLogoPress, style, testID
             flexDirection: "row", alignItems: "center",
             justifyContent: "space-between", gap: 12, ...style,
         }}>
-            <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={title}
+            <Pressable testID={testID} accessibilityRole={onLogoPress ? "button" : undefined}
+                       accessibilityLabel={title} disabled={!onLogoPress}
                        onPress={onLogoPress}
                        style={({ pressed }) => ({
                            flexDirection: "row", alignItems: "center", gap: 8,

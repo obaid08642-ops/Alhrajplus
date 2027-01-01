@@ -23,6 +23,7 @@ import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUni
 import { columnsForWidth, cardWidthFor } from "../responsive";
 import { savePublicSnapshot, loadPublicSnapshot, snapshotAgeLabel } from "../publicSnapshot";
 import { reportChromeScroll } from "../scrollChrome";
+import { tabBarClearanceOf } from "../motionMath";
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
 }
@@ -312,7 +313,7 @@ export default function HomeScreen() { const { palette } = useThemeMode();
       paddingHorizontal: 14,
       marginBottom: CARD_GAP
     }} contentContainerStyle={{
-      paddingBottom: 124
+      paddingBottom: tabBarClearanceOf(insets.bottom)
     }} ListHeaderComponent={Header} renderItem={renderItem} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7} removeClippedSubviews ListEmptyComponent={loading ? <SkeletonListingGrid count={8} /> : feedError ? <View style={[styles.empty, { backgroundColor: safePalette.surface, borderColor: safePalette.border }]} testID="home-feed-error">
                         <Text style={[styles.emptyTitle, { color: safePalette.text }]}>{t("تعذر تحميل الإعلانات")}</Text>
                         <Pressable testID="home-feed-retry" accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} onPress={() => fetchAll(true)} style={{ marginTop: 14, minHeight: 48, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 999, backgroundColor: safePalette.lime, alignItems: "center", justifyContent: "center" }}>

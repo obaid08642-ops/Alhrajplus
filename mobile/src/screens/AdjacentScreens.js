@@ -843,7 +843,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
     cardTitle: { fontSize: 16, fontWeight: "700", color: palette.text },
     statusPill: {
-        fontSize: 12, fontWeight: "700", color: palette.primary,
+        fontSize: 12, fontWeight: "700", color: palette.primaryText,
         backgroundColor: palette.surfaceElevated, borderRadius: safeRadius.full,
         paddingHorizontal: 8, paddingVertical: 3, overflow: "hidden",
     },
@@ -877,5 +877,5 @@ const makeStyles_s = (palette) => StyleSheet.create({
         flexDirection: "row", alignItems: "center", gap: 8,
         paddingVertical: 8,
     },
-    checkMark: { fontSize: 18, color: palette.primary },
+    checkMark: { fontSize: 18, color: palette.primaryText },
 });

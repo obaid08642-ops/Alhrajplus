@@ -10,6 +10,7 @@ import { AppealBlock, QualitySummary, ReconfirmPrompt } from "@/components/selle
 import { confirmDialog, promptDialog } from "@/lib/appDialog";
 import { demandPrefillQuery } from "@/lib/searchRecovery";
 import CollectionTabs from "@/components/account/CollectionTabs";
+import { Skeleton } from "@/components/ui";
 import { featuredState } from "@/lib/earnedCoins";
 // Earned-coins upgrade moved here from the duplicate profile tab so
 // /my-listings is the one canonical place to manage a listing.
@@ -297,9 +298,9 @@ export default function AccountCollectionPage() {
   const empty = <div className="py-20 text-center rounded-3xl border border-dashed border-[var(--border)] bg-[var(--surface)]"><Search className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" /><p className="font-arabic font-bold text-[var(--text)]">{t("لا توجد بيانات بعد")}</p><Link to="/" className="inline-flex mt-4 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm">{t("استكشف الإعلانات")}</Link></div>;
   const Action = ({ id, onClick, children, danger = false }) => <button type="button" disabled={actionBusy === id} onClick={onClick} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold disabled:opacity-50 ${danger ? "bg-[var(--danger-bg)] text-[var(--danger)]" : "bg-[var(--primary)]/10 text-[var(--primary-text)]"}`}>{children}</button>;
 
-  if (authLoading) return <main className="max-w-6xl mx-auto px-3 sm:px-6 py-20 text-center text-[var(--text-muted)] font-arabic-body" role="status" aria-live="polite">{t("جاري التحميل...")}</main>;
+  if (authLoading) return <main className="max-w-6xl mx-auto px-3 sm:px-6 py-6" role="status" aria-live="polite" aria-label={t("جاري التحميل...")} data-testid="collection-skeleton"><Skeleton variant="list" lines={5} /></main>;
   if (!user) return <main className="max-w-6xl mx-auto px-3 sm:px-6 py-20 text-center" data-testid="collection-guest"><div className="mx-auto w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary-text)] flex items-center justify-center mb-4"><Icon className="w-5 h-5" /></div><h1 className="font-arabic font-bold text-xl text-[var(--text)] mb-5">{t(config.title)}</h1><Link to={`/login?returnTo=${encodeURIComponent(pathname && pathname.startsWith("/") && !pathname.startsWith("//") ? pathname : "/favorites")}`} data-testid="collection-guest-login-btn" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{t("تسجيل الدخول")}</Link></main>;
-  return <main className="max-w-6xl mx-auto px-3 sm:px-6 py-5 pb-28">
+  return <main className="max-w-6xl mx-auto px-3 sm:px-6 py-5 pb-6">
     <div className="flex items-center justify-between gap-3 mb-5"><div className="flex items-center gap-3 min-w-0"><div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary-text)] flex items-center justify-center shrink-0"><Icon className="w-5 h-5" /></div><div className="min-w-0"><h1 className="font-arabic font-bold text-xl sm:text-2xl text-[var(--text)] truncate">{t(config.title)}</h1><p className="text-xs text-[var(--text-muted)] font-arabic-body">{t("البيانات مرتبطة بدولة حسابك")}: {country}</p></div></div><button type="button" onClick={load} disabled={busy} className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] disabled:opacity-50" aria-label={t("تحديث")}><RefreshCw className={`w-4 h-4 ${busy ? "animate-spin" : ""}`} /></button></div>
     <CollectionTabs active={pathname} />
     {upgradeListing && (
