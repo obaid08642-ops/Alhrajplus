@@ -1654,8 +1654,8 @@ export default function ChatPage() {
                 {/* Conversations list */}
                 <div className={`bg-[var(--surface)] md:rounded-2xl md:border md:border-[var(--border)] md:overflow-y-auto ${activeConvoId ? "hidden md:block" : ""}`}>
                     <div className="p-4 border-b border-[var(--border)] sticky top-0 bg-[var(--surface)] z-10">
-                        <div className="flex items-center gap-2">
-                            <h2 className="font-arabic font-bold text-lg text-[var(--text)] flex-1">{tr("المحادثات")}</h2>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h1 className="font-arabic font-bold text-lg text-[var(--text)] flex-1 min-w-24">{tr("المحادثات")}</h1>
                             {activeConvoId ? (
                             <span data-testid="chat-connection-badge" role="status" className={`text-[12px] px-2 py-0.5 rounded-pill ${connected ? "bg-[var(--success)]/15 text-[var(--success)]" : "bg-[var(--warning)]/15 text-[var(--warning)]"}`}>
                                 <span className={`inline-block w-2 h-2 rounded-full align-middle me-1 ${connected ? "bg-[var(--success)]" : "border border-[var(--warning)]/60"}`} />{connected ? tr("مباشر") : connectionError === "auth" ? tr("انتهت الجلسة") : connectionError === "exhausted" ? tr("انقطع الاتصال المباشر") : tr("جاري إعادة الاتصال...")}
@@ -1738,8 +1738,10 @@ export default function ChatPage() {
                     ) : convos.length === 0 ? (
                         <div data-testid="chat-list-empty" className="p-8 text-center">
                             <MessageCircle className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" aria-hidden="true" />
-                            <p className="text-sm text-[var(--text-muted)] font-arabic-body mb-4">{tr("لا توجد محادثات بعد")}</p>
-                            <Link to="/search" className="inline-flex min-h-11 items-center rounded-full bg-[var(--primary)] text-[var(--on-primary)] px-5 font-arabic font-bold text-sm">{tr("تصفح الإعلانات")}</Link>
+                            <p className="text-sm text-[var(--text-muted)] font-arabic-body mb-4">{showArchived ? tr("لا محادثات مؤرشفة") : tr("لا توجد محادثات بعد")}</p>
+                            {showArchived
+                                ? <button type="button" onClick={() => setShowArchived(false)} className="inline-flex min-h-11 items-center rounded-full bg-[var(--primary)] text-[var(--on-primary)] px-5 font-arabic font-bold text-sm">{tr("المحادثات النشطة")}</button>
+                                : <Link to="/search" className="inline-flex min-h-11 items-center rounded-full bg-[var(--primary)] text-[var(--on-primary)] px-5 font-arabic font-bold text-sm">{tr("تصفح الإعلانات")}</Link>}
                         </div>
                     ) : (
                         convos.map((c) => (

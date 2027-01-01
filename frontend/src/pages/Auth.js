@@ -275,7 +275,7 @@ function SocialLoginButtons({ cap }) {
         tr("تعذر بدء تسجيل الدخول بـ Apple"), tr("تعذر بدء تسجيل الدخول بـ Apple"));
     if (!anySocial(safeProviders)) return null;
     return (
-        <div className="space-y-2">
+        <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2 my-3">
                 <div className="flex-1 h-px bg-[var(--border)]"></div>
                 <span className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("أو")}</span>

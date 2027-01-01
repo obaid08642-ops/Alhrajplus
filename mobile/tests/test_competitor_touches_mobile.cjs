@@ -104,24 +104,16 @@ assert.ok(home.includes("Animated.timing(progress"),
   "progress animation drives auto-advance");
 assert.ok(home.includes("hapticSelection"), "manual slide move haptic");
 
-// --- rotating placeholder surfaces ---
-for (const phrase of ["ابحث عن موبايل...", "ابحث عن سيارة...",
-  "ابحث عن عقار...", "ابحث عن وظيفة..."]) {
-  assert.ok(home.includes(`t("${phrase}")`), `home phrase ${phrase}`);
-}
+// --- static placeholder surfaces (owner flicker report 2027-01-01) ---
+assert.ok(home.includes('t("ابحث عن أي شيء...")'), "home static placeholder");
+assert.ok(!home.includes("useRotatingPlaceholder"), "home does not rotate hints");
 assert.ok(home.includes("home-search-placeholder"),
   "home header placeholder testID");
 const search = read("src/screens/SearchScreen.js");
-for (const phrase of ["ابحث عن موبايل...", "ابحث عن سيارة...",
-  "ابحث عن عقار...", "ابحث عن وظيفة..."]) {
-  assert.ok(search.includes(`t("${phrase}")`), `search phrase ${phrase}`);
-}
-assert.ok(search.includes("!q && !searchFocused"),
-  "rotation only while empty and unfocused");
-assert.ok(search.includes("onFocus") && search.includes("onBlur"),
-  "focus tracked");
+assert.ok(search.includes('t("ابحث عن أي شيء...")'), "search static placeholder");
+assert.ok(!search.includes("useRotatingPlaceholder"), "search does not rotate hints");
 assert.ok(search.includes("placeholder={searchPlaceholder"),
-  "rotating placeholder bound to input");
+  "static placeholder bound to input");
 
 console.log("PASS competitor touches mobile: always-multi-slide carousel" +
-  " + rotating placeholder + segmented progress");
+  " + static placeholder + segmented progress");

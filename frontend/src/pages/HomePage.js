@@ -55,7 +55,7 @@ function cleanCategory(raw) { if (!isObj(raw)) return null; const key = safeKey(
 function safeCfObject(raw) { const out = {}; try { if (!isObj(raw)) return out; for (const k of Object.keys(raw).slice(0, 50)) { const key = safeKey(k); if (!key) continue; try { const v = raw[k]; if (typeof v === "string") { const s = safeStr(v, 200); if (s) out[key] = s; } else if (typeof v === "number" && Number.isFinite(v)) out[key] = Math.max(-1e15, Math.min(v, 1e15)); else if (typeof v === "boolean") out[key] = v; else if (Array.isArray(v)) { const arr = []; for (const it of v.slice(0, 20)) { if (typeof it === "string") { const s = safeStr(it, 200); if (s && !arr.includes(s)) arr.push(s); } else if (typeof it === "number" && Number.isFinite(it) && !arr.includes(it)) arr.push(it); } if (arr.length) out[key] = arr; } } catch (_) {} } } catch (_) {} return out; }
 function cleanLinks(raw) { const out = [], seen = new Set(); let arr = []; try { arr = Array.isArray(raw) ? raw : []; } catch (_) { arr = []; } for (const it of arr.slice(0, 60)) { try { if (!isObj(it)) continue; const href = safeInternalPath(it.href); if (!href || seen.has(href)) continue; seen.add(href); out.push({ href, label: safeStr(it.label, 200) }); } catch (_) {} } return out; }
 function safeListingPage(data, opts) { let raw = null; try { raw = rawListingPageState(data, opts); } catch (_) { raw = null; } if (!isObj(raw)) { let items = []; try { items = cleanListings(isObj(data) ? data.items : []); } catch (_) { items = []; } return { items, nextCursor: null, hasMore: false }; } let items = []; try { items = cleanListings(raw.items); } catch (_) { items = []; } let nextCursor = null, hasMore = false; try { nextCursor = safeCursor(raw.nextCursor); } catch (_) {} try { hasMore = raw.hasMore === true; } catch (_) {} return { items, nextCursor, hasMore }; }
-function nextListingPageParams(opts) { let raw = {}; try { raw = rawNextListingPageParams({ cursor: safeCursor(opts && opts.cursor), page: safeInt(opts && opts.page, 10000) || 1, sort: safeSort(opts && opts.sort) }); } catch (_) { raw = {}; } const out = {}; try { if (isObj(raw)) { const cursor = safeCursor(raw.cursor); if (cursor) out.cursor = cursor; const page = safeInt(raw.page, 10000); if (page > 0) out.page = page; } } catch (_) {} return out; }
+function nextListingPageParams(opts) { let raw = {}; try { raw = rawNextListingPageParams({ cursor: safeCursor(opts && opts.cursor), page: safeInt(opts && opts.page, 10000) || 1, sort: safeSort(opts && opts.sort) }); } catch (_) { raw = {}; } const out = {}; try { if (isObj(raw)) { const cursor = safeCursor(raw.cursor); if (cursor) out.cursor = cursor; const page = safeInt(raw.page, 10000); if (page > 0) out.page = page; const limit = safeInt(raw.limit, 100); if (limit > 0) out.limit = limit; } } catch (_) {} return out; }
 function appendUniqueById(prev, next) { const base = cleanListings(prev); const incoming = cleanListings(next); let merged = null; try { merged = rawAppendUniqueById(base, incoming); } catch (_) { merged = null; } const cleaned = cleanListings(merged); if (cleaned.length) return cleaned.slice(0, 500); const seen = new Set(base.map((x) => x.id)); return [...base, ...incoming.filter((x) => !seen.has(x.id))].slice(0, 500); }
 
 function cleanCategories(raw) {
@@ -171,6 +171,8 @@ export default function HomePage() {
                 // Preload the first 2 listing images so LCP fires immediately.
                 // We inject <link rel="preload"> tags into <head> (one-shot, no React).
                 try {
+                    document.head.querySelectorAll('link[data-home-preload="1"]')
+                        .forEach((el) => el.remove());
                     items.slice(0, 2).forEach((it) => {
                         try {
                             const url = safeUrl(it && Array.isArray(it.images) ? it.images[0] : "");
@@ -182,6 +184,7 @@ export default function HomePage() {
                             l.as = "image";
                             l.href = href;
                             l.fetchPriority = "high";
+                            l.dataset.homePreload = "1";
                             document.head.appendChild(l);
                         } catch (_) {}
                     });
@@ -473,6 +476,9 @@ function HomeChips({ country = "" }) {
 }
 
 function CategoriesStrip({ categories, loading, error, onRetry, t, pickName, expanded, onToggle }) {
+    const browseCc = (() => { try { const r = rawUseCountry(); return isObj(r) ? safeCountry(r.country) : ""; } catch (_) { return ""; } })();
+    const ccPrefix = typeof browseCc === "string" && /^[A-Za-z]{2}$/.test(browseCc)
+        ? `/${browseCc.toLowerCase()}` : "";
     const safeCats = cleanCategories(categories);
     const cats = safeCats.length ? safeCats : FALLBACK_CATEGORIES;
     const safeExpanded = expanded === true;
@@ -528,7 +534,7 @@ function CategoriesStrip({ categories, loading, error, onRetry, t, pickName, exp
             </div>
             <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-x-2 gap-y-3 sm:gap-x-3 sm:gap-y-4" data-testid="home-categories-grid">
                 {visible.map((c, i) => (
-                    <Link key={c.key} to={`/category/${encodeURIComponent(c.key)}`} data-testid={`cat-${c.key}`}
+                    <Link key={c.key} to={`${ccPrefix}/category/${encodeURIComponent(c.key)}`} data-testid={`cat-${c.key}`}
                         className={`group min-h-[48px] flex-col items-center gap-1.5 rounded-[22px] p-1 transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] animate-fade-up ${rowClass(i)}`}
                         style={{ animationDelay: `${Math.min(i, 7) * 40}ms` }}>
                         <CategoryIcon category={c.key} size={64} />

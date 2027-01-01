@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
+import { toLatinDigits } from "../latinDigits";
 import { confirmWith } from "../bidGuard";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { View, Text, ScrollView, TouchableOpacity, Pressable, StyleSheet, ActivityIndicator, TextInput, Modal, KeyboardAvoidingView, Platform } from "react-native";
@@ -243,7 +244,7 @@ export default function OffersScreen() {
     safeSet(setCounterAmount, clean.amount ? String(clean.amount).slice(0, 32) : "");
   };
   const onCounterAmountChange = (value) => {
-    const raw = safeStr(value, 32).replace(/[^0-9.]/g, "");
+    const raw = toLatinDigits(safeStr(value, 32)).replace(/[^0-9.]/g, ""); // Arabic-Indic digits fold, never silently empty
     const firstDot = raw.indexOf(".");
     const filtered = firstDot < 0 ? raw : raw.slice(0, firstDot + 1) + raw.slice(firstDot + 1).replace(/\./g, "");
     safeSet(setCounterAmount, filtered.slice(0, 32));

@@ -1,7 +1,7 @@
-// 8-step posting journey contract (owner directive 2027-01-01,
-// supersedes one-screen): photos, category, brand/model/year,
-// condition/specs, price, location, description/defects,
-// review/publish. Media asked once, fields partitioned with no
+// 6-step posting journey contract (merged 2027-01-01 from the
+// 8-step owner directive): photos, category, details
+// (brand/model/year + specs), price+location, title/description,
+// contact/publish. Media asked once, fields partitioned with no
 // duplication, back/continue, draft autosave + wizard restore.
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -15,9 +15,9 @@ for (const present of [
   "post-progress", "post-next-btn", "post-back-btn",
   "POST_STEP_KEYS", "wizardStep",
 ]) assert(count(present) > 0, `${present} must exist`);
-assert(post.includes('stepPart={wizardStep === 2 ? "identity"'),
+assert(post.includes('stepPart={wizardStep === 2 ? "details"'),
   "taxonomy partitioned by step");
-assert(post.includes("wizardStep === 7 && <Pressable onPress={submit}"),
+assert(post.includes("wizardStep === 5 && <Pressable onPress={submit}"),
   "publish only on review step");
 
 // Category block and details block render in the same scroll view,
@@ -84,4 +84,4 @@ assert(post.includes("post-readiness-item-"), "readiness scroll targets");
 // Draft storage step is derived, never UI state.
 assert(post.includes("const step = form.category || editId ? 2 : 1;"));
 
-console.log("PASS post journey 8-step contract");
+console.log("PASS post journey 6-step contract");

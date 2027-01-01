@@ -25,6 +25,7 @@ import {
 } from './logic.mjs';
 import { publicListing, type ListingDbRow } from './listings.mjs';
 import { maskContactInfo } from './jobs.mjs';
+import { mediaPublicUrl } from './media.mjs';
 import { normalizeBusinessHours } from './groupa.mjs';
 import { seriousnessFor, verificationBlock } from './gap-routes.ts';
 import { computeTrust } from './trust-truth.ts';
@@ -688,8 +689,53 @@ async function mapNearby(request: Request, env: Env, url: URL): Promise<Response
       .sort((a, z) => (a.distance_km ?? 0) - (z.distance_km ?? 0))
       .slice(0, limit);
   }
+  // Bottom-card cover + sample label: batched optional reads (a
+  // pre-media/pre-0020 D1 answers honest null/0, never a fabricated
+  // image and never an unlabeled sample when the flag exists).
+  // Country-scoped like every query here; first ready image wins.
+  const pinIds = pins.map((p) => p.id as string);
+  const coverById = new Map<string, string>();
+  const demoById = new Map<string, number>();
+  for (let i = 0; i < pinIds.length; i += 100) {
+    const chunk = pinIds.slice(i, i + 100);
+    const marks = chunk.map(() => '?').join(',');
+    try {
+      const media = await db.prepare(
+        'SELECT listing_id, r2_key FROM media_assets ' +
+        'WHERE country_code = ? AND kind = \'image\' ' +
+        "AND status = 'ready' AND deleted_at IS NULL " +
+        `AND listing_id IN (${marks}) ` +
+        'ORDER BY sort_order ASC, created_at ASC',
+      ).bind(country, ...chunk).all();
+      for (const r of rowsOf(media, chunk.length * 20)) {
+        if (typeof r.listing_id !== 'string' ||
+            coverById.has(r.listing_id)) continue;
+        const url = mediaPublicUrl(
+          env as unknown as Record<string, unknown>,
+          typeof r.r2_key === 'string' ? r.r2_key : '', country);
+        if (typeof url === 'string' && url) coverById.set(r.listing_id, url);
+      }
+    } catch { /* honest no-cover */ }
+    try {
+      const demo = await db.prepare(
+        `SELECT id, is_demo FROM listings WHERE country_code = ? AND id IN (${marks})`,
+      ).bind(country, ...chunk).all();
+      for (const r of rowsOf(demo, chunk.length)) {
+        if (typeof r.id === 'string' && (r.is_demo === 0 || r.is_demo === 1)) {
+          demoById.set(r.id, r.is_demo);
+        }
+      }
+    } catch { /* pre-0020 D1: no sample flag exists */ }
+  }
+  const enrichedPins = pins.map((p) => ({
+    ...p,
+    image: coverById.get(p.id as string) ?? null,
+    images: coverById.has(p.id as string)
+      ? [coverById.get(p.id as string)] : [],
+    is_demo: demoById.get(p.id as string) ?? 0,
+  }));
   return json({
-    items: pins, country, count: pins.length, tiles,
+    items: enrichedPins, country, count: enrichedPins.length, tiles,
     center: await mapCenter(db, country, cityId),
     coverage: await mapCoverage(db, country, now),
     filters: {

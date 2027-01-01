@@ -1269,9 +1269,9 @@ export function NotifSettingsScreen({ navigation }) {
     };
     return <View key={key} style={s.switchRow}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${label} -`} onPress={() => step(-1)} testID={`notif-${key}-minus`} style={{ padding: 10 }}><Text style={{ fontSize: 18, fontWeight: "900", color: palette.text }}>{"−"}</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${label} -`} onPress={() => step(-1)} testID={`notif-${key}-minus`} style={{ padding: 10, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}><Text style={{ fontSize: 18, fontWeight: "900", color: palette.text }}>{"−"}</Text></TouchableOpacity>
         <Text testID={`notif-${key}-value`} style={{ minWidth: 52, textAlign: "center", fontWeight: "800", color: palette.text }}>{value === null ? t("بدون") : `${String(value).padStart(2, "0")}:00`}</Text>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${label} +`} onPress={() => step(1)} testID={`notif-${key}-plus`} style={{ padding: 10 }}><Text style={{ fontSize: 18, fontWeight: "900", color: palette.text }}>{"+"}</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${label} +`} onPress={() => step(1)} testID={`notif-${key}-plus`} style={{ padding: 10, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}><Text style={{ fontSize: 18, fontWeight: "900", color: palette.text }}>{"+"}</Text></TouchableOpacity>
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Moon size={20} color={palette.text} />

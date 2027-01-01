@@ -19,8 +19,9 @@ module.exports = { LIQUID_MOTION, hexWithAlpha, holdProgressOf,
   liquidHeartShouldPop };`)(mod, mod.exports);
 const m = mod.exports;
 
-assert.strictEqual(m.LIQUID_MOTION.glassAlphaLight, 0.82);
-assert.strictEqual(m.LIQUID_MOTION.glassAlphaDark, 0.86);
+assert.strictEqual(m.LIQUID_MOTION.glassAlphaLight, 0.74);
+assert.strictEqual(m.LIQUID_MOTION.glassAlphaDark, 0.78);
+assert.strictEqual(m.LIQUID_MOTION.glassBlurIntensity, 62);
 assert.strictEqual(m.LIQUID_MOTION.holdMs, 900);
 assert.strictEqual(m.hexWithAlpha("#FFFFFF", 0.82), "#FFFFFFd1");
 assert.strictEqual(m.hexWithAlpha("#1C1C1E", 0.86), "#1C1C1Edb");
@@ -52,7 +53,7 @@ const wiring = {
   "src/components/ListingCard.js": ["LiquidHeart"],
   "src/components/Skeleton.js": ["useReducedMotion", "reduced"],
   "src/screens/SearchScreen.js": [
-    "filterWidth", "search-pill", "useReducedMotion",
+    "search-pill", // filter collapse removed: owner flicker report 2027-01-01
   ],
   "src/screens/AccountSettingsScreen.js": [
     "HoldToConfirmButton", "account-delete",
@@ -68,9 +69,11 @@ for (const [rel, needles] of Object.entries(wiring)) {
     assert.ok(src.includes(needle), `${rel} missing ${needle}`);
   }
 }
-// No heavy motion library was added.
+// No heavy motion library was added. expo-blur is the one
+// exception (owner 2027-01-01: true liquid-glass blur on native).
 const pkg = JSON.parse(read("package.json"));
-for (const banned of ["expo-blur", "moti", "framer-motion", "motion"]) {
+assert.strictEqual(pkg.dependencies["expo-blur"], "~15.0.8");
+for (const banned of ["moti", "framer-motion", "motion"]) {
   assert.ok(!(banned in (pkg.dependencies || {})),
     `${banned} must not be added for liquid motion`);
 }

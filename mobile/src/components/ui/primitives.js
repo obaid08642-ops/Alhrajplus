@@ -18,6 +18,7 @@ import { font, PAGE_MARGIN, TOUCH_MIN, state as stateTokens, shadow } from "../.
 import { hapticSelection, hapticTap } from "../../haptics";
 import { filterOptions } from "../../pickerFields";
 import { Icon } from "./Icon";
+import { useCompactChrome } from "../../scrollChrome";
 
 export { useReducedMotion };
 
@@ -760,6 +761,10 @@ export function ShaaryMark({ size = 36, white = false }) {
 export function Header({ title = "شاري", actions, onLogoPress, style, testID }) { // i18n-data: brand name, not translatable copy
     const { palette } = useThemeMode();
     const insets = useSafeAreaInsets();
+    // Shrinking title: brand compacts with the tab bar on scroll.
+    const compact = useCompactChrome();
+    const reduced = useReducedMotion();
+    const brandScale = compact && !reduced ? 0.88 : 1;
     return (
         <View style={{
             backgroundColor: palette.bg, paddingTop: insets.top,
@@ -773,6 +778,7 @@ export function Header({ title = "شاري", actions, onLogoPress, style, testID
                            flexDirection: "row", alignItems: "center", gap: 8,
                            minHeight: TOUCH_MIN, paddingHorizontal: 4,
                            opacity: pressed ? stateTokens.pressedOpacity : 1,
+                           transform: [{ scale: brandScale }],
                        })}>
                 <ShaaryMark size={36} />
                 <Text style={{

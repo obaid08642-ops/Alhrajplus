@@ -65,12 +65,12 @@ describe("shaary identity batch 4", () => {
         }
     });
 
-    test("web posting: 8-step wizard, progress, sticky bar", () => {
+    test("web posting: 6-step wizard, progress, sticky bar", () => {
         const src = read("frontend/src/pages/PostListing.js");
         expect(src).toContain('data-testid="post-progress"');
         const picker = read("frontend/src/lib/pickerFields.js");
-        for (const key of ["photos", "category", "identity", "specs",
-            "price", "location", "description", "review"]) {
+        for (const key of ["photos", "category", "details",
+            "price_location", "description", "review"]) {
             expect(picker).toContain(`"${key}"`);
         }
         expect(src).toContain('data-testid="post-back-btn"');
@@ -81,9 +81,9 @@ describe("shaary identity batch 4", () => {
         expect(src).toContain("--safe-bottom");
     });
 
-    test("mobile posting: 8-step wizard, intent panel, publish, haptics, reduced motion", () => {
+    test("mobile posting: 6-step wizard, intent panel, publish, haptics, reduced motion", () => {
         const src = read("mobile/src/screens/PostScreen.js");
-        // 8-step wizard (owner directive 2027-01-01): intent panel
+        // 6-step wizard (merged 2027-01-01): intent panel
         // in category step, publish only on review step.
         expect(src).toContain('testID="post-intent-panel"');
         expect(src).toContain('testID="post-publish-btn"');

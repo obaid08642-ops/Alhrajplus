@@ -4,6 +4,7 @@ import { Icon } from "../components/ui";
 import { toast } from "sonner";
 import api, { formatApiError } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
+import SessionUnknownCard from "@/components/account/SessionUnknownCard";
 import { useCountry } from "@/contexts/CountryContext";
 import { tr } from "@/contexts/I18nContext";
 import { SafetyTipsList, SafeMeetingChecklist } from "@/components/listings/TrustBits";
@@ -112,7 +113,7 @@ const cleanTips = (v) => {
 };
 
 export default function ViewingsPage() {
-    const { user, loading } = useAuth();
+    const { user, loading, sessionState } = useAuth();
     const { country: activeCountry } = useCountry();
     const nav = useNavigate();
     const { id: focusId } = useParams();
@@ -124,11 +125,11 @@ export default function ViewingsPage() {
     const seqRef = useRef(0);
 
     useEffect(() => {
-        if (!loading && !user) {
+        if (!loading && !user && sessionState === "guest") {
             const target = focusId ? `/viewings/${encodeURIComponent(String(focusId).slice(0, 128))}` : "/viewings";
             nav(`/login?returnTo=${encodeURIComponent(target)}`);
         }
-    }, [loading, user, nav, focusId]);
+    }, [loading, user, sessionState, nav, focusId]);
 
     const load = useCallback(() => {
         if (!user) return;
@@ -218,6 +219,8 @@ export default function ViewingsPage() {
     const primaryBtn = `${btn} bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]`;
     const ghostBtn = `${btn} bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]`;
     const dangerBtn = `${btn} bg-[var(--danger)]/10 text-[var(--danger)] border-[var(--danger)]/40`;
+
+    if (!user && sessionState === "unknown") return <SessionUnknownCard />;
 
     return (
         <main className="max-w-3xl mx-auto px-3 sm:px-6 py-4 sm:py-6"

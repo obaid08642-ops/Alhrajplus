@@ -17,11 +17,17 @@ export default function CompareBar() {
     useEffect(() => {
         if (userId) syncCompareFromAccount().catch(() => {});
     }, [userId]);
-    if (!ids.length || location.pathname.startsWith("/compare")) return null;
+    // Hide where a sticky CTA/composer owns the bottom edge (listing,
+    // chat thread, posting, reels) — the tray covered those actions.
+    if (!ids.length || location.pathname.startsWith("/compare")
+        || /^\/(?:[a-z]{2}\/)?listing\//.test(location.pathname)
+        || location.pathname.startsWith("/chat")
+        || location.pathname.startsWith("/post")
+        || location.pathname.startsWith("/reels")) return null;
     const ready = ids.length >= 2;
     return (
         <div data-testid="compare-bar"
-            className="fixed bottom-20 sm:bottom-6 inset-x-3 sm:inset-x-auto sm:end-6 z-40 flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-xl px-3 py-2">
+            className="fixed bottom-[calc(124px+env(safe-area-inset-bottom))] lg:bottom-6 inset-x-3 sm:inset-x-auto sm:end-6 z-40 flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-xl px-3 py-2">
             <Icon name="scale" className="w-4 h-4 text-[var(--primary-text)]" />
             <span className="text-xs font-arabic font-bold text-[var(--text)]">
                 {tr("المقارنة")} ({ids.length}/4)
@@ -38,7 +44,7 @@ export default function CompareBar() {
             )}
             <button type="button" aria-label={tr("مسح المقارنة")}
                 onClick={() => setCompareIds([])}
-                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text)]">
+                className="min-w-11 min-h-11 inline-flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text)]">
                 <Icon name="close" className="w-4 h-4" />
             </button>
         </div>

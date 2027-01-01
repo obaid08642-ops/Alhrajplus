@@ -44,7 +44,7 @@ import { confirmDialog as rawConfirmDialog, promptDialog as rawPromptDialog } fr
 import { privacyRegionsOf } from "@/lib/privacyAck";
 import { stashPendingAction as rawStashPendingAction } from "@/lib/guestGate";
 import { advanceToTestId } from "@/lib/formUx";
-import { POST_STEP_KEYS, stepPartForField } from "@/lib/pickerFields";
+import { POST_STEP_KEYS, migrateWizardStep, stepPartForField } from "@/lib/pickerFields";
 import ListingImageGrid from "@/components/listings/ListingImageGrid";
 
 
@@ -124,7 +124,7 @@ function cleanForm(raw) { const f = isObj(raw) ? raw : {}; const out = {}; const
   if (out.rental_terms) { for (const k of ["min_days","max_days","min_condition_photos"]) if (k in out.rental_terms) out.rental_terms[k] = safeInt(out.rental_terms[k], 365); if ("deposit_amount" in out.rental_terms) out.rental_terms.deposit_amount = out.rental_terms.deposit_amount == null ? null : safeNum(out.rental_terms.deposit_amount); }
   const sv = get("short_video", null); out.short_video = isObj(sv) && sv.enabled === true ? { enabled: true, duration_seconds: Math.min(60, Math.max(1, safeInt(sv.duration_seconds, 60) || 30)) } : null;
   const mo = get("min_offer_amount", ""); out.min_offer_amount = mo == null ? "" : (typeof mo === "number" && Number.isFinite(mo) ? String(mo) : safeStr(mo, 64));
-  out.min_offer_visibility = get("min_offer_visibility", "public") === "private" ? "private" : "public";
+  out.min_offer_visibility = ["hidden", "private"].includes(get("min_offer_visibility", "public")) ? "hidden" : "public";
   const pt = safeKey(get("post_type", "")); if (pt) out.post_type = pt;
   return out; }
 function cleanCountryMeta(raw) { if (!isObj(raw)) return null; const code = safeCountry(raw.code); if (!code) return null; const out = safeDeep(raw) || {}; out.code = code; try { out.currency = safeCurrency(raw.currency); } catch (_) { out.currency = ""; } try { out.name_ar = safeStr(raw.name_ar, 100); } catch (_) {} try { out.name_en = safeStr(raw.name_en, 100); } catch (_) {} try { out.name = safeStr(raw.name, 100); } catch (_) {} try { out.flag = safeStr(raw.flag, 16); } catch (_) {} return out; }
@@ -158,7 +158,7 @@ function cleanDraft(raw) { if (!isObj(raw)) return null; const id = safeId(raw.i
     location_id: safeId(get("location_id")), district_id: safeId(get("district_id")), city_id: safeId(get("city_id")), region_id: safeId(get("region_id")),
     created_at: safeDateTime(get("created_at")), updated_at: safeDateTime(get("updated_at")),
     ai_state: { publish_key: safeStr(aiState.publish_key, 128) || null, ai_review: cleanAiReview(aiState.ai_review),
-      web: { contact_phone: formLike.contact_phone, contact_phone_source: formLike.contact_phone_source, location: formLike.location, wizard_step: Number.isInteger(web.wizard_step) && web.wizard_step >= 0 && web.wizard_step <= 7 ? web.wizard_step : null } } }; }
+      web: { contact_phone: formLike.contact_phone, contact_phone_source: formLike.contact_phone_source, location: formLike.location, wizard_step: Number.isInteger(web.wizard_step) && web.wizard_step >= 0 && web.wizard_step <= 7 ? (web.wizard_steps === 6 ? Math.min(5, web.wizard_step) : migrateWizardStep(web.wizard_step)) : null } } }; }
 function cleanDrafts(raw) { return cleanList(raw, cleanDraft, 100); }
 function cleanPriceHint(raw) { if (!isObj(raw)) return null; const out = { p25: numOrNull(raw.p25), p75: numOrNull(raw.p75), median: numOrNull(raw.median), sample_size: safeInt(raw.sample_size, 1000000), confidence: numOrNull(raw.confidence) ? Math.min(numOrNull(raw.confidence), 1) : null }; return out.median == null && out.p25 == null ? null : out; }
 function cleanDiscovery(raw) { if (!isObj(raw)) return null; const out = safeDeep(raw) || {}; try { out.missing = Array.isArray(raw.missing) ? raw.missing.slice(0, 50).map((x) => safeStr(isObj(x) ? (x.label || x.key || "") : x, 200)).filter(Boolean) : []; } catch (_) { out.missing = []; } try { if ("quality_score" in out) out.quality_score = Math.min(100, safeInt(raw.quality_score, 100)); } catch (_) {} try { if ("score" in out) out.score = Math.min(100, safeInt(raw.score, 100)); } catch (_) {} return out; }
@@ -170,7 +170,7 @@ function cleanLegacyMap(raw) { if (!isObj(raw)) return null; const strMap = (v) 
   return { category_migration: strMap(raw.category_migration), subcategory_migration: subMig, field_key_aliases: strMap(raw.field_key_aliases), value_aliases: aliases }; }
 function cleanFieldErrors(raw) { const out = {}; try { if (isObj(raw)) for (const k of Object.keys(raw).slice(0, 100)) { const key = safeStr(k, 64); if (!key || ["__proto__","constructor","prototype"].includes(key)) continue; try { const v = safeStr(raw[k], 500); if (v) out[key] = v; } catch (_) {} } } catch (_) {} return out; }
 
-function cleanLocalSnapshot(raw) { if (!isObj(raw) || !isObj(raw.form)) return null; const form = cleanForm({ ...raw.form, custom_fields: cleanCfForm(raw.form.custom_fields, true) }); return { form, meta: cleanDraftMeta(raw.meta), publishKey: safeStr(raw.publishKey, 128) || null, aiReview: cleanAiReview(raw.aiReview), step: raw.step === 2 ? 2 : 1, wizardStep: Number.isInteger(raw.wizardStep) && raw.wizardStep >= 0 && raw.wizardStep <= 7 ? raw.wizardStep : null }; }
+function cleanLocalSnapshot(raw) { if (!isObj(raw) || !isObj(raw.form)) return null; const form = cleanForm({ ...raw.form, custom_fields: cleanCfForm(raw.form.custom_fields, true) }); return { form, meta: cleanDraftMeta(raw.meta), publishKey: safeStr(raw.publishKey, 128) || null, aiReview: cleanAiReview(raw.aiReview), step: raw.step === 2 ? 2 : 1, wizardStep: Number.isInteger(raw.wizardStep) && raw.wizardStep >= 0 && raw.wizardStep <= 7 ? (raw.wizardSteps === 6 ? Math.min(5, raw.wizardStep) : migrateWizardStep(raw.wizardStep)) : null }; }
 function useNavigate() { let raw = null; try { raw = rawUseNavigate(); } catch (_) {} return (to, opts) => { const path = safeInternalPath(to); if (!path || typeof raw !== "function") return; try { return raw(path, isObj(opts) ? { replace: opts.replace === true } : undefined); } catch (_) {} }; }
 function useSearchParams() { let raw = null; try { const v = rawUseSearchParams(); raw = Array.isArray(v) ? v[0] : null; } catch (_) {} const params = { get: (k) => { try { const v = raw && typeof raw.get === "function" ? raw.get(safeStr(k, 64)) : null; return typeof v === "string" ? safeStr(v, 500) : null; } catch (_) { return null; } } }; return [params, () => {}]; }
 const API_BASE = safeUrl(RAW_API_BASE) || "";
@@ -295,8 +295,8 @@ export default function PostListing() {
     const [rawPriceHint, setPriceHint] = useState(null);
     const [rawPriceHintBusy, setPriceHintBusy] = useState(false);
     const [rawValuationDays, setValuationDays] = useState(null);
-    const [rawLocationOpen, setLocationOpen] = useState(false);
-    const [rawContactOpen, setContactOpen] = useState(false);
+    const [rawLocationOpen, setLocationOpen] = useState(true);
+    const [rawContactOpen, setContactOpen] = useState(true);
     // One-page journey: the category picker collapses to a summary once
     // the classification is complete; the description editor lives
     // behind "additional details" because it is smart-filled (below).
@@ -366,19 +366,18 @@ export default function PostListing() {
     const originalDisclosureRef = useRef(null);
     const step = rawStep === 2 ? 2 : 1;
     const setStep = (v) => setRawStep((prev) => { const next = typeof v === "function" ? v(prev === 2 ? 2 : 1) : v; return next === 2 ? 2 : 1; });
-    // 8-step journey (owner directive): photos, category,
-    // brand/model/year, condition/specs, price, location,
-    // description/defects, review/publish. Draft step 1/2 kept
+    // 6-step journey: photos, category, details, price+location,
+    // title+description, contact+review. Draft step 1/2 kept
     // for API compatibility; wizard step persists in ai_state.web
     // + the local snapshot.
     const wizardStep = Number.isInteger(rawWizardStep)
-        ? Math.min(7, Math.max(0, rawWizardStep)) : 0;
+        ? Math.min(5, Math.max(0, rawWizardStep)) : 0;
     const wizardRef = useRef(0);
     const setWizardStep = (v) => setRawWizardStep((prev) => {
-        const cur = Number.isInteger(prev) ? Math.min(7, Math.max(0, prev)) : 0;
+        const cur = Number.isInteger(prev) ? Math.min(5, Math.max(0, prev)) : 0;
         const next = typeof v === "function" ? v(cur) : v;
         const clamped = Number.isInteger(next)
-            ? Math.min(7, Math.max(0, next)) : cur;
+            ? Math.min(5, Math.max(0, next)) : cur;
         wizardRef.current = clamped;
         return clamped;
     });
@@ -1259,10 +1258,10 @@ export default function PostListing() {
             ? visibleFields(cat, form.subcategory, form.custom_fields)
                 .find((f) => f.key === cfKey) : null;
         const stepForKey = { media: 0, category: 1, intent: 1,
-            subcategory: 1, price: 4, city: 5, title: 6,
-            description: 6, disclosure: 6, contact_phone: 7 }[key]
-            ?? (cfDef ? { identity: 2, specs: 3, price: 4 }[
-                stepPartForField(cfDef)] ?? 3 : 3);
+            subcategory: 1, price: 3, city: 3, title: 4,
+            description: 4, disclosure: 4, contact_phone: 5 }[key]
+            ?? (cfDef ? { identity: 2, specs: 2, price: 3 }[
+                stepPartForField(cfDef)] ?? 2 : 2);
         setWizardStep(stepForKey);
         if (["category", "intent", "subcategory"].includes(key)) setCategoryOpen(true);
         if (key === "city") setLocationOpen(true);
@@ -1414,7 +1413,7 @@ export default function PostListing() {
                     contact_phone: f.contact_phone,
                     contact_phone_source: f.contact_phone_source,
                     location: f.location,
-                    wizard_step: wizardRef.current,
+                    wizard_step: wizardRef.current, wizard_steps: 6,
                 },
             },
         };
@@ -1581,7 +1580,7 @@ export default function PostListing() {
             try {
                 localStorage.setItem(localDraftKey, JSON.stringify({
                     form: { ...form, custom_fields: cleanCfForm(form.custom_fields, true) },
-                    step, wizardStep, meta: cleanDraftMeta(draftMetaRef.current),
+                    step, wizardStep, wizardSteps: 6, meta: cleanDraftMeta(draftMetaRef.current),
                     publishKey: safeStr(publishKeyRef.current, 128) || null, aiReview: cleanAiReview(aiReviewRef.current),
                 }));
             } catch (_) { setDraftState("error"); }
@@ -2537,18 +2536,16 @@ export default function PostListing() {
     const publishDone = readiness.every((r) => r.optional || r.done);
     const stepLabels = {
         photos: tr("الصور"), category: tr("الفئة"),
-        identity: tr("الماركة والموديل والسنة"),
-        specs: tr("الحالة والمواصفات"), price: tr("السعر"),
-        location: tr("الموقع"), description: tr("الوصف والعيوب"),
-        review: tr("مراجعة ونشر"),
+        details: tr("التفاصيل"),
+        price_location: tr("السعر والموقع"),
+        description: tr("العنوان والوصف"),
+        review: tr("التواصل والنشر"),
     };
     const stepDone = [
         form.images.length + form.videos.length > 0,
         classificationComplete,
         readySettled("fields") && Boolean(form.category),
-        readySettled("fields"),
-        readySettled("price"),
-        readyDone("city"),
+        readySettled("price") && readyDone("city"),
         readyDone("title"),
         publishDone,
     ];
@@ -2561,7 +2558,7 @@ export default function PostListing() {
             setCategoryOpen(true);
             return;
         }
-        setWizardStep((v) => Math.min(7, v + 1));
+        setWizardStep((v) => Math.min(5, v + 1));
         window.scrollTo({ top: 0, behavior: "smooth" });
     };
     const wizardBack = () => {
@@ -2571,9 +2568,9 @@ export default function PostListing() {
     const firstMissing = readiness.find((r) => !r.optional && !r.done) || null;
     const goToSection = (key) => {
         const stepIndex = { media: 0, category: 1, intent: 1,
-            basics: 2, fields: 3, price: 4, city: 5, location: 5,
-            title: 6, description: 6, disclosure: 6,
-            publish: 7 }[key];
+            basics: 2, fields: 2, price: 3, city: 3, location: 3,
+            title: 4, description: 4, disclosure: 4,
+            publish: 5 }[key];
         if (stepIndex != null) setWizardStep(stepIndex);
         if (["category", "intent", "basics"].includes(key)
             && (!form.category || key !== "basics")) setCategoryOpen(true);
@@ -2614,16 +2611,16 @@ export default function PostListing() {
                                 onClick={() => { if (i <= wizardStep || classificationComplete) setWizardStep(i); }}
                                 className="w-full min-h-11 flex flex-col items-stretch justify-center gap-1 rounded-xl px-0.5">
                                 <span className={`h-1.5 rounded-full ${seg.done ? "bg-[var(--primary)]" : currentSegment === seg.key ? "bg-[var(--primary-tint)]" : "bg-[var(--border)]"}`} />
-                                <span className={`flex items-center justify-center gap-0.5 text-[12px] font-arabic font-bold truncate ${currentSegment === seg.key ? "text-[var(--text)]" : "text-[var(--text-muted)]"}`}>
+                                <span className={`flex items-center justify-center gap-0.5 text-[12px] leading-tight font-arabic font-bold text-center ${currentSegment === seg.key ? "text-[var(--text)]" : "text-[var(--text-muted)]"}`}>
                                     {seg.done ? <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> : <span aria-hidden="true">{i + 1}</span>}
-                                    <span className="truncate">{seg.label}</span>
+                                    <span className="break-words">{seg.label}</span>
                                 </span>
                             </button>
                         </li>
                     ))}
                 </ol>
                 <div className="text-xs text-[var(--text-muted)] mt-2 font-arabic-body flex items-center justify-between gap-2">
-                    <span>{tr("خطوة")} {wizardStep + 1} {tr("من")} 8 — {stepLabels[currentSegment]}</span>
+                    <span>{tr("خطوة")} {wizardStep + 1} {tr("من")} {POST_STEP_KEYS.length} — {stepLabels[currentSegment]}</span>
                     {draftStatusText && <span data-testid="draft-status">{draftStatusText}</span>}
                 </div>
             </div>
@@ -2934,11 +2931,20 @@ export default function PostListing() {
                                             <button key={sub.key} type="button" data-testid={`sub-chip-${sub.key}`}
                                                 onClick={() => {
                                                     const mirror = { services: "service_type", livestock: "animal_type", realestate: "property_type" }[form.category];
+                                                    // Changing subcategory prunes fields that
+                                                    // belong to the old one (boat_type must
+                                                    // not ride into a car listing).
+                                                    const kept = preserveCompatibleFields({
+                                                        categories: safeCategories,
+                                                        categoryKey: form.category,
+                                                        subcategoryKey: sub.key,
+                                                        customFields: form.custom_fields || {},
+                                                    }).fields;
                                                     setForm((f) => ({
                                                         ...f, subcategory: sub.key,
                                                         custom_fields: mirror
-                                                            ? { ...f.custom_fields, [mirror]: sub.key }
-                                                            : f.custom_fields,
+                                                            ? { ...kept, [mirror]: sub.key }
+                                                            : kept,
                                                     }));
                                                     clearFieldError("subcategory");
                                                     if (!["jobs", "services"].includes(form.category)
@@ -2970,7 +2976,7 @@ export default function PostListing() {
             {/* Design §3-5: identity specs (required + naming only,
                 optional folded), one suggested title, then price. */}
             {form.category && (
-                <div data-testid="post-section-details" hidden={![2, 3, 4, 6].includes(wizardStep)} tabIndex={-1} className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] space-y-4 scroll-mt-24 mt-4 shadow-sm outline-none">
+                <div data-testid="post-section-details" hidden={![2, 3, 4].includes(wizardStep)} tabIndex={-1} className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] space-y-4 scroll-mt-24 mt-4 shadow-sm outline-none">
                     {/* Mode banners */}
                     {form.custom_fields?.is_story && (
                         <div className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--danger)]/10  border border-[var(--danger)]/40 ">
@@ -3011,16 +3017,14 @@ export default function PostListing() {
                     {/* Primary taxonomy fields first (basics order, item 3).
                         Jobs/services salary/rate composites live inside. */}
                     {form.category && !form.custom_fields?.is_story && wizardStep === 2
-                        && taxonomyBox({ stepPart: "identity" })}
+                        && taxonomyBox({ stepPart: "details" })}
                     {form.category && !form.custom_fields?.is_story && wizardStep === 3
-                        && taxonomyBox({ stepPart: "specs" })}
-                    {form.category && !form.custom_fields?.is_story && wizardStep === 4
                         && taxonomyBox({ stepPart: "price",
                             children: isAuction ? auctionExtras() : null })}
-                    {isAuction && !cat && wizardStep === 4 && (
+                    {isAuction && !cat && wizardStep === 3 && (
                         <div className="grid grid-cols-2 gap-3" data-testid="auction-extras">{auctionExtras()}</div>
                     )}
-                    {isAuction && wizardStep === 4 && (
+                    {isAuction && wizardStep === 3 && (
                         <p className="text-[12px] font-arabic-body text-[var(--text-muted)]">{tr("مدة المزاد من يوم إلى 7 أيام كحد أقصى؛ وينتهي تلقائيًا ويُنقل إلى ملفك الشخصي.")}</p>
                     )}
                     {qualityWarnings.length > 0 && (
@@ -3030,7 +3034,7 @@ export default function PostListing() {
                     )}
 
                     {/* Title lives in description step; suggestion live */}
-                    <div hidden={wizardStep !== 6}>
+                    <div hidden={wizardStep !== 4}>
                         <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1.5">{form.category === "jobs" ? tr("المسمى الوظيفي") : t("title")} <span className="text-[var(--primary-text)]">*</span></label>
                         <input aria-label={form.category === "jobs" ? tr("مثال: مندوب مبيعات") : tr("مثال: تويوتا كامري 2020 — وارد الخليج")} data-testid="post-title" value={form.title} onChange={(e) => { const v = safeStr(e && e.target ? e.target.value : "", 1000); setForm((f) => ({ ...f, title: v, custom_fields: f.category === "jobs" ? { ...f.custom_fields, job_title: v } : f.custom_fields })); setFieldErrors((er) => ({ ...er, title: (touchedFields.title || submitAttempted) && v.trim().length < 4 ? tr("أدخل عنوانًا من 4 أحرف على الأقل") : undefined })); }} onBlur={() => { markTouched("title"); setFieldErrors((e) => ({ ...e, title: form.title.trim().length >= 4 ? undefined : tr("أدخل عنوانًا من 4 أحرف على الأقل") })); }} maxLength={120} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${shownErrors.title ? "border-[var(--danger)]/40" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30 font-arabic-body`} placeholder={form.category === "jobs" ? tr("مثال: مندوب مبيعات") : tr("مثال: تويوتا كامري 2020 — وارد الخليج")} />
                         {shownErrors.title && <p role="alert" className="text-[12px] text-[var(--danger)] font-arabic-body mt-1">{shownErrors.title}</p>}
@@ -3043,14 +3047,14 @@ export default function PostListing() {
 
                     {/* Price: adaptive — jobs/services use the salary/rate
                         composite in the taxonomy box above (item 5/7). */}
-                    {["jobs", "services"].includes(form.category) && wizardStep === 4 && (
+                    {["jobs", "services"].includes(form.category) && wizardStep === 3 && (
                         <p className="text-[12px] text-[var(--text-muted)] font-arabic-body" data-testid="adaptive-price-note">
                             {form.category === "jobs"
                                 ? tr("الراتب يُدخل في مكوّن الراتب ضمن تفاصيل الوظيفة أعلاه")
                                 : tr("الأجر يُدخل في مكوّن التسعير ضمن تفاصيل الخدمة أعلاه")}
                         </p>
                     )}
-                    {![ "jobs", "services"].includes(form.category) && form.category && wizardStep === 4 && (
+                    {![ "jobs", "services"].includes(form.category) && form.category && wizardStep === 3 && (
                         <div data-testid="price-section" className="scroll-mt-24">
                             <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1.5">
                                 {isAuction ? tr("سعر البداية") : t("price")}
@@ -3155,7 +3159,7 @@ export default function PostListing() {
                 (account/IP city summary with change, never
                 re-asked) + contact, disclosure and readiness. */}
             {form.category && (
-                <div data-testid="post-section-location" hidden={wizardStep !== 5} className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] space-y-4 mt-4 scroll-mt-24 shadow-sm">
+                <div data-testid="post-section-location" hidden={wizardStep !== 3} className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] space-y-4 mt-4 scroll-mt-24 shadow-sm">
                     <button type="button" data-testid="location-summary" aria-expanded={locationOpen} onClick={() => setLocationOpen((v) => v !== true)} className="w-full min-h-11 flex items-center justify-between gap-2 text-start">
                         <span className="font-arabic font-bold text-base text-[var(--text)] flex items-center gap-2">
                             <MapPin className="w-4 h-4 text-[var(--primary-text)]" /> {tr("الموقع")}
@@ -3225,7 +3229,7 @@ export default function PostListing() {
                                     : (() => { const c = countryCenter(activeCountryCode); return c ? [c.lat, c.lng] : [24.7136, 46.6753]; })()}
                                 zoom={form.lat != null ? 14 : (countryCenter(activeCountryCode)?.zoom || 6)}
                                 items={form.lat != null && form.lng != null
-                                    ? [{ id: "pin", title: tr("موقع الإعلان"), lat: form.lat, lng: form.lng }] : []}
+                                    ? [{ id: "pin", title: tr("موقع الإعلان"), lat: form.lat, lng: form.lng, category: form.category }] : []}
                                 onMapClick={(latlng) => { const lat = safeLat(latlng && latlng.lat), lng = safeLng(latlng && latlng.lng); if (lat == null || lng == null) return; pinManualRef.current = true; setForm((f) => ({ ...f, lat, lng })); }} />
                         </Suspense>
                     </div>
@@ -3238,7 +3242,7 @@ export default function PostListing() {
             {/* Design §7: generated description (editable, one place)
                 + defect disclosure always visible, never folded. */}
             {form.category && (
-                <div data-testid="post-section-description" hidden={wizardStep !== 6} className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] space-y-4 mt-4 scroll-mt-24 shadow-sm">
+                <div data-testid="post-section-description" hidden={wizardStep !== 4} className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] space-y-4 mt-4 scroll-mt-24 shadow-sm">
                     {/* Description is server-required but smart-filled
                         from title/specs/city, so the editor collapses
                         behind additional details; a validation error
@@ -3273,7 +3277,7 @@ export default function PostListing() {
             {/* Design §8: account contact by default, alternative folded;
                 extras + readiness close the page. */}
             {form.category && (
-                <div data-testid="post-section-contact" hidden={wizardStep !== 7} className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] space-y-4 mt-4 scroll-mt-24 shadow-sm">
+                <div data-testid="post-section-contact" hidden={wizardStep !== 5} className="bg-[var(--surface)] rounded-[20px] p-5 border border-[var(--border)] space-y-4 mt-4 scroll-mt-24 shadow-sm">
                     <button type="button" data-testid="contact-summary" aria-expanded={contactOpen} onClick={() => setContactOpen((v) => v !== true)} className="w-full min-h-11 flex items-center justify-between gap-2 text-start">
                         <span className="font-arabic font-bold text-base text-[var(--text)] flex items-center gap-2">
                             <Phone className="w-4 h-4 text-[var(--primary-text)]" /> {tr("التواصل")}
@@ -3311,7 +3315,10 @@ export default function PostListing() {
                         // erases the custom number (closure item 12).
                         const useAccountPhone = () => { if (canUseAccountPhone) setForm((f) => ({ ...f, contact_phone_source: "account" })); };
                         const useOtherPhone = () => setForm((f) => ({ ...f, contact_phone_source: "custom",
-                            contact_phone: f.contact_phone || dial + " " }));
+                            // No dial-only prefill: "+966" alone failed
+                            // draft-save phone validation. The dial
+                            // select shows the code; typing adds digits.
+                            contact_phone: (f.contact_phone || "").replace(/^\+\d+\s*$/, "") }));
                         const usingOther = form.contact_phone_source === "custom";
                         return (
                             <div>
@@ -3643,7 +3650,7 @@ export default function PostListing() {
                 </div>
             )}
 
-            {wizardStep === 7 && <div className="mt-6"><SafetyNotice testId="posting-safety-notice" /></div>}
+            {wizardStep === 5 && <div className="mt-6"><SafetyNotice testId="posting-safety-notice" /></div>}
             {/* Sticky one-page bar: readiness + jump-to-first-missing
                 + the single publish action. No back/continue screens. */}
             <div data-testid="post-sticky-bar" className={`flex justify-between items-center gap-2 mt-6 sticky ${keyboardOpen ? "bottom-2" : "bottom-20 sm:bottom-6"} bg-[var(--surface)]/90 backdrop-blur border border-[var(--border)] rounded-2xl shadow-lg p-2 -mx-3 sm:mx-0 z-10`} style={{ paddingBottom: "calc(8px + var(--safe-bottom))" }}>
@@ -3657,13 +3664,13 @@ export default function PostListing() {
                         {tr("رجوع")}
                     </button>
                 )}
-                {wizardStep < 7 && (
+                {wizardStep < 5 && (
                     <button type="button" data-testid="post-next-btn" onClick={wizardNext}
                         className="hover:opacity-90 min-h-11 px-5 py-2.5 rounded-full bg-[var(--primary)] text-[var(--on-primary)] font-bold font-arabic flex items-center gap-1.5 text-sm">
                         {tr("متابعة")} <ChevronLeft className="w-4 h-4 ltr:rotate-180" />
                     </button>
                 )}
-                {wizardStep === 7 && (
+                {wizardStep === 5 && (
                 <button type="button" data-testid="submit-listing-btn" disabled={busy} aria-busy={busy || undefined} onClick={submit} className={`min-h-11 px-6 py-2.5 rounded-full bg-[var(--primary)] text-[var(--on-primary)] font-bold font-arabic disabled:opacity-40 flex items-center gap-1.5 text-sm shadow-md ring-2 ring-[var(--accent)]/60 hover:bg-[var(--primary-hover)] ${busy ? "shaary-btn-progress" : ""}`}>
                     <Check className="w-4 h-4" /> {busy ? t("loading") : (editId ? tr("حفظ التعديلات") : t("publish"))}
                 </button>

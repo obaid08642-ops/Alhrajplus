@@ -46,7 +46,7 @@ function pageState(data) {
 export default function ReelsPage() {
     const nav = useNavigate();
     const { user } = useAuth();
-    const { country, dataVersion } = useCountry();
+    const { country } = useCountry();
     const [reels, setReels] = useState([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState("");
@@ -121,7 +121,7 @@ export default function ReelsPage() {
         const ctrl = new AbortController();
         loadReels(ctrl.signal);
         return () => ctrl.abort();
-    }, [loadReels, dataVersion]);
+    }, [loadReels, country]);
 
     useEffect(() => {
         refs.current.forEach((v, i) => {
@@ -258,47 +258,61 @@ export default function ReelsPage() {
         <div className="flex flex-wrap gap-2 justify-center" data-testid="reels-filters">
             <select aria-label={tr("الفئة")} data-testid="reels-category-filter" value={categoryId}
                 onChange={(e) => setCategoryId(safeId(e.target.value) || "")}
-                className="bg-[var(--media-overlay)] text-[var(--on-media)] border border-[var(--border-strong)] rounded-full px-3 py-2 text-xs font-arabic">
+                className="min-h-11 bg-[var(--surface)] text-[var(--text)] border border-[var(--border-strong)] rounded-full px-4 py-2 text-sm font-bold font-arabic shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]">
                 <option value="">{tr("كل الفئات")}</option>
                 {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
             <select aria-label={tr("المدينة")} data-testid="reels-city-filter" value={cityId}
                 onChange={(e) => setCityId(safeId(e.target.value) || "")}
-                className="bg-[var(--media-overlay)] text-[var(--on-media)] border border-[var(--border-strong)] rounded-full px-3 py-2 text-xs font-arabic">
+                className="min-h-11 bg-[var(--surface)] text-[var(--text)] border border-[var(--border-strong)] rounded-full px-4 py-2 text-sm font-bold font-arabic shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]">
                 <option value="">{tr("كل المدن")}</option>
                 {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
         </div>
     );
 
-    if (loading) return (
-        <div className="min-h-[60vh] flex items-center justify-center" role="status" aria-live="polite">
-            <div className="text-center max-w-md px-4">
-                <Clapperboard className="w-16 h-16 text-[var(--primary-text)] mx-auto mb-3 animate-pulse" strokeWidth={1.7} />
-                <p className="font-arabic font-bold text-[var(--text)]">{tr("جاري تحميل الفيديوهات...")}</p>
+    // Non-viewer states keep the same chrome as the viewer (back +
+    // title + upload) inside the safe viewport: no trapped screen,
+    // no huge empty void, nothing sliding under the bottom bar.
+    const stateShell = (body) => (
+        <main data-testid="reels-state" className="mx-auto flex min-h-[100dvh] w-full max-w-xl flex-col px-4 pb-6 lg:min-h-[70dvh]" style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}>
+            <div className="flex min-h-12 items-center gap-2">
+                <button type="button" data-testid="reels-back-btn" onClick={goBack} aria-label={tr("رجوع")} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]">
+                    <ArrowLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
+                </button>
+                <h1 className="flex-1 font-arabic text-xl font-black text-[var(--text)]">{tr("قصص")}</h1>
+                <Link to="/post?video=1" data-testid="reels-upload-btn" className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-[var(--primary)] px-4 font-arabic text-sm font-bold text-[var(--primary-fg)] shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]">
+                    <Plus className="h-4 w-4" strokeWidth={2.8} aria-hidden="true" />{tr("ارفع ستوري")}
+                </Link>
             </div>
+            <div className="flex flex-1 items-center justify-center py-6">
+                <div className="w-full rounded-[24px] border border-[var(--border)] bg-[var(--surface)] px-5 py-8 text-center shadow-sm">{body}</div>
+            </div>
+        </main>
+    );
+
+    if (loading) return stateShell(
+        <div role="status" aria-live="polite">
+            <Clapperboard className="mx-auto mb-3 h-14 w-14 text-[var(--primary-text)]" strokeWidth={1.7} aria-hidden="true" />
+            <p className="font-arabic font-bold text-[var(--text)]">{tr("جاري تحميل الفيديوهات...")}</p>
         </div>
     );
 
-    if (loadError) return (
-        <div className="min-h-[60vh] flex items-center justify-center">
-            <div className="text-center max-w-md px-4">
-                <Clapperboard className="w-16 h-16 text-[var(--danger)] mx-auto mb-3" strokeWidth={1.7} />
-                <p className="font-arabic font-bold text-[var(--text)] mb-4">{loadError}</p>
-                <button type="button" onClick={() => loadReels()} className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("إعادة المحاولة")}</button>
-            </div>
+    if (loadError) return stateShell(
+        <div role="alert">
+            <Clapperboard className="mx-auto mb-3 h-14 w-14 text-[var(--danger)]" strokeWidth={1.7} aria-hidden="true" />
+            <p className="mb-4 font-arabic font-bold text-[var(--text)]">{loadError}</p>
+            <button type="button" onClick={() => loadReels()} className="min-h-11 rounded-full bg-[var(--primary)] px-6 font-arabic text-sm font-bold text-[var(--primary-fg)]">{tr("إعادة المحاولة")}</button>
         </div>
     );
 
-    if (reels.length === 0) return (
-        <div className="min-h-[60vh] flex items-center justify-center">
-            <div className="text-center max-w-md px-4">
-                <Clapperboard className="w-16 h-16 text-[var(--primary-text)] mx-auto mb-3" strokeWidth={1.7} />
-                <h2 className="font-arabic font-black text-2xl text-[var(--text)] mb-2">{tr("لا توجد فيديوهات متاحة الآن")}</h2>
-                <p className="text-sm text-[var(--text-muted)] font-arabic-body mb-4">{(categoryId || cityId) ? tr("لا توجد فيديوهات مطابقة لهذه الفلاتر") : tr("لا توجد فيديوهات بعد. كن أول من يرفع فيديو لمنتجاته!")}</p>
-                <div className="mb-4">{filterBar}</div>
-                <Link to="/post" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("أنشر إعلان بفيديو")}</Link>
-            </div>
+    if (reels.length === 0) return stateShell(
+        <div>
+            <Clapperboard className="mx-auto mb-3 h-14 w-14 text-[var(--primary-text)]" strokeWidth={1.7} aria-hidden="true" />
+            <h2 className="mb-2 font-arabic text-2xl font-black text-[var(--text)]">{tr("لا توجد قصص فيديو بعد")}</h2>
+            <p className="mb-5 font-arabic-body text-sm text-[var(--text-muted)]">{(categoryId || cityId) ? tr("لا توجد فيديوهات مطابقة لهذه الفلاتر") : tr("كن أول من ينشر إعلانًا بفيديو قصير")}</p>
+            <div className="mb-5">{filterBar}</div>
+            <Link to="/post?video=1" data-testid="reels-empty-post-btn" className="inline-flex min-h-11 items-center rounded-full bg-[var(--primary)] px-6 font-arabic text-sm font-bold text-[var(--primary-fg)]">{tr("انشر أول ستوري")}</Link>
         </div>
     );
 

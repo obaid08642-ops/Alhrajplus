@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Icon } from "../components/ui";
 import api, { formatApiError } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
+import SessionUnknownCard from "@/components/account/SessionUnknownCard";
 import { useCountry } from "@/contexts/CountryContext";
 import { tr } from "@/contexts/I18nContext";
 import { ReportTimeline, useDateFmt } from "@/components/seller/SellerOpsBits";
@@ -94,7 +95,7 @@ const strictTotal = (v, fallback) => {
 const chip = "inline-flex items-center rounded-full px-2 py-0.5 text-[12px] font-arabic font-bold";
 
 export default function MyReportsPage() {
-    const { user, loading } = useAuth();
+    const { user, loading, sessionState } = useAuth();
     const { country } = useCountry();
     const nav = useNavigate();
     const fmt = useDateFmt();
@@ -104,8 +105,8 @@ export default function MyReportsPage() {
     const [error, setError] = useState("");
 
     useEffect(() => {
-        if (!loading && !user) nav(`/login?returnTo=${encodeURIComponent("/my-reports")}`);
-    }, [loading, user, nav]);
+        if (!loading && !user && sessionState === "guest") nav(`/login?returnTo=${encodeURIComponent("/my-reports")}`);
+    }, [loading, user, sessionState, nav]);
 
     const seqRef = useRef(0);
     const load = useCallback(async (offset = 0) => {
@@ -137,6 +138,8 @@ export default function MyReportsPage() {
         } finally { if (seqRef.current === seq) setBusy(false); }
     }, [user, country]);
     useEffect(() => { load(0); }, [load]);
+
+    if (!user && sessionState === "unknown") return <SessionUnknownCard />;
 
     return (
         <main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-28" data-testid="my-reports">

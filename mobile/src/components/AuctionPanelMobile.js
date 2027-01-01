@@ -5,6 +5,7 @@
 // ({auction, bids}) every 4s while active (existing AuctionsScreen pattern).
 import { useEffect, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
+import { toLatinDigits } from "../latinDigits";
 import { bidSummary, confirmWith } from "../bidGuard";
 import { View, Text, TouchableOpacity, TextInput, StyleSheet } from "react-native";
 import { Gavel, Clock, Users, Zap, ShieldCheck, ShieldAlert, BadgeCheck } from "lucide-react-native";
@@ -595,7 +596,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
           <View style={styles.bidRow}>
             <TextInput
               value={textOf(amount, 20)}
-              onChangeText={(v) => setAmount(textOf(v, 20).replace(/[^0-9.]/g, ""))}
+              onChangeText={(v) => setAmount(toLatinDigits(textOf(v, 20)).replace(/[^0-9.]/g, ""))}
               maxLength={20}
               accessibilityLabel={t("مبلغ المزايدة")}
               keyboardType="numeric"

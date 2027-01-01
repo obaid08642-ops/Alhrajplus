@@ -9,6 +9,7 @@ import {
 } from './legacy-value-aliases.mjs';
 import { minorToMajor } from './currency.mjs';
 import { captionsFromAttrs } from './captions.mjs';
+import { fieldBelongsToSubcategory } from './taxonomy-scope.mjs';
 
 const ZERO_WIDTH = /[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g;
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -2158,14 +2159,18 @@ export function validateAttrsAgainstSchema(fields, attrs, subcategory) {
   const seen = new Set();
   for (const field of list) {
     if (!isPlainObject(field) || typeof field.key !== 'string' ||
-        !field.key || field.key.length > 128 || seen.has(field.key)) {
+        !field.key || field.key.length > 128) {
       continue;
     }
-    seen.add(field.key);
     if (SYSTEM_ATTRS_KEYS.has(field.key)) continue;
-    const subs = Array.isArray(field.subcategories)
-      ? field.subcategories : [];
-    if (subs.length > 0 && sub !== null && !subs.includes(sub)) continue;
+    // Scope BEFORE dedupe: duplicate keys exist per subcategory
+    // (cars model/year/condition, phones brand/model); deduping
+    // first kept the cars variant and silently skipped the boat/
+    // motorcycle variant. No subcategory chosen: scoped fields do
+    // not apply at all — never the union across subcategories.
+    if (!fieldBelongsToSubcategory(field, sub)) continue;
+    if (seen.has(field.key)) continue;
+    seen.add(field.key);
     if (!schemaFieldVisible(field, sub, values)) continue;
     const value = values[field.key];
     const filled = attrFilled(value);
@@ -2321,6 +2326,11 @@ export function canonicalizeAttrsAgainstSchema(
   for (const field of list) {
     if (!isPlainObject(field) || typeof field.key !== 'string' ||
         !field.key || field.key.length > 128) continue;
+    // No subcategory (root-category listing): subcategory is
+    // unknown, not "none" — canonicalize every known key.
+    if (subcategory && !fieldBelongsToSubcategory(field, subcategory)) {
+      continue;
+    }
     const type = String(field.type ?? field.field_type ?? '')
       .trim().toLowerCase();
     const prev = byKey.get(field.key);
@@ -2381,6 +2391,41 @@ export function canonicalizeAttrsAgainstSchema(
     }
   }
   return out;
+}
+
+
+/** Remove stored attrs whose taxonomy field does not belong to the
+ *  listing's subcategory (car carrying boat_type/truck_type/
+ *  rental_period from the old union form). Unknown/system keys and
+ *  mirror keys (service_type/property_type/animal_type) are kept;
+ *  a known key with at least one applicable variant is kept. */
+export function pruneInapplicableAttrs(fields, attrs, subcategory) {
+  const values = isPlainObject(attrs) ? attrs : {};
+  const list = Array.isArray(fields) ? fields : [];
+  const known = new Set();
+  const applicable = new Set();
+  for (const field of list) {
+    if (!isPlainObject(field) || typeof field.key !== 'string'
+        || !field.key || field.key.length > 128) continue;
+    known.add(field.key);
+    // No subcategory: unknown, keep stored attrs (root listing);
+    // pruning only fires against a known subcategory.
+    if (!subcategory || fieldBelongsToSubcategory(field, subcategory)) {
+      applicable.add(field.key);
+    }
+  }
+  const removed = [];
+  for (const key of Object.keys(values)) {
+    const base = key.endsWith('_other') ? key.slice(0, -6) : key;
+    // A known taxonomy key scoped to other subcategories is
+    // contamination even when it doubles as a system key
+    // (seller_type on a motorcycle); unknown system keys stay.
+    if (known.has(base) && !applicable.has(base)) {
+      delete values[key];
+      removed.push(key);
+    }
+  }
+  return removed;
 }
 
 /** Field defs from one attrs_schema_json blob ({} when absent). */

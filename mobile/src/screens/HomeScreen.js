@@ -4,7 +4,6 @@ import { View, Text, ScrollView, TouchableOpacity, Pressable, FlatList, StyleShe
 import { useNavigation } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Plus, ChevronDown, Search as SearchIcon, Flame, Gavel, Film, MapPinned, Megaphone, CarFront, House, Smartphone, Gift } from "lucide-react-native";
-import useRotatingPlaceholder from "../useRotatingPlaceholder";
 import { hapticSelection } from "../haptics";
 import api from "../api";
 import { useAuth } from "../AuthContext";
@@ -23,6 +22,7 @@ import { CategoryIcon, ShaaryMark, PressableScale } from "../components/ui";
 import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUniqueById } from "../cursorPaging";
 import { columnsForWidth, cardWidthFor } from "../responsive";
 import { savePublicSnapshot, loadPublicSnapshot, snapshotAgeLabel } from "../publicSnapshot";
+import { reportChromeScroll } from "../scrollChrome";
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
 }
@@ -328,7 +328,7 @@ export default function HomeScreen() { const { palette } = useThemeMode();
       marginVertical: 16
     }} /> : !hasMore && safeListings.length > 0 ? <Text style={[styles.mutedCenter, {
       marginVertical: 16, color: safePalette.textMuted
-    }]}>{t("وصلت لنهاية القائمة")}</Text> : !user && !loading ? <CTASection nav={nav} /> : null} showsVerticalScrollIndicator={false} />
+    }]}>{t("وصلت لنهاية القائمة")}</Text> : !user && !loading ? <CTASection nav={nav} /> : null} showsVerticalScrollIndicator={false} onScroll={(e) => reportChromeScroll(e?.nativeEvent?.contentOffset?.y)} scrollEventThrottle={64} />
         </View>;
 }
 
@@ -349,15 +349,9 @@ function TopBar(props) {
     navRef.current = now;
     navigateOf(nav, route, params);
   };
-  // Rotating example searches in the (unfocused, empty) search box;
-  // freezes on the first phrase under reduced motion.
-  const searchPlaceholder = useRotatingPlaceholder([
-    t("ابحث عن موبايل..."),
-    t("ابحث عن سيارة..."),
-    t("ابحث عن عقار..."),
-    t("ابحث عن وظيفة..."),
-    t("ابحث عن أثاث..."),
-  ], true);
+  // Static placeholder (owner report 2027-01-01): rotating hints
+  // read as flicker/pulse. One stable label, web parity.
+  const searchPlaceholder = t("ابحث عن أي شيء...");
   return <View style={{ paddingTop: Math.max(0, finiteOf(field(insets, "top"), 0)) + 4, backgroundColor: palette.bg }}>
             <View style={styles.brandRow}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>

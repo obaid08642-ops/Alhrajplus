@@ -178,6 +178,10 @@ export function routeFromUrl(rawUrl) {
     } catch (_) { return false; }
     if (!url.startsWith("/")) url = `/${url}`;
     url = url.replace(/^\/+/, "/");
+    // Canonical country-prefixed form (/sa/listing/…, /eg/chat?…):
+    // strip the supported {cc} segment or every matcher below misses
+    // and the tap falls through to a dead shaary://{cc}/… link.
+    url = url.replace(/^\/(?:sa|ae|kw|qa|bh|om|eg)(?=\/[a-z])/i, "");
     if (!/#(comments|questions)\b/i.test(url)) url = url.split("#")[0];
     // A terminated-app notification may be processed before onReady. Keep the
     // route instead of falling back to Linking.openURL and losing navigation.
@@ -261,6 +265,21 @@ export function routeFromUrl(rawUrl) {
             tab: "dealtools", dealReceiptId: receiptId,
             ...(code ? { dealReceiptCode: code } : {}),
         });
+        return true;
+    }
+    // Free section (workers s32b deepLink "/free"): explicit, not
+    // dependent on the Linking fallback resolving the tab config.
+    if (url === "/free" || url.startsWith("/free?")) {
+        safeNavigate(url, "FreeSection"); return true;
+    }
+    // Admin is web-only by parity decision: a moderation push tap
+    // must open the web admin, not a shaary://admin link no screen
+    // owns (previously a dead tap for admins on mobile).
+    if (url === "/admin" || url.startsWith("/admin?") || url.startsWith("/admin/")) {
+        try {
+            const p = Linking.openURL(`https://www.shaary.net${url}`);
+            if (p && typeof p.catch === "function") p.catch(() => {});
+        } catch (_) { /* noop */ }
         return true;
     }
     // Auctions, map, offers, and today's deals.

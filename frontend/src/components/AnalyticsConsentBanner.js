@@ -23,7 +23,7 @@ export default function AnalyticsConsentBanner() {
             role="region"
             aria-label={tr("موافقة التحليلات")}
             data-testid="analytics-consent-banner"
-            className="fixed bottom-20 lg:bottom-4 inset-x-3 sm:inset-x-auto sm:end-4 z-50 max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-xl"
+            className="fixed bottom-[calc(124px+env(safe-area-inset-bottom))] lg:bottom-4 inset-x-3 sm:inset-x-auto sm:end-4 z-50 max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-xl"
         >
             <p className="text-sm font-arabic-body text-[var(--text)]">
                 {tr("نستخدم تحليلات (داخلية، وPostHog وGoogle Analytics إن فُعّلا) لفهم استخدام المنصة وتحسينها، دون تسجيل جلسات ودون مشاركة إعلانية. لا يُحمَّل أي تتبع قبل موافقتك.")}{" "}

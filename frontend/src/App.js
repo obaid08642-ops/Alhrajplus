@@ -315,7 +315,7 @@ function Layout({ children, hideNav = false }) {
         return () => { clearTimeout(timer); window.removeEventListener("scroll", onScroll); };
     }, [appBannerReady]);
     return (
-        <div className="min-h-screen bg-[var(--bg)] pb-[124px] lg:pb-0" dir={isRTL ? "rtl" : "ltr"}>
+        <div className={`min-h-screen bg-[var(--bg)] ${hideNav ? "" : "pb-[calc(124px+env(safe-area-inset-bottom,0px))] lg:pb-0"}`} dir={isRTL ? "rtl" : "ltr"}>
             <a href="#main-content" data-testid="skip-link"
                 className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-[100] focus:bg-[var(--primary)] focus:text-[var(--primary-fg)] focus:px-4 focus:py-2 focus:rounded-xl focus:font-bold">
                 {tr("تخطَّ إلى المحتوى")}

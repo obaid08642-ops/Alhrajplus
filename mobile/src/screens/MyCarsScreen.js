@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
+import { toLatinDigits } from "../latinDigits";
 import { View, Text, TouchableOpacity, Pressable, ScrollView, StyleSheet, TextInput, Share } from "react-native";
 import api from "../api";
 import { SITE_URL } from "../siteConfig";
@@ -318,7 +319,7 @@ export function MyCarsScreen(props) { const { palette } = useThemeMode(); const 
                 <TextInput placeholderTextColor={palette.textMuted} accessibilityLabel={t("الممشى الحالي (كم)")} style={styles.input}
                     placeholder={t("الممشى الحالي (كم)")} keyboardType="numeric"
                     value={form.mileage_km}
-                    onChangeText={(v) => onFormChange("mileage_km", v.replace(/[^0-9]/g, ""))} />
+                    onChangeText={(v) => onFormChange("mileage_km", toLatinDigits(String(v || "")).replace(/[^0-9]/g, ""))} />
                 <TextInput placeholderTextColor={palette.textMuted} accessibilityLabel={t("رقم اللوحة (خاص، لا يظهر أبدًا)")} style={styles.input}
                     placeholder={t("رقم اللوحة (خاص، لا يظهر أبدًا)")}
                     value={form.plate}

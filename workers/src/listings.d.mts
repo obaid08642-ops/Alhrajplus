@@ -307,6 +307,9 @@ export declare function validateAttrsAgainstSchema(
 export declare function schemaFieldsOf(
   attrsSchemaJson: unknown): Array<Record<string, unknown>>;
 export declare function equivalentFieldKeys(fieldKey: string): string[];
+export declare function pruneInapplicableAttrs(
+  fields: unknown, attrs: Record<string, unknown>, subcategory: unknown,
+): string[];
 export declare function canonicalizeAttrsAgainstSchema(
   fields: unknown, attrs: unknown, subcategory: unknown,
   dbOptionAliases?: Record<string, Record<string, string>>,

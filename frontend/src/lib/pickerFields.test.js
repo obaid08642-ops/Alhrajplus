@@ -146,11 +146,10 @@ describe("search + advance rules", () => {
     });
 });
 
-describe("8-step journey partition", () => {
+describe("6-step journey partition", () => {
     test("steps in owner order, fields partitioned once", () => {
         expect(POST_STEP_KEYS).toEqual(["photos", "category",
-            "identity", "specs", "price", "location",
-            "description", "review"]);
+            "details", "price_location", "description", "review"]);
         expect(stepPartForField({ key: "brand" })).toBe("identity");
         expect(stepPartForField({ key: "model" })).toBe("identity");
         expect(stepPartForField({ key: "year" })).toBe("identity");

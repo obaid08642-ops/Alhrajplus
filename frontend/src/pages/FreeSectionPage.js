@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import api from "@/lib/api";
@@ -8,6 +8,9 @@ import { tr } from "@/contexts/I18nContext";
 import ListingCard from "@/components/listings/ListingCard";
 import CityPicker from "@/components/CityPicker";
 import { CLAIM_STATUS_LABELS, GIVEAWAY_KIND_LABELS } from "@/lib/freeGrowth";
+import { resolvePageCountry } from "@/lib/countryCode";
+import { PageSEO } from "@/components/SEO";
+import useFocusTrap from "@/hooks/useFocusTrap";
 
 // S32b (U-083): free / giveaway / reuse section. Intentional zero
 // price only, country-isolated, claim with a no-resale pledge.
@@ -17,7 +20,7 @@ export default function FreeSectionPage() {
     const { user } = useAuth();
     const { country } = useCountry();
     const navigate = useNavigate();
-    const cc = country?.code || country?.country_code || "SA";
+    const cc = resolvePageCountry(country);
     const [kind, setKind] = useState("");
     const [city, setCity] = useState("");
     const [items, setItems] = useState([]);
@@ -29,22 +32,34 @@ export default function FreeSectionPage() {
     const [claims, setClaims] = useState([]);
     const [points, setPoints] = useState(null);
 
+    const loadSeq = useRef(0);
     const load = useCallback(async () => {
+        const seq = ++loadSeq.current;
+        if (!cc) { setLoading(true); return; }
         setLoading(true);
         try {
             const params = { country_code: cc };
             if (kind) params.kind = kind;
             if (city.trim()) params.city = city.trim();
             const { data } = await api.get("/free-section", { params });
+            if (seq !== loadSeq.current) return;
             setItems(Array.isArray(data?.items) ? data.items : []);
             setFacets(data?.facets || {});
         } catch (_) {
+            if (seq !== loadSeq.current) return;
             setItems([]);
             toast.error(tr("تعذر تحميل القسم المجاني"));
-        } finally { setLoading(false); }
+        } finally { if (seq === loadSeq.current) setLoading(false); }
     }, [cc, kind, city]);
 
     useEffect(() => { load(); }, [load]);
+    // A city picked in the previous browsing country must not filter
+    // the new country's free section into an empty result.
+    const prevCc = useRef(cc);
+    useEffect(() => {
+        if (prevCc.current && cc && prevCc.current !== cc) setCity("");
+        if (cc) prevCc.current = cc;
+    }, [cc]);
 
     // My giveaway claims (as giver and as claimer) + suggested
     // public meeting-point types; both need an account.
@@ -92,6 +107,9 @@ export default function FreeSectionPage() {
 
     return (
         <main className="max-w-6xl mx-auto px-4 py-6" data-testid="free-section-page">
+            <PageSEO path="/free"
+                title={tr("القسم المجاني — عطاء وإعادة استخدام")}
+                description={tr("أشياء مجانية للعطاء وإعادة الاستخدام في دولتك، بلا دفع ولا رسوم، والاستلام بالاتفاق المباشر في مكان عام.")} />
             <h1 className="text-2xl font-arabic font-black text-[var(--text)]">
                 {tr("القسم المجاني — عطاء وإعادة استخدام")}
             </h1>
@@ -191,29 +209,38 @@ export default function FreeSectionPage() {
                 </section>
             )}
             {pledgeFor && (
-                <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--overlay)] p-4" role="dialog" aria-modal="true">
-                    <div className="shaary-sheet-enter bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl p-5 max-w-md w-full">
-                        <h2 className="font-arabic font-black text-[var(--text)]">{tr("طلب عطاء")}</h2>
-                        <label className="flex gap-2 mt-3 text-sm font-arabic-body text-[var(--text)]">
-                            <input type="checkbox" checked={pledge}
-                                onChange={(e) => setPledge(e.target.checked)}
-                                className="w-5 h-5 shrink-0" />
-                            {tr("أتعهد أن أستخدم ما أستلمه بنفسي وألا أعيد بيعه")}
-                        </label>
-                        <div className="flex gap-2 mt-4">
-                            <button type="button" disabled={!pledge || busy} onClick={claim}
-                                data-testid="claim-confirm"
-                                className="flex-1 min-h-12 rounded-2xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-black disabled:opacity-50">
-                                {tr("إرسال الطلب")}
-                            </button>
-                            <button type="button" onClick={() => setPledgeFor(null)}
-                                className="flex-1 min-h-12 rounded-2xl border border-[var(--border)] font-arabic font-bold text-[var(--text)]">
-                                {tr("إلغاء")}
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                <PledgeDialog pledge={pledge} setPledge={setPledge} busy={busy}
+                    onConfirm={claim} onClose={() => setPledgeFor(null)} />
             )}
         </main>
+    );
+}
+
+function PledgeDialog({ pledge, setPledge, busy, onConfirm, onClose }) {
+    const trapRef = useFocusTrap(onClose);
+    return (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--overlay)] p-4">
+            <div ref={trapRef} role="dialog" aria-modal="true" aria-label={tr("طلب عطاء")}
+                className="shaary-sheet-enter bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl p-5 max-w-md w-full">
+                <h2 className="font-arabic font-black text-[var(--text)]">{tr("طلب عطاء")}</h2>
+                <label className="flex gap-2 mt-3 text-sm font-arabic-body text-[var(--text)]">
+                    <input type="checkbox" checked={pledge}
+                        onChange={(e) => setPledge(e.target.checked)}
+                        className="w-5 h-5 shrink-0" />
+                    {tr("أتعهد أن أستخدم ما أستلمه بنفسي وألا أعيد بيعه")}
+                </label>
+                <div className="flex gap-2 mt-4">
+                    <button type="button" disabled={!pledge || busy} onClick={onConfirm}
+                        data-testid="claim-confirm"
+                        className="flex-1 min-h-12 rounded-2xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-black disabled:opacity-50">
+                        {tr("إرسال الطلب")}
+                    </button>
+                    <button type="button" onClick={onClose}
+                        className="flex-1 min-h-12 rounded-2xl border border-[var(--border)] font-arabic font-bold text-[var(--text)]">
+                        {tr("إلغاء")}
+                    </button>
+                </div>
+            </div>
+        </div>
     );
 }

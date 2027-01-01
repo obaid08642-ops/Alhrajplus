@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useCallback, useMemo, useLayoutEffect } fr
 import { showFeedback } from "../feedbackStore";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useI18n } from "../I18nContext";
-import { View, Text, FlatList, TextInput, TouchableOpacity, Pressable, Image, ActivityIndicator, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, RefreshControl, Modal, Linking, PanResponder, Animated, Share, I18nManager } from "react-native";
+import { View, Text, FlatList, TextInput, TouchableOpacity, Pressable, Image, ActivityIndicator, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, RefreshControl, Modal, Linking, PanResponder, Animated, Share, I18nManager, BackHandler } from "react-native";
 import StandaloneFloatingTabBar from "../components/StandaloneFloatingTabBar";
 
 // FlatList perf defaults — defined once at module scope (same values as
@@ -541,6 +541,20 @@ const s = makeStyles(palette);
     setActiveListing(null);
     loadConvos();
   };
+  // Android hardware/gesture back inside a thread must return to the
+  // inbox (same as the header back), not jump to the first tab /
+  // pop the whole stack Chat screen. Only claim back while a thread
+  // is open; the list keeps the navigator default.
+  const threadOpen = !!(activeConvoId && activeOther);
+  useEffect(() => {
+    if (!threadOpen) return undefined;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      closeThread();
+      return true;
+    });
+    return () => sub.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threadOpen]);
   const filtered = useMemo(() => {
     if (!search) return convos;
     const q = search.toLowerCase().trim();
@@ -581,7 +595,7 @@ const s = makeStyles(palette);
     flex: 1,
     backgroundColor: palette.bg
   }}>
-            <StatusBar barStyle="dark-content" backgroundColor={palette.bg} />
+            <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={palette.bg} />
             <View style={[s.listHeader, {
       paddingTop: insets.top + 2
     }]}>
@@ -763,6 +777,31 @@ const s = makeStyles(palette);
   const [outgoingCall, setOutgoingCall] = useState(null);
   const [activeCallSignal, setActiveCallSignal] = useState(null);
   const [nativeCallSignals, setNativeCallSignals] = useState([]);
+  // Double-tap call guard: two taps raced two POST /voice/calls
+  // (second errored busy over the ringing first, or rang twice).
+  const callStartRef = useRef(false);
+  const [callStarting, setCallStarting] = useState(false);
+  const startCall = async (kind) => {
+    if (callStartRef.current || voiceCallVisible) return;
+    callStartRef.current = true;
+    setCallStarting(true);
+    setCallVideo(kind === "video");
+    setIncomingCall(null);
+    setActiveCallSignal(null);
+    setNativeCallSignals([]);
+    try {
+      const { data } = await api.post("/voice/calls", { receiver_id: other.id, ...(listing?.id ? { listing_id: listing.id } : {}), kind, client_call_id: randomUUID() });
+      const realId = recOf(data).call?.id;
+      if (!realId) throw new Error("call_start_failed");
+      setOutgoingCall({ call_id: realId });
+      setVoiceCallVisible(true);
+    } catch (err) {
+      showFeedback(t("خطأ"), t(callStartErrorText(err) || "تعذر بدء المكالمة"));
+    } finally {
+      callStartRef.current = false;
+      setCallStarting(false);
+    }
+  };
   // S12: system call-UI mute (CallKit/ConnectionService) bridged to
   // NativeVoiceCall; it used to be dropped here so the mic stayed
   // live while the system UI showed muted.
@@ -1896,24 +1935,10 @@ const s = makeStyles(palette);
                         {blocked ? t("هذا المستخدم محظور") : otherTyping ? (otherActivity === "recording" ? t("يسجل رسالة صوتية...") : t("يكتب الآن...")) : presenceText}
                     </Text>
                 </View>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مكالمة صوتية")} onPress={async () => { setCallVideo(false); setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]);
-                    try {
-                      const { data } = await api.post("/voice/calls", { receiver_id: other.id, ...(listing?.id ? { listing_id: listing.id } : {}), kind: "audio", client_call_id: randomUUID() });
-                      const realId = recOf(data).call?.id;
-                      if (!realId) throw new Error("call_start_failed");
-                      setOutgoingCall({ call_id: realId });
-                      setVoiceCallVisible(true);
-                    } catch (err) { showFeedback(t("خطأ"), t(callStartErrorText(err) || "تعذر بدء المكالمة")); } }} style={s.headBtn} hitSlop={8} testID="chat-call-btn">
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مكالمة صوتية")} accessibilityState={{ disabled: callStarting || voiceCallVisible, busy: callStarting }} disabled={callStarting || voiceCallVisible} onPress={() => startCall("audio")} style={s.headBtn} hitSlop={8} testID="chat-call-btn">
                     <Phone size={22} color={palette.onPrimary} />
                 </TouchableOpacity>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مكالمة فيديو")} onPress={async () => { setCallVideo(true); setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]);
-                    try {
-                      const { data } = await api.post("/voice/calls", { receiver_id: other.id, ...(listing?.id ? { listing_id: listing.id } : {}), kind: "video", client_call_id: randomUUID() });
-                      const realId = recOf(data).call?.id;
-                      if (!realId) throw new Error("call_start_failed");
-                      setOutgoingCall({ call_id: realId });
-                      setVoiceCallVisible(true);
-                    } catch (err) { showFeedback(t("خطأ"), t(callStartErrorText(err) || "تعذر بدء المكالمة")); } }} style={s.headBtn} hitSlop={8} testID="chat-video-call-btn">
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مكالمة فيديو")} accessibilityState={{ disabled: callStarting || voiceCallVisible, busy: callStarting }} disabled={callStarting || voiceCallVisible} onPress={() => startCall("video")} style={s.headBtn} hitSlop={8} testID="chat-video-call-btn">
                     <Video size={22} color={palette.onPrimary} />
                 </TouchableOpacity>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("خيارات")} onPress={() => {

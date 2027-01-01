@@ -63,7 +63,8 @@ assert.ok(!mapNative.includes("index % 3"), "no fake featured pins");
 assert.ok(!mapNative.includes("featured:"), "no featured property");
 assert.ok(mapNative.includes("categoryId"), "category_id filter wired");
 assert.ok(mapNative.includes("onRegionDidChange"), "bounds refetch wired");
-assert.ok(mapNative.includes("price_label"), "price labels on pins");
+assert.ok(mapNative.includes("categoryMarkerKind(item.category)"), "category-icon price markers");
+assert.ok(mapNative.includes("item.price.toLocaleString()"), "price labels on pins");
 assert.ok(mapNative.includes("map-tiles-blocked"), "explicit blocked state");
 assert.ok(mapNative.includes("map-coverage"), "coverage shown");
 

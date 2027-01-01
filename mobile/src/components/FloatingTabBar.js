@@ -4,11 +4,13 @@
 //
 // Identity values (brief + owner-approved 2026-12-30): floating bar
 // with 12 side margin, 72 tall, radius 30. Liquid glass (owner
-// 2027-01-01): surface at 82% (light) / 86% (dark) alpha with a
-// bright top edge so content shows through softly; expo-blur is
-// still not a dependency, so there is no true backdrop blur on
-// native — alpha is kept high enough that labels stay readable
-// over busy listing photos (honest limit, recorded in the report).
+// 2027-01-01): REAL backdrop blur via expo-blur (~15.0.8, added
+// this slice; needs a native rebuild before it appears on device)
+// under a 74% (light) / 78% (dark) surface + specular gloss. An
+// older binary without the module degrades to alpha-only glass
+// (optional require below), and reduce-transparency gets solid.
+// Also: shrink-on-scroll, swipe-between-sections, long-press
+// bottom-sheet shortcuts (search in thumb reach), icon squash.
 // The active tab is one measured pill that glides between slots.
 // Center add capsule is the vertical lime 56x80 protruding
 // 24 above the bar with a 7 page-background ring. Active icon is the
@@ -19,12 +21,13 @@
 // the focused route is a chat route or opts out via tabBarStyle).
 import {
   View, Text, TouchableOpacity, StyleSheet, Animated, I18nManager,
-  Keyboard, Platform,
+  Keyboard, Platform, Modal, PanResponder, AccessibilityInfo,
 } from "react-native";
 import { useEffect, useRef, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
-import { Home, Film, MessageCircle, User, Plus } from "lucide-react-native";
+import { Home, Film, MessageCircle, User, Plus, Search, Heart, List, Bell, Coins, Settings, X } from "lucide-react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
@@ -33,6 +36,17 @@ import api from "../api";
 import { colors as tokenColors } from "../theme";
 import { LIQUID_MOTION, hexWithAlpha } from "../motionMath";
 import { useReducedMotion } from "./ui/motion";
+import { swipeSectionIndexOf } from "../chromeMotion";
+import { useCompactChrome, resetChromeScroll } from "../scrollChrome";
+
+// Optional native blur: an older binary without expo-blur must
+// degrade to alpha glass, never crash on import.
+let BlurView = null;
+try {
+  // eslint-disable-next-line global-require
+  BlurView = require("expo-blur").BlurView || null;
+} catch (_) { BlurView = null; }
+export const hasNativeBlur = () => BlurView !== null;
 
 export const BAR_HEIGHT = 72;
 export const BAR_MARGIN = 12;
@@ -78,6 +92,7 @@ export function tabBarColorsOf(palette, isDark) {
     lime: tabBarColorOf(p.lime),
     onLime: tabBarColorOf(p.onLime),
     notify: tabBarColorOf(p.notify),
+    text: tabBarColorOf(p.text),
     onNotify: tabBarColorOf(p.onNotify),
   };
 }
@@ -179,8 +194,48 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
   const insets = useSafeAreaInsets();
   const keyboardOpen = useKeyboardOpen();
   const unread = useChatUnread();
+  const auth = useAuth();
+  const signedIn = !!(auth && typeof auth === "object" && auth.user);
   const fabPress = useRef(new Animated.Value(1)).current;
   const reducedMotion = useReducedMotion();
+  const compactWanted = useCompactChrome();
+  const compact = compactWanted && !reducedMotion;
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [pressedKey, setPressedKey] = useState(null);
+  const [reduceTransparency, setReduceTransparency] = useState(false);
+  const barHeight = useRef(new Animated.Value(BAR_HEIGHT)).current;
+  const labelOpacity = useRef(new Animated.Value(1)).current;
+  const compactScale = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    let alive = true;
+    try {
+      AccessibilityInfo.isReduceTransparencyEnabled?.()
+        .then((v) => { if (alive) setReduceTransparency(v === true); })
+        .catch(() => {});
+      const sub = AccessibilityInfo.addEventListener?.(
+        "reduceTransparencyChanged", (v) => setReduceTransparency(v === true));
+      return () => { alive = false; try { sub?.remove?.(); } catch (_) {} };
+    } catch (_) { return () => { alive = false; }; }
+  }, []);
+  // Shrink on scroll: bar 72->58, labels fade, capsule scales.
+  useEffect(() => {
+    if (reducedMotion) {
+      barHeight.setValue(compact ? 58 : BAR_HEIGHT);
+      labelOpacity.setValue(compact ? 0 : 1);
+      compactScale.setValue(compact ? 0.88 : 1);
+      return undefined;
+    }
+    const anim = Animated.parallel([
+      Animated.timing(barHeight, { toValue: compact ? 58 : BAR_HEIGHT,
+        duration: 260, useNativeDriver: false }),
+      Animated.timing(labelOpacity, { toValue: compact ? 0 : 1,
+        duration: 180, useNativeDriver: true }),
+      Animated.spring(compactScale, { toValue: compact ? 0.88 : 1,
+        useNativeDriver: true, damping: 20, stiffness: 260, mass: 0.8 }),
+    ]);
+    anim.start();
+    return () => { try { anim.stop(); } catch (_) {} };
+  }, [compact, reducedMotion, barHeight, labelOpacity, compactScale]);
   const tabLayouts = useRef({});
   const pillX = useRef(new Animated.Value(0)).current;
   const pillW = useRef(new Animated.Value(0)).current;
@@ -248,6 +303,8 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
   };
 
   const pressTab = (tabName) => {
+    resetChromeScroll();
+    try { Haptics.selectionAsync()?.catch(() => {}); } catch (_) {}
     if (mode === "tabs") {
       const routeIndex = view.tabIndexes[tabName] ?? -1;
       if (routeIndex === -1) return;
@@ -275,6 +332,52 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
     catch (_) { tabNavRef.current = { name: null, at: 0 }; }
   };
 
+  // Long-press shortcut sheet (bottom-sheet menu): search first —
+  // header search is outside thumb reach — then account shortcuts.
+  const goShortcut = (route) => {
+    setSheetOpen(false);
+    try { Haptics.selectionAsync()?.catch(() => {}); } catch (_) {}
+    try {
+      if (mode === "tabs") {
+        const parent = typeof navigation?.getParent === "function"
+          ? navigation.getParent() : null;
+        if (typeof parent?.navigate === "function") parent.navigate(route);
+      } else if (typeof navigation?.navigate === "function") {
+        navigation.navigate(route);
+      }
+    } catch (_) {}
+  };
+  const openSheet = () => {
+    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)?.catch(() => {}); } catch (_) {}
+    setSheetOpen(true);
+  };
+  const shortcuts = signedIn ? [
+    { route: "Search", icon: Search, label: t("بحث"), key: "search" },
+    { route: "Favorites", icon: Heart, label: t("المفضلة"), key: "favorites" },
+    { route: "MyListings", icon: List, label: t("إعلاناتي"), key: "my-listings" },
+    { route: "Notifications", icon: Bell, label: t("الإشعارات"), key: "notifications" },
+    { route: "Coins", icon: Coins, label: t("العملات المكتسبة والدعوات"), key: "coins" },
+    { route: "Settings", icon: Settings, label: t("الإعدادات"), key: "settings" },
+  ] : [
+    { route: "Search", icon: Search, label: t("بحث"), key: "search" },
+    { route: "Login", icon: User, label: t("تسجيل الدخول"), key: "login" },
+    { route: "Post", icon: Plus, label: t("أضف إعلان"), key: "post" },
+  ];
+
+  // Swipe across the bar changes section (visual order, RTL-safe).
+  const swipeResponder = PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_e, g) =>
+      Math.abs(g.dx) > 28 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+    onPanResponderRelease: (_e, g) => {
+      const order = ["HomeTab", "ReelsTab", "ChatTab", "ProfileTab"];
+      const current = order.indexOf(focusedName);
+      if (current < 0) return;
+      const next = swipeSectionIndexOf(current, g.dx, g.dy,
+        I18nManager.isRTL, order.length);
+      if (next !== null) pressTab(order[next]);
+    },
+  });
+
   const TABS_LTR = [
     { name: "HomeTab", icon: Home, label: t("الرئيسية") },
     { name: "ReelsTab", icon: Film, label: t("قصص") },
@@ -285,26 +388,59 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
   const TABS = I18nManager.isRTL ? [...TABS_LTR].reverse() : TABS_LTR;
   const testPrefix = mode === "tabs" ? "tab" : "standalone-tab";
 
+  const glassAlpha = reduceTransparency ? 1
+    : (colors.isDark ? LIQUID_MOTION.glassAlphaDark
+        : LIQUID_MOTION.glassAlphaLight);
   return (
     <View pointerEvents="box-none" style={styles.wrap}>
-      <View
-        pointerEvents="box-none"
+      <Animated.View
+        {...swipeResponder.panHandlers}
         style={[styles.bar, {
+          height: barHeight,
           marginHorizontal: BAR_MARGIN,
           marginBottom: geometry.barBottom,
-          backgroundColor: hexWithAlpha(colors.surface,
-            colors.isDark ? LIQUID_MOTION.glassAlphaDark
-                : LIQUID_MOTION.glassAlphaLight),
+          backgroundColor: hexWithAlpha(colors.surface, glassAlpha),
           borderColor: colors.border,
         }]}
         testID={mode === "tabs" ? "tab-bar-surface" : "standalone-tab-bar-surface"}
       >
+        {/* True liquid glass: native backdrop blur + specular gloss
+            under the translucent surface tint. */}
+        {BlurView && !reduceTransparency ? (
+          <BlurView
+            pointerEvents="none"
+            testID="tab-bar-blur"
+            intensity={LIQUID_MOTION.glassBlurIntensity}
+            tint={colors.isDark ? "dark" : "light"}
+            experimentalBlurMethod="dimezisBlurView"
+            style={styles.glassLayer}
+          />
+        ) : null}
+        {!reduceTransparency ? (
+          <LinearGradient
+            testID="tab-bar-gloss"
+            pointerEvents="none"
+            colors={[
+              hexWithAlpha(colors.surface, colors.isDark ? 0.22 : 0.38),
+              hexWithAlpha(colors.surface, 0.06),
+              "transparent",
+            ]}
+            locations={[0, 0.45, 0.75]}
+            style={styles.glassLayer}
+          />
+        ) : null}
         <View style={styles.tabsRow}>
           <Animated.View pointerEvents="none" testID="tab-bar-pill"
             style={[styles.tabPill, {
               backgroundColor: colors.activeBg,
               transform: [{ translateX: pillX }],
               width: pillW,
+              height: barHeight.interpolate({
+                inputRange: [58, BAR_HEIGHT], outputRange: [44, 56],
+              }),
+              top: barHeight.interpolate({
+                inputRange: [58, BAR_HEIGHT], outputRange: [7, 8],
+              }),
             }]} />
           {TABS.map((tab) => { const palette = theme?.palette || {};
             if (tab.name === "_SPACER") return <View key="spacer" style={styles.spacer} />;
@@ -322,6 +458,10 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
                   }
                 }}
                 onPress={() => pressTab(tab.name)}
+                onLongPress={openSheet}
+                delayLongPress={450}
+                onPressIn={() => setPressedKey(tab.name)}
+                onPressOut={() => setPressedKey(null)}
                 activeOpacity={0.7}
                 style={styles.tabBtn}
                 testID={`${testPrefix}-${tab.name}`}
@@ -331,7 +471,9 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
               >
                 <View
                   testID={`${testPrefix}-icon-${tab.name}`}
-                  style={styles.iconHalo}
+                  style={[styles.iconHalo, pressedKey === tab.name
+                    ? { transform: [{ scaleX: 0.88 }, { scaleY: 1.08 }] }
+                    : null]}
                 >
                   <Icon
                     size={22}
@@ -349,25 +491,28 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
                     </View>
                   )}
                 </View>
-                <Text
+                <Animated.Text
                   style={[styles.tabLabel, {
+                    opacity: labelOpacity,
                     color: focused ? colors.activeColor : colors.inactiveColor,
                     fontWeight: focused ? "700" : "400",
                   }]}
                   numberOfLines={1}
                 >
                   {tab.label}
-                </Text>
+                </Animated.Text>
               </TouchableOpacity>
             );
           })}
         </View>
-      </View>
+      </Animated.View>
 
       <View pointerEvents="box-none" style={[styles.fabAnchor, { bottom: geometry.fabBottom }]}>
-        <Animated.View style={{ transform: [{ scale: fabPress }] }}>
+        <Animated.View style={{ transform: [{ scale: Animated.multiply(fabPress, compactScale) }] }}>
           <TouchableOpacity
             onPress={goToPost}
+            onLongPress={openSheet}
+            delayLongPress={450}
             activeOpacity={0.85}
             style={[styles.fab, {
               backgroundColor: colors.lime,
@@ -384,6 +529,41 @@ function ShaaryTabBar({ mode, state, descriptors, navigation, activeKey }) {
           </TouchableOpacity>
         </Animated.View>
       </View>
+
+      <Modal visible={sheetOpen} transparent animationType={reducedMotion ? "none" : "slide"}
+        onRequestClose={() => setSheetOpen(false)}>
+        <View style={styles.sheetBackdrop}>
+          <TouchableOpacity style={styles.sheetBackdropTap} activeOpacity={1}
+            accessibilityLabel={t("إغلاق")} onPress={() => setSheetOpen(false)} />
+          <View testID="tab-shortcut-sheet" style={[styles.sheet, {
+            backgroundColor: colors.surface, paddingBottom: 16 + (insets?.bottom || 0),
+          }]}>
+            <View style={[styles.sheetGrab, { backgroundColor: colors.border }]} />
+            <View style={styles.sheetHead}>
+              <Text style={[styles.sheetTitle, { color: colors.text }]}>
+                {t("المزيد")}
+              </Text>
+              <TouchableOpacity testID="tab-shortcut-close" onPress={() => setSheetOpen(false)}
+                accessibilityRole="button" accessibilityLabel={t("إغلاق")}
+                style={styles.sheetClose}>
+                <X size={20} color={colors.inactiveColor} />
+              </TouchableOpacity>
+            </View>
+            <View style={styles.sheetGrid}>
+              {shortcuts.map(({ route, icon: Icon, label, key }) => (
+                <TouchableOpacity key={key} testID={`tab-shortcut-${key}`}
+                  accessibilityRole="button" accessibilityLabel={label}
+                  onPress={() => goShortcut(route)} activeOpacity={0.7}
+                  style={[styles.sheetItem, { backgroundColor: colors.bg }]}>
+                  <Icon size={24} color={colors.activeColor} />
+                  <Text style={[styles.sheetItemLabel, { color: colors.text }]}
+                    numberOfLines={2}>{label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -404,6 +584,41 @@ export function StandaloneFloatingTabBar({ activeKey = null }) {
 }
 
 const styles = StyleSheet.create({
+  glassLayer: {
+    position: "absolute",
+    top: 0, left: 0, right: 0, bottom: 0,
+    borderRadius: BAR_RADIUS,
+    overflow: "hidden",
+  },
+  sheetBackdrop: { flex: 1, justifyContent: "flex-end" },
+  sheetBackdropTap: {
+    position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  sheet: {
+    borderTopLeftRadius: 28, borderTopRightRadius: 28,
+    paddingHorizontal: 16, paddingTop: 10,
+  },
+  sheetGrab: {
+    alignSelf: "center", width: 48, height: 6, borderRadius: 999,
+    marginBottom: 10,
+  },
+  sheetHead: {
+    flexDirection: "row", alignItems: "center",
+    justifyContent: "space-between", marginBottom: 8,
+  },
+  sheetTitle: { fontSize: 16, fontWeight: "800" },
+  sheetClose: {
+    minWidth: 44, minHeight: 44, alignItems: "center",
+    justifyContent: "center",
+  },
+  sheetGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  sheetItem: {
+    width: "31.5%", minHeight: 76, borderRadius: 20,
+    alignItems: "center", justifyContent: "center", gap: 6,
+    paddingHorizontal: 6, paddingVertical: 10,
+  },
+  sheetItemLabel: { fontSize: 13, fontWeight: "700", textAlign: "center" },
   wrap: {
     position: "absolute",
     left: 0,

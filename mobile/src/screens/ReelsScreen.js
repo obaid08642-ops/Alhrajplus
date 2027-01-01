@@ -4,7 +4,7 @@ import { SITE_URL } from "../siteConfig";
 import { View, Text, FlatList, ScrollView, StyleSheet, useWindowDimensions, Image, TouchableOpacity, ActivityIndicator, Share, StatusBar, PanResponder } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { VideoView, useVideoPlayer } from "expo-video";
-import { Volume2, VolumeX, Play, Film, Heart, Share2, MapPin, X, Flag, Ban, Eye } from "lucide-react-native";
+import { Volume2, VolumeX, Play, Film, Heart, Share2, MapPin, X, Flag, Ban, Eye, ArrowLeft, Plus } from "lucide-react-native";
 import api from "../api";
 import { theme } from "../theme";
 import { useNavigation, useFocusEffect, useIsFocused } from "@react-navigation/native";
@@ -293,27 +293,51 @@ export default function ReelsScreen() { const { palette } = useThemeMode(); cons
     </View>
   );
 
+  // Non-viewer states keep viewer chrome (back + title + upload)
+  // in a balanced card: never trapped, never a huge empty void.
+  const goPost = () => { const now = Date.now(); if (now - exitRef.current < 600) return; exitRef.current = now; navigateOf(nav, "Post"); };
+  const stateShell = (body) => (
+    <View style={styles.stateWrap} testID="reels-screen">
+      <StatusBar barStyle="light-content" backgroundColor={palette.brandBlack} />
+      <View style={styles.stateHeader}>
+        <TouchableOpacity onPress={exitOnce} style={styles.stateBackBtn} hitSlop={8} testID="reels-back-btn" accessibilityRole="button" accessibilityLabel={t("رجوع")}>
+          <ArrowLeft size={22} color={palette.onMedia} />
+        </TouchableOpacity>
+        <Text style={styles.stateTitle}>{t("قصص")}</Text>
+        <TouchableOpacity onPress={goPost} style={styles.stateUploadBtn} testID="reels-upload-btn" accessibilityRole="button" accessibilityLabel={t("ارفع ستوري")}>
+          <Plus size={16} color={palette.onMedia} strokeWidth={2.8} />
+          <Text style={styles.stateUploadText}>{t("ارفع ستوري")}</Text>
+        </TouchableOpacity>
+      </View>
+      <View style={styles.stateBody}><View style={styles.stateCard}>{body}</View></View>
+    </View>
+  );
   if (loading) {
-    return <View style={styles.center} testID="reels-screen" accessibilityRole="progressbar" accessibilityLabel={t("جاري التحميل…")}><ActivityIndicator color={palette.onMedia} /></View>;
+    return stateShell(<View accessibilityRole="progressbar" accessibilityLabel={t("جاري التحميل…")} style={styles.stateInner}>
+                <Film size={48} color={palette.onMedia} />
+                <ActivityIndicator color={palette.onMedia} />
+                <Text style={styles.emptyText}>{t("جاري تحميل الفيديوهات...")}</Text>
+            </View>);
   }
   if (loadError) {
-    return <View style={styles.center} testID="reels-screen">
+    return stateShell(<View style={styles.stateInner}>
                 <Film size={48} color={palette.onMedia} />
                 <Text style={styles.emptyText}>{loadError}</Text>
                 <TouchableOpacity onPress={loadItems} disabled={loading} accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} accessibilityState={{ disabled: loading, busy: loading }} style={styles.postCta} testID="reels-retry-btn">
                     <Text style={styles.postCtaText}>{t("إعادة المحاولة")}</Text>
                 </TouchableOpacity>
-            </View>;
+            </View>);
   }
   if (items.length === 0) {
-    return <View style={styles.center} testID="reels-screen">
+    return stateShell(<View style={styles.stateInner}>
                 <Film size={48} color={palette.onMedia} />
-                <Text style={styles.emptyText}>{(categoryId || cityId) ? t("لا توجد فيديوهات مطابقة لهذه الفلاتر") : t("لا توجد فيديوهات بعد")}</Text>
+                <Text style={styles.emptyTitle}>{t("لا توجد قصص فيديو بعد")}</Text>
+                <Text style={styles.emptyText}>{(categoryId || cityId) ? t("لا توجد فيديوهات مطابقة لهذه الفلاتر") : t("كن أول من ينشر إعلانًا بفيديو قصير")}</Text>
                 {filters}
-                <TouchableOpacity onPress={() => { const now = Date.now(); if (now - exitRef.current < 600) return; exitRef.current = now; navigateOf(nav, "Post"); }} accessibilityRole="button" accessibilityLabel={t("انشر أول ستوري")} style={styles.postCta} testID="reels-empty-post-btn">
+                <TouchableOpacity onPress={goPost} accessibilityRole="button" accessibilityLabel={t("انشر أول ستوري")} style={styles.postCta} testID="reels-empty-post-btn">
                     <Text style={styles.postCtaText}>{t("انشر أول ستوري")}</Text>
                 </TouchableOpacity>
-            </View>;
+            </View>);
   }
 
   return <View style={styles.wrap} testID="reels-screen" {...exitPan.panHandlers}>
@@ -328,6 +352,16 @@ export default function ReelsScreen() { const { palette } = useThemeMode(); cons
               accessibilityLabel={t("خروج")}
             >
               <X size={24} color={palette.onMedia} strokeWidth={3} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => navigateOf(nav, "Post")}
+              style={styles.viewerUploadBtn}
+              testID="reels-upload-btn"
+              accessibilityRole="button"
+              accessibilityLabel={t("ارفع ستوري")}
+            >
+              <Plus size={16} color={palette.onMedia} strokeWidth={2.8} />
+              <Text style={styles.stateUploadText}>{t("ارفع ستوري")}</Text>
             </TouchableOpacity>
             <View style={styles.filtersOverlay}>{filters}</View>
             <FlatList
@@ -634,7 +668,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   filtersOverlay: { position: "absolute", top: 96, left: 0, right: 0, zIndex: 40 },
   chipRow: { flexGrow: 0 },
   chipRowContent: { gap: 6, paddingEnd: 12 },
-  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: palette.mediaOverlay, borderWidth: 1, borderColor: palette.onMediaSoft },
+  chip: { minHeight: 44, justifyContent: "center", paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, backgroundColor: palette.mediaOverlay, borderWidth: 1, borderColor: palette.onMediaSoft },
   chipActive: { backgroundColor: primaryColor, borderColor: primaryColor },
   chipText: { color: palette.onMedia, fontSize: 12, fontWeight: "700" },
   chipTextActive: { color: palette.onMedia },
@@ -675,12 +709,24 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     backgroundColor: palette.brandBlack,
     gap: 14
   },
+  viewerUploadBtn: { position: "absolute", top: 48, end: 16, zIndex: 50, flexDirection: "row", alignItems: "center", gap: 5, minHeight: 44, paddingHorizontal: 14, borderRadius: 999, backgroundColor: primaryColor },
+  stateWrap: { flex: 1, backgroundColor: palette.brandBlack, paddingTop: 48, paddingHorizontal: 16, paddingBottom: 24 },
+  stateHeader: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48 },
+  stateBackBtn: { width: 44, height: 44, borderRadius: 999, backgroundColor: palette.mediaOverlay, borderWidth: 1, borderColor: palette.onMediaSoft, alignItems: "center", justifyContent: "center" },
+  stateTitle: { flex: 1, color: palette.onMedia, fontSize: 20, fontWeight: "900" },
+  stateUploadBtn: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 44, paddingHorizontal: 14, borderRadius: 999, backgroundColor: primaryColor },
+  stateUploadText: { color: palette.onMedia, fontSize: 13, fontWeight: "900" },
+  stateBody: { flex: 1, justifyContent: "center" },
+  stateCard: { borderRadius: 24, borderWidth: 1, borderColor: palette.onMediaSoft, backgroundColor: palette.mediaOverlay, paddingHorizontal: 18, paddingVertical: 28 },
+  stateInner: { alignItems: "center", gap: 14 },
+  emptyTitle: { color: palette.onMedia, fontSize: 20, fontWeight: "900", textAlign: "center" },
   emptyIcon: {
     fontSize: 56
   },
   emptyText: {
     color: palette.onMedia,
-    fontSize: 14
+    fontSize: 14,
+    textAlign: "center"
   },
   postCta: {
     backgroundColor: primaryColor,

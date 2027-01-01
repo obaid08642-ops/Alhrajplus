@@ -14,10 +14,10 @@ const root = path.join(__dirname, "..", "..", "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
 describe("liquid motion web", () => {
-    test("glass bar: 82% + blur/saturate, solid + reduced-transparency fallback", () => {
+    test("glass bar: 78% + blur24/saturate gloss, solid + reduced-transparency fallback", () => {
         const css = read("frontend/src/index.css");
-        expect(css).toContain("color-mix(in srgb, var(--surface) 82%, transparent)");
-        expect(css).toContain("backdrop-filter: blur(16px) saturate(1.45)");
+        expect(css).toContain("color-mix(in srgb, var(--surface) 78%, transparent)");
+        expect(css).toContain("backdrop-filter: blur(24px) saturate(1.6)");
         expect(css).toContain("prefers-reduced-transparency: reduce");
         expect(css).toContain("prefers-contrast: more");
         const nav = read("frontend/src/components/layout/BottomNav.js");
@@ -77,9 +77,9 @@ describe("liquid motion web", () => {
         expect(card).not.toContain("HoldToConfirmButton");
     });
 
-    test("search expand + origin menu + skeleton handoff + heart wiring", () => {
+    test("origin menu + skeleton handoff + heart wiring (search expand removed: owner flicker report)", () => {
         const top = read("frontend/src/components/layout/TopBar.js");
-        expect(top).toContain("shaary-search-expand");
+        expect(top).not.toContain("shaary-search-expand");
         expect(top).toContain("shaary-origin-menu");
         const bell = read("frontend/src/components/NotificationBell.js");
         expect(bell).toContain("shaary-origin-menu");

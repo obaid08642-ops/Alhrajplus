@@ -64,7 +64,7 @@ describe("journey-other", () => {
     const detail = read("../pages/ListingDetail.js");
     expect(detail).toContain('initialAmount={cleanResumeAmount(new URLSearchParams(location.search).get("amount"))}');
     expect(detail).toContain('onLogin={(amount, action) => goLoginForAction(action || "bid", { amount })}');
-    expect(detail).toContain("apply: () => setShowApply(true)");
+    expect(detail).toContain("apply: () => { if (!isDemo) setShowApply(true); }");
     const panel = read("../components/listings/AuctionPanel.js");
     expect(panel).toContain('onLogin?.(amount, "bid")');
     expect(panel).toContain("amountTouchedRef = useRef(!!resumedAmount)");

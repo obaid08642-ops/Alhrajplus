@@ -178,8 +178,24 @@ export function fieldApplicable(field, subcategoryKey) {
   const rawSubs = fieldOf(field, "subcategories");
   if (rawSubs && !Array.isArray(rawSubs)) return false;
   const subs = Array.isArray(rawSubs) ? rawSubs.slice(0, 200) : [];
+  const vw = fieldOf(field, "visible_when");
+  if (isRecord(vw)) {
+    const wantedSub = normKey(subcategoryKey);
+    const inList = Array.isArray(vw.subcategory_in)
+      ? vw.subcategory_in : null;
+    if (inList && !inList.some(k => normKey(k) === wantedSub)) {
+      return false;
+    }
+    const notIn = Array.isArray(vw.subcategory_not_in)
+      ? vw.subcategory_not_in : [];
+    if (wantedSub && notIn.some(k => normKey(k) === wantedSub)) {
+      return false;
+    }
+  }
   if (!subs.length) return true;
-  if (!subcategoryKey) return true;
+  // No subcategory: scoped fields do not apply (never the union —
+  // car must not ask boat/truck/rental/service fields).
+  if (!subcategoryKey) return false;
   const wanted = normKey(subcategoryKey);
   return Boolean(wanted) && subs.some(k => normKey(k) === wanted);
 }
@@ -217,7 +233,12 @@ export function valueValidForField(field, value) {
 export function preserveCompatibleFields(input) {
   const { categories, categoryKey, subcategoryKey, customFields } = snapRecord(input);
   const cat = findCategory(categories, categoryKey);
-  const fieldsByKey = new Map(fieldsOf(cat).map(f => [fieldOf(f, "key"), f]));
+  const fieldsByKey = new Map();
+  for (const f of fieldsOf(cat)) {
+    const k = fieldOf(f, "key");
+    if (!fieldsByKey.has(k)) fieldsByKey.set(k, []);
+    fieldsByKey.get(k).push(f);
+  }
   const kept = {};
   const dropped = [];
   for (const [key, value] of Object.entries(snapRecord(customFields, 500))) {
@@ -228,9 +249,9 @@ export function preserveCompatibleFields(input) {
     if (isEmptyValue(value)) continue;
     if (SYSTEM_CF_KEYS.includes(key)) { kept[key] = cleanValue(value); continue; }
     if (["service_type", "animal_type", "property_type"].includes(key)) continue;
-    const field = fieldsByKey.get(key);
-    if (field && fieldApplicable(field, subcategoryKey)
-        && valueValidForField(field, value)) {
+    const field = (fieldsByKey.get(key) || []).find(f =>
+      fieldApplicable(f, subcategoryKey) && valueValidForField(f, value));
+    if (field) {
       kept[key] = cleanValue(value);
     } else if (key.endsWith("_other")
         && fieldsByKey.has(key.slice(0, -"_other".length))) {
@@ -260,9 +281,9 @@ export function validateAiFieldSuggestion(input) {
   if (!isRecord(rawSuggestion) || typeof suggestion.key !== "string" || !suggestion.key
       || suggestion.key.length > 128 || isEmptyValue(suggestion.value)) return false;
   const cat = findCategory(categories, categoryKey);
-  const field = fieldsOf(cat).find(f => fieldOf(f, "key") === suggestion.key);
+  const field = fieldsOf(cat).find(f => fieldOf(f, "key") === suggestion.key
+    && fieldApplicable(f, subcategoryKey));
   if (!field) return false;
-  if (!fieldApplicable(field, subcategoryKey)) return false;
   return valueValidForField(field, suggestion.value);
 }
 
@@ -383,7 +404,8 @@ export function buildDraftPayload(form, step, countryCode, extras = {}) {
       ? cleanValue(f.short_video) : null,
     min_offer_amount: listingMode === "standard"
       && minOffer !== null && minOffer >= 0 && minOffer <= 1e12 ? minOffer : null,
-    min_offer_visibility: capStr(strOf(f.min_offer_visibility), 32) || "public",
+    min_offer_visibility: ["hidden", "private"].includes(normKey(f.min_offer_visibility))
+      ? "hidden" : "public",
     listing_format: listingFormat,
     step: stepNum !== null && stepNum >= 1 ? String(Math.min(100, Math.trunc(stepNum))) : "1",
     ai_state: {
@@ -398,8 +420,9 @@ export function buildDraftPayload(form, step, countryCode, extras = {}) {
           || ownDial(countryCode) || null,
         format: ["story", "auction"].includes(f.format) ? f.format : null,
         wizard_step: Number.isInteger(ex.wizardStep)
-          && ex.wizardStep >= 0 && ex.wizardStep <= 7
+          && ex.wizardStep >= 0 && ex.wizardStep <= 5
           ? ex.wizardStep : null,
+        wizard_steps: 6,
       },
     },
   };

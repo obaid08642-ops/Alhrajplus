@@ -85,3 +85,13 @@ export function resetCompareLocal() {
     try { localStorage.removeItem(KEY); } catch (_) {}
     emit([]);
 }
+
+// Country switch purges the compare key from storage (previous-country
+// listings must not ride into the new market), but in-memory listeners
+// were never told, so the tray kept showing the old country's set
+// until reload. Re-read storage on the country-changed broadcast.
+try {
+    if (typeof window !== "undefined" && window.addEventListener) {
+        window.addEventListener("hp:country-changed", () => emit(compareIds()));
+    }
+} catch (_) { /* non-browser */ }

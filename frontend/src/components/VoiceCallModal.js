@@ -939,7 +939,7 @@ export default function VoiceCallModal(props) {
     }
 
     if (minimized && call) {
-        return <div className="fixed bottom-5 inset-x-4 z-[100] mx-auto max-w-md rounded-2xl border border-[var(--border-strong)] bg-[var(--brand-black)] px-3 py-2 text-[var(--on-media)] shadow-2xl backdrop-blur" role="dialog" aria-label={tr("مكالمة جارية")}>
+        return <div className="fixed bottom-[calc(124px+env(safe-area-inset-bottom))] lg:bottom-5 inset-x-4 z-[100] mx-auto max-w-md rounded-2xl border border-[var(--border-strong)] bg-[var(--brand-black)] px-3 py-2 text-[var(--on-media)] shadow-2xl backdrop-blur" role="dialog" aria-label={tr("مكالمة جارية")}>
             {/* Live call audio: no caption track exists to attach. */}
             {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
             <audio ref={audioRef} autoPlay playsInline />

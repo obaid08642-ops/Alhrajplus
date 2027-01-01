@@ -398,6 +398,12 @@ function Navigation() {
                     headerTintColor: palette.navActive,
                     headerShadowVisible: false,
                     headerTitleAlign: "center",
+                    // Swipe back from anywhere on the screen (iOS
+                    // full-screen gesture), not only the edge;
+                    // Android keeps its system back gesture/button.
+                    gestureEnabled: true,
+                    fullScreenGestureEnabled: true,
+                    gestureDirection: "horizontal",
                     // Deep-link / notification cold start mounts a stack
                     // screen as the FIRST route: the native header then
                     // shows no back button and there is no bottom bar,

@@ -52,7 +52,9 @@ describe("postingJourney malformed inputs", () => {
         expect(fieldApplicable({ subcategories: "sedanx" }, "sedan")).toBe(false);
         expect(fieldApplicable({ subcategories: ["sedan"] }, {})).toBe(false);
         expect(fieldApplicable({}, "sedan")).toBe(true);
-        expect(fieldApplicable({ subcategories: ["sedan"] }, "")).toBe(true);
+        // No subcategory: scoped fields do not apply (old union
+        // asked cars for boat/truck/rental/service fields).
+        expect(fieldApplicable({ subcategories: ["sedan"] }, "")).toBe(false);
     });
 
     test("value validation rejects coerced numbers and malformed option lists", () => {

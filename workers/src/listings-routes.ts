@@ -64,12 +64,14 @@ import {
   suggestFtsQuery,
   schemaFieldsOf,
   canonicalizeAttrsAgainstSchema,
+  pruneInapplicableAttrs,
   customFieldMatchValues,
   equivalentFieldKeys,
   validateAttrsAgainstSchema,
   validateListingInput,
   type ListingDbRow,
 } from './listings.mjs';
+import { applyTaxonomyScope } from './taxonomy-scope.mjs';
 import {
   expandedFtsQuery, fuzzyCandidates, loadSynonymMap,
 } from './search-expand.mjs';
@@ -4324,6 +4326,7 @@ async function loadTaxonomyAliases(
 export async function validateCategoryAttrs(
   db: D1Database, country: string, categoryId: string,
   attrs: Record<string, unknown>,
+  options: { pruneOnly?: boolean } = {},
 ): Promise<Response | null> {
   const cat = await db.prepare(
     'SELECT id, parent_id, slug, attrs_schema_json FROM categories ' +
@@ -4335,9 +4338,9 @@ export async function validateCategoryAttrs(
     return errorJson(422, 'category_not_in_country',
       'category_not_in_country', { country });
   }
-  let fields = schemaFieldsOf(cat.attrs_schema_json);
   let subcategory: string | null = null;
   let rootSlug = typeof cat.slug === 'string' ? cat.slug : '';
+  let fields: Record<string, unknown>[] = [];
   if (cat.parent_id) {
     subcategory = typeof cat.slug === 'string' ? cat.slug : null;
     const parent = await db.prepare(
@@ -4349,8 +4352,21 @@ export async function validateCategoryAttrs(
       if (typeof parent.slug === 'string' && parent.slug) {
         rootSlug = parent.slug;
       }
-      fields = [...schemaFieldsOf(parent.attrs_schema_json), ...fields];
+      fields = [
+        ...applyTaxonomyScope(
+          schemaFieldsOf(parent.attrs_schema_json), rootSlug, '', country),
+        ...applyTaxonomyScope(
+          schemaFieldsOf(cat.attrs_schema_json), rootSlug,
+          subcategory ?? '', country),
+      ];
+    } else {
+      fields = applyTaxonomyScope(
+        schemaFieldsOf(cat.attrs_schema_json), rootSlug,
+        subcategory ?? '', country);
     }
+  } else {
+    fields = applyTaxonomyScope(
+      schemaFieldsOf(cat.attrs_schema_json), rootSlug, '', country);
   }
   if (fields.length === 0) return null;
   // Taxonomy single-source law: canonicalize stored values to the
@@ -4364,8 +4380,16 @@ export async function validateCategoryAttrs(
   // DB failure degrades to schema + legacy-alias canonicalization.
   const dbAliases = await loadTaxonomyAliases(
     db, country, rootSlug, fields, attrs);
+  // Stored attrs must belong to the subcategory: drop known
+  // taxonomy keys scoped to other subcategories (union-form
+  // contamination) before canonicalizing/validating/storing.
+  pruneInapplicableAttrs(fields, attrs, subcategory);
   Object.assign(attrs, canonicalizeAttrsAgainstSchema(
     fields, attrs, subcategory, dbAliases));
+  // Copy/repost of a legacy listing: prune contamination and
+  // canonicalize, but do not hold the copy hostage to required
+  // fields added since the original was posted.
+  if (options.pruneOnly) return null;
   const verdict = validateAttrsAgainstSchema(fields, attrs, subcategory);
   if (verdict.ok) return null;
   return errorJson(422, 'attrs_invalid', 'attrs_invalid',
@@ -5217,10 +5241,17 @@ async function copyListing(
   if (!isActor(actor)) return actor.error;
   const existing = await loadOwnedListing(actor, id);
   if ('error' in existing) return existing.error;
+  const copyAttrs = parseAttrsJson(existing.attrs_json);
   const copyGateError = await regulatedGateError(
     env, actor.db, existing.country_code, existing.category_id,
-    parseAttrsJson(existing.attrs_json));
+    copyAttrs);
   if (copyGateError) return copyGateError;
+  // A copy must not carry union-form contamination (boat_type on
+  // a car) into the new listing.
+  const copyAttrsError = await validateCategoryAttrs(
+    actor.db, existing.country_code, existing.category_id,
+    copyAttrs, { pruneOnly: true });
+  if (copyAttrsError) return copyAttrsError;
   const now = Date.now();
   const newId = crypto.randomUUID();
   const slug = `${(existing.slug ?? 'listing').slice(0, 50)}-` +
@@ -5246,7 +5277,7 @@ async function copyListing(
     existing.description, normalizeArabic(existing.title),
     normalizeArabic(existing.description), existing.price_minor,
     existing.currency_code, existing.price_type,
-    existing.condition ?? null, existing.attrs_json,
+    existing.condition ?? null, JSON.stringify(copyAttrs),
     existing.lat ?? null, existing.lng ?? null,
     existing.contact_hidden ?? 0, existing.show_phone ?? 1,
     now, now, now, now,
@@ -6506,12 +6537,18 @@ function categoryNode(
   }
   const slug = typeof r.slug === 'string' ? r.slug : '';
   const categorySlug = parentSlug || slug;
-  const fields = Array.isArray(schema.fields)
+  const rawFields = Array.isArray(schema.fields)
     ? schema.fields.filter((f) => isPlainObj(f) &&
         typeof f.key === 'string' && f.key.length <= 128).slice(0, 200)
-        .map((f) => enrichFieldOptions(
-          f as Record<string, unknown>, categorySlug, slug, optionMap))
     : [];
+  // Taxonomy field contract over the DB seed snapshot: scoping/
+  // required/prominence from taxonomy.py, so a stale union schema
+  // can never ask a car for boat/truck/rental/service fields.
+  const fields = applyTaxonomyScope(
+    rawFields as Record<string, unknown>[], categorySlug,
+    parentSlug ? slug : '',
+    typeof r.country_code === 'string' ? r.country_code : '')
+    .map((f) => enrichFieldOptions(f, categorySlug, slug, optionMap));
   const nameAr = typeof r.name_ar === 'string' ? r.name_ar : '';
   const nameEn = typeof r.name_en === 'string' ? r.name_en : null;
   return {

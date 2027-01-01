@@ -1,5 +1,5 @@
 // Competitor touches (2026-12-31), web only: always-multi-slide home
-// carousel, rotating search placeholder, autoplay progress bar.
+// carousel, static search placeholder, autoplay progress bar.
 import fs from "fs";
 import path from "path";
 
@@ -63,20 +63,17 @@ describe("home carousel is always multi-slide", () => {
     });
 });
 
-describe("rotating search placeholder", () => {
-    test("hints rotate every 2.5s only when empty and unfocused", () => {
-        for (const hint of ["ابحث عن موبايل...", "ابحث عن عقار...", "ابحث عن سيارة...",
-            "ابحث عن وظيفة...", "ابحث عن أثاث..."]) { // i18n-data: dictionary keys under test
-            expect(top).toContain(`tr("${hint}")`);
-        }
-        expect(top).toContain("const showHint = !searchVal && !searchFocused");
-        expect(top).toContain("2500");
-        expect(top).toContain("prefers-reduced-motion: reduce");
-        expect(top).toContain("onBlur={() => setSearchFocused(false)}");
+describe("static search placeholder (owner flicker report 2027-01-01)", () => {
+    test("no rotating hints anywhere in the header", () => {
+        expect(top).not.toContain("hintIndex");
+        expect(top).not.toContain("setInterval(() => setHintIndex");
+        expect(top).toContain('placeholder={safeText(t("search_placeholder"), 120)}');
+        expect(top).toContain('aria-label={tr("بحث")}'); // i18n-data: dictionary key under test
     });
 
-    test("aria-label stays fixed while the placeholder rotates", () => {
-        expect(top).toContain('aria-label={tr("بحث")}'); // i18n-data: dictionary key under test
-        expect(top).toContain("placeholder={showHint ?");
+    test("header search hides on pages that own a search field", () => {
+        expect(top).toContain('location.pathname === "/search"');
+        expect(top).toContain('location.pathname === "/map"');
+        expect(top).toContain("{!ownSearchPage && (");
     });
 });

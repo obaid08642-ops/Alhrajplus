@@ -5,6 +5,7 @@
 // payments: the PIN receipts handover only.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
+import { toLatinDigits } from "../latinDigits";
 import { confirmWith } from "../bidGuard";
 import {
     View, Text, ScrollView, TouchableOpacity, StyleSheet,
@@ -259,7 +260,7 @@ export function TrustSweepScreen(props) { const { palette } = useThemeMode(); co
                                     value={textOf(pinInputs[deal.id], 12)}
                                     maxLength={12}
                                     onChangeText={(v) => setPinInputs(
-                                        (p) => ({ ...recOf(p), [idOf(deal.id)]: textOf(v, 12).replace(/[^0-9]/g, "") }))}
+                                        (p) => ({ ...recOf(p), [idOf(deal.id)]: toLatinDigits(textOf(v, 12)).replace(/[^0-9]/g, "") }))}
                                     placeholder={t("رمز التسليم الذي استلمته")}
                                     keyboardType="numeric"
                                     style={s.input} />
@@ -268,7 +269,7 @@ export function TrustSweepScreen(props) { const { palette } = useThemeMode(); co
                                     onPress={() => act(deal.id, () =>
                                         api.post(
                                             `/deal-confirmations/${encId(deal.id)}/delivery-confirm`,
-                                            { pin: textOf(pinInputs[deal.id], 12).replace(/[^0-9]/g, "") }),
+                                            { pin: toLatinDigits(textOf(pinInputs[deal.id], 12)).replace(/[^0-9]/g, "") }),
                                         "تم إثبات التسليم — باب التقييم الأعمى مفتوح")}>
                                     <Text style={s.actionText}>
                                         {t("تأكيد الاستلام بالرمز")}</Text>

@@ -571,7 +571,7 @@ function sanitizeDraftPayloadImpl(payload) {
   if (![null, undefined, 'standard', 'barter', 'rental'].includes(payload.listing_mode)) {
     errors.push('listing_mode_invalid');
   }
-  if (![null, undefined, 'public', 'hidden'].includes(payload.min_offer_visibility)) {
+  if (![null, undefined, 'public', 'hidden', 'private'].includes(payload.min_offer_visibility)) {
     errors.push('min_offer_visibility_invalid');
   }
   const value = {};
@@ -648,8 +648,15 @@ function sanitizeDraftPayloadImpl(payload) {
       Math.round(value.price * 1000) !== value.price_minor) {
     errors.push('price_invalid');
   }
+  if (value.min_offer_visibility === 'private') {
+    value.min_offer_visibility = 'hidden';
+  }
+  // Drafts autosave mid-typing: a partial number (dial code only,
+  // first digits) must save; publish validates the full number.
+  // The old {5,38} floor made choosing "other phone" (prefilled
+  // "+966") fail every autosave with a draft error.
   if (typeof value.contact_phone === 'string' && value.contact_phone.trim() &&
-      !/^\+?[0-9][0-9\s-]{5,38}$/.test(value.contact_phone.trim())) {
+      !/^\+?[0-9][0-9\s-]{0,38}$/.test(value.contact_phone.trim())) {
     errors.push('contact_phone_invalid');
   }
   return { ok: errors.length === 0, errors: [...new Set(errors)], value };

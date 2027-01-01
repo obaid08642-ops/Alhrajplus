@@ -6,6 +6,7 @@ import { loginUrlFor } from "@/lib/guestGate";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import { useState, useRef, useEffect, lazy, Suspense } from "react";
 import api from "@/lib/api";
+import { magneticOffsetOf } from "@/lib/chromeMotion";
 import { toast } from "sonner";
 // Search-suggestion highlighting only renders inside the open
 // suggestions dropdown: lazy so it stays out of the entry chunk.
@@ -75,7 +76,8 @@ export default function TopBar() {
     const [autoSugg, setAutoSugg] = useState([]);
     const [voiceStatus, setVoiceStatus] = useState("");
     const [searchFocused, setSearchFocused] = useState(false);
-    const [hintIndex, setHintIndex] = useState(0);
+    const [scrolled, setScrolled] = useState(false);
+    const postBtnRef = useRef(null);
     const [voicePhase, setVoicePhase] = useState("idle");
     const ref = useRef();
     const searchRef = useRef();
@@ -106,26 +108,49 @@ export default function TopBar() {
         return () => { if (suggDebounce.current) clearTimeout(suggDebounce.current); };
     }, [searchVal]);
 
-    // Rotating search hints: cycle example queries in the placeholder
-    // only while the field is empty and unfocused, so the hint never
-    // fights typing; reduced-motion users keep the static placeholder.
-    // The aria-label stays fixed regardless of the visible hint.
-    const searchHints = [
-        tr("ابحث عن موبايل..."),
-        tr("ابحث عن عقار..."),
-        tr("ابحث عن سيارة..."),
-        tr("ابحث عن وظيفة..."),
-        tr("ابحث عن أثاث..."),
-    ];
-    const showHint = !searchVal && !searchFocused;
+    // Static placeholder (owner report 2027-01-01): rotating hints
+    // read as flicker/pulse on the search screen. One stable label.
+    // Pages that own a search field (/search, /map) hide this header
+    // field entirely — never two search fields on one screen.
+    const ownSearchPage = location.pathname === "/search"
+        || location.pathname === "/map";
+
+    // Shrinking title: once scrolled, the brand compacts and the
+    // header turns to glass (index.css header[data-scrolled]).
     useEffect(() => {
-        if (!showHint) return undefined;
-        let reduced = false;
-        try { reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (_) {}
-        if (reduced) return undefined;
-        const id = setInterval(() => setHintIndex((i) => (i + 1) % 5), 2500);
-        return () => clearInterval(id);
-    }, [showHint]);
+        let raf = 0;
+        const onScroll = () => {
+            if (raf) return;
+            raf = requestAnimationFrame(() => {
+                raf = 0;
+                setScrolled(window.scrollY > 120);
+            });
+        };
+        onScroll();
+        window.addEventListener("scroll", onScroll, { passive: true });
+        return () => { window.removeEventListener("scroll", onScroll); if (raf) cancelAnimationFrame(raf); };
+    }, []);
+
+    // Magnetic post button — desktop pointer:fine only, max 4px lean
+    // toward the cursor; touch and reduced-motion never move it, so
+    // no target ever shifts under a finger (re-evaluated 2027-01-01:
+    // safe in this narrow form, rejected everywhere else).
+    const onPostPointerMove = (e) => {
+        const el = postBtnRef.current;
+        if (!el || e.pointerType !== "mouse") return;
+        try {
+            if (!window.matchMedia("(pointer: fine)").matches) return;
+            if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        } catch (_) { return; }
+        const r = el.getBoundingClientRect();
+        const off = magneticOffsetOf(
+            e.clientX - (r.left + r.width / 2),
+            e.clientY - (r.top + r.height / 2));
+        el.style.transform = `translate(${off.x}px, ${off.y}px)`;
+    };
+    const onPostPointerLeave = () => {
+        if (postBtnRef.current) postBtnRef.current.style.transform = "";
+    };
 
     useEffect(() => {
         const close = (e) => {
@@ -214,8 +239,8 @@ export default function TopBar() {
             const results = e?.results ? Array.from(e.results) : [];
             const text = normQuery(results
                 .map((x) => safeText(x?.[0]?.transcript, 200)).join(" "));
-            setSearchVal(text);
             if (!finalSeen && results[results.length - 1]?.isFinal === true) {
+                setSearchVal(text);
                 finalSeen = true;
                 setVoicePhase("transcribing");
                 setVoiceStatus(tr("جارٍ تحويل الصوت إلى نص..."));
@@ -233,16 +258,16 @@ export default function TopBar() {
     // the search inline and the primary destinations + lime add
     // action, since the floating bottom bar is mobile-only.
     return (
-        <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]" style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}>
+        <header data-scrolled={scrolled || undefined} className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]" style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}>
             <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-2 px-[14px] py-2 sm:px-6" ref={ref} dir={rtl ? "rtl" : "ltr"}>
-                <Link to="/" className="flex min-h-[48px] shrink-0 select-none items-center gap-2 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]" data-testid="logo-link" aria-label={tr("شاري")}>
+                <Link to="/" className="shaary-topbar-brand flex min-h-[48px] shrink-0 select-none items-center gap-2 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]" data-testid="logo-link" aria-label={tr("شاري")}>
                     <ShaaryMark size={36} />
                     <span className="font-arabic text-[20px] font-bold leading-none text-[var(--text)]">{tr("شاري")}</span>
                 </Link>
 
                 {/* Search with suggestions: full width below the brand
                     row on mobile, inline and flexible on desktop. */}
-                <div className="shaary-search-expand relative order-3 w-full min-w-0 lg:order-none lg:w-auto lg:max-w-[620px] lg:flex-1" ref={searchRef} data-search-expanded={searchFocused || undefined}>
+                {!ownSearchPage && (<div className="relative order-3 w-full min-w-0 lg:order-none lg:w-auto lg:max-w-[620px] lg:flex-1" ref={searchRef}>
                     <div className="flex min-h-[48px] items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 shadow-sm transition-shadow focus-within:border-[var(--primary-strong)] focus-within:shadow-md">
                         <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
                         <input
@@ -252,7 +277,7 @@ export default function TopBar() {
                             onChange={(e) => setSearchVal(String(e.target.value || "").slice(0, 200))} maxLength={200}
                             onFocus={onSearchFocus}
                             onBlur={() => setSearchFocused(false)}
-                            placeholder={showHint ? safeText(searchHints[hintIndex % searchHints.length], 120) : safeText(t("search_placeholder"), 120)} aria-label={tr("بحث")}
+                            placeholder={safeText(t("search_placeholder"), 120)} aria-label={tr("بحث")}
                             onKeyDown={handleSearchKey}
                             className="mx-2 min-w-0 flex-1 bg-transparent font-arabic-body text-[16px] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
                         />
@@ -319,7 +344,7 @@ export default function TopBar() {
                             )}
                         </div>
                     )}
-                </div>
+                </div>)}
 
                 {/* Desktop derivation: primary destinations in the top
                     header (the floating bottom bar is mobile-only). */}
@@ -327,7 +352,7 @@ export default function TopBar() {
                     <Link to="/reels" data-testid="top-nav-reels" className="flex min-h-[48px] items-center rounded-full px-3 font-arabic text-sm font-bold text-[var(--text)] hover:bg-[var(--primary-tint-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">{tr("قصص")}</Link>
                     <Link to="/chat" data-testid="top-nav-messages" className="flex min-h-[48px] items-center rounded-full px-3 font-arabic text-sm font-bold text-[var(--text)] hover:bg-[var(--primary-tint-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">{tr("رسائلي")}</Link>
                     <Link to="/profile" data-testid="top-nav-profile" className="flex min-h-[48px] items-center rounded-full px-3 font-arabic text-sm font-bold text-[var(--text)] hover:bg-[var(--primary-tint-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">{tr("حسابي")}</Link>
-                    <Link to="/post" data-testid="top-nav-post" className="ms-1 flex min-h-[48px] items-center gap-1 rounded-full px-4 font-arabic text-sm font-bold transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]" style={{ backgroundColor: "var(--lime)", color: "var(--on-lime)" }}>
+                    <Link to="/post" ref={postBtnRef} onPointerMove={onPostPointerMove} onPointerLeave={onPostPointerLeave} data-testid="top-nav-post" className="ms-1 flex min-h-[48px] items-center gap-1 rounded-full px-4 font-arabic text-sm font-bold transition-transform [transition-duration:160ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]" style={{ backgroundColor: "var(--lime)", color: "var(--on-lime)" }}>
                         <Plus className="h-4 w-4" strokeWidth={3} aria-hidden="true" /> {tr("أضف إعلان")}
                     </Link>
                 </nav>

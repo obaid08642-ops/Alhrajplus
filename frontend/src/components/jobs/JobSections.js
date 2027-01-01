@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import useFocusTrap from "@/hooks/useFocusTrap";
 import { Link, useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import { uploadSignedFile } from "@/lib/signedUpload";
@@ -401,6 +402,9 @@ export function ApplyModal({ listing, onClose }) {
     const busyRef = useRef(false);
     const [error, setError] = useState("");
     const [done, setDone] = useState(null);
+    const trapRef = useFocusTrap(() => {
+        if (!busyRef.current && typeof onClose === "function") onClose();
+    });
 
     useEffect(() => {
         setSavedResume(undefined); setDone(null); setError("");
@@ -468,8 +472,9 @@ export function ApplyModal({ listing, onClose }) {
     };
 
     return (
-        <div data-testid="apply-modal" className="fixed inset-0 z-[75] bg-[var(--media-overlay)] backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={tr("قدّم الآن")}>
-            <form onSubmit={submit} className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] shadow-2xl p-5 font-arabic">
+        <div className="fixed inset-0 z-[75] bg-[var(--media-overlay)] backdrop-blur-sm flex items-center justify-center p-4">
+            <form ref={trapRef} onSubmit={submit} data-testid="apply-modal"
+                role="dialog" aria-modal="true" aria-label={tr("قدّم الآن")} className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] shadow-2xl p-5 font-arabic">
                 <div className="flex items-start justify-between mb-4">
                     <div>
                         <h2 className="font-black text-lg text-[var(--text)]">{tr("قدّم الآن")}</h2>
@@ -501,7 +506,7 @@ export function ApplyModal({ listing, onClose }) {
                         )}
                         <label className="flex items-center gap-2 rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-3 cursor-pointer text-sm font-arabic-body text-[var(--text)] mb-4 min-h-12">
                             <Upload className="w-4 h-4 text-[var(--primary-text)] shrink-0" />
-                            <span className="truncate">{file ? safeText(file.name, 200) : tr("ارفع سيرتك الذاتية (PDF)")}</span>
+                            <span className="truncate">{file ? safeText(file.name, 200) : tr("ارفع سيرتك الذاتية (PDF أو Word)")}</span>
                             <input data-testid="apply-cv-input" type="file" accept=".pdf,.doc,.docx,application/pdf"
                                 className="hidden" onChange={(e) => setFile(e.target.files?.[0] || null)} />
                         </label>

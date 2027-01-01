@@ -80,6 +80,27 @@ const optionsOf = (v) => { // option rows: null/missing-key/duplicate sanitizati
   return out;
 };
 const fieldsOf = (v) => rowsOf(v, "key").filter((f) => idOf(f.key)).slice(0, 300);
+// Duplicate keys exist per subcategory (cars model/year/condition,
+// phones brand/model): scope-filter first, dedupe after, or the
+// first variant wins and other subcategories lose the field.
+const rawFieldsOf = (v) => arrOf(v)
+  .filter((f) => f && typeof f === "object" && !Array.isArray(f) && idOf(f.key))
+  .slice(0, 400);
+const dedupeFields = (list) => {
+  const seen = new Set(); const out = [];
+  for (const f of list) {
+    if (seen.has(f.key)) continue;
+    seen.add(f.key); out.push(f);
+  }
+  return out;
+};
+export function visibleTaxonomyFields(category, subcategory, cf, options) {
+  const safeCategory = recOf(category);
+  return dedupeFields(rawFieldsOf(safeCategory.fields)
+    .map(f => resolveFieldVariant(f, subcategory))
+    .filter(f => idOf(f.key)
+      && isFieldVisible(f, category, subcategory, cf, options)));
+}
 const numericTextOf = (v, cap = 24) => {
   const clean = textOf(v, cap).replace(/[^0-9.]/g, "");
   const parts = clean.split(".");
@@ -161,23 +182,34 @@ export function resolveFieldVariant(field, subcategory) {
   return safeField;
 }
 
-export function isFieldVisible(rawField, category, subcategory, cf) {
+export function isFieldVisible(rawField, category, subcategory, cf, options) {
   const field = resolveFieldVariant(rawField, subcategory);
   const safeCategory = recOf(category);
   const subs = arrOf(field.subcategories).map((x) => idOf(x)).filter(Boolean);
   const knownSubs = rowsOf(safeCategory.subcategories, "key").map(s => idOf(s.key)).filter(Boolean);
-  // Legacy/empty subcategory (edit of pre-taxonomy listing): show the
-  // union so stored values stay visible and editable.
-  if (subs.length && subcategory && knownSubs.includes(subcategory) && !subs.includes(subcategory)) {
+  // Posting (default): only fields belonging to the selected
+  // subcategory. Empty/unknown subcategory shows unscoped fields
+  // only — the old union asked a car for boat_type/truck_type/
+  // rental_period/service_kind. Search filters pass
+  // unionWhenNoSubcategory so brand/model/year appear for a
+  // category-wide search before a subcategory is narrowed.
+  const union = !!(options && options.unionWhenNoSubcategory)
+    && (!subcategory || !knownSubs.includes(subcategory));
+  if (subs.length && !union
+      && (!subcategory || !knownSubs.includes(subcategory)
+        || !subs.includes(subcategory))) {
     return false;
   }
   const vw = recOrNull(field.visible_when);
   if (!vw) return true;
-  if (Array.isArray(vw.subcategory_in) && subcategory && knownSubs.includes(subcategory)) {
-    return vw.subcategory_in.includes(subcategory);
+  if (Array.isArray(vw.subcategory_in) && !union) {
+    if (!subcategory || !knownSubs.includes(subcategory)) return false;
+    if (!vw.subcategory_in.includes(subcategory)) return false;
   }
-  if (Array.isArray(vw.subcategory_not_in) && subcategory && knownSubs.includes(subcategory)) {
-    return !vw.subcategory_not_in.includes(subcategory);
+  if (Array.isArray(vw.subcategory_not_in) && subcategory
+      && knownSubs.includes(subcategory)
+      && vw.subcategory_not_in.includes(subcategory)) {
+    return false;
   }
   if (idOf(vw.field)) {
     const controlling = fieldsOf(safeCategory.fields).find(f => f.key === vw.field) || { key: idOf(vw.field) };
@@ -220,7 +252,7 @@ export function missingRequiredField(category, subcategory, cf, excludeKeys = []
   const safeCategory = recOrNull(category);
   if (!safeCategory) return null;
   const excluded = arrOf(excludeKeys).map((x) => idOf(x));
-  for (const rawField of fieldsOf(safeCategory.fields)) {
+  for (const rawField of rawFieldsOf(safeCategory.fields)) {
     const field = resolveFieldVariant(rawField, subcategory);
     if (!field.required || !idOf(field.key) || excluded.includes(field.key)) continue;
     if (isDerivedHidden(field)) continue;
@@ -243,14 +275,14 @@ export function missingRequiredFields(category, subcategory, cf, excludeKeys = [
   const safeCategory = recOrNull(category);
   if (!safeCategory) return [];
   const excluded = arrOf(excludeKeys).map((x) => idOf(x));
-  return fieldsOf(safeCategory.fields)
+  return dedupeFields(rawFieldsOf(safeCategory.fields)
     .map(field => resolveFieldVariant(field, subcategory))
     .filter(field =>
     field.required && idOf(field.key) && !excluded.includes(field.key) && !isDerivedHidden(field)
     && isFieldVisible(field, category, subcategory, cf)
     && isMissingPickerValue(field,
       { ...recOf(cf), [field.key]: fieldValue(cf, field.key) })
-    && !(field.key === "experience" && !isEmpty(recOf(cf).experience_level)));
+    && !(field.key === "experience" && !isEmpty(recOf(cf).experience_level))));
 }
 
 const catalogCache = new Map();
@@ -316,18 +348,19 @@ export default function TaxonomyFieldsMobile(props) { const { palette } = useThe
   // picker (model/trim) once its options arrive.
   const [autoOpenKey, setAutoOpenKey] = useState("");
 
-  const fields = useMemo(() => fieldsOf(category && category.fields)
-    .map(f => resolveFieldVariant(f, subcategory))
-    .filter(f => idOf(f.key) && !excludeKeys.includes(f.key))
-    .filter(f => isFieldVisible(f, category, subcategory, cf)),
+  const fields = useMemo(() => visibleTaxonomyFields(
+    category, subcategory, cf)
+    .filter(f => !excludeKeys.includes(f.key)),
   // cf intentionally excluded: visibility re-evaluates on every render via
   // the filter above only when category/subcategory change; visible_when
   // fields are few and their controlling values live in cf.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [category, subcategory, (() => { try { return JSON.stringify(cf); } catch { return ""; } })()]);
 
-  const renderFields = stepPart
-    ? fields.filter(f => stepPartForField(f) === stepPart) : fields;
+  const renderFields = stepPart === "details"
+    ? fields.filter(f => stepPartForField(f) !== "price")
+    : stepPart
+      ? fields.filter(f => stepPartForField(f) === stepPart) : fields;
   const categoryKey = idOf(category && category.key);
   const catalogNames = useMemo(() => [...new Set(fields
     .map(f => idOf(catalogNameFor(f, categoryKey)))
