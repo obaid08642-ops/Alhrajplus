@@ -66,6 +66,7 @@ import {
   suggestFtsQuery,
   schemaFieldsOf,
   canonicalizeAttrsAgainstSchema,
+  legacyValueAliasTarget,
   pruneInapplicableAttrs,
   customFieldMatchValues,
   equivalentFieldKeys,
@@ -1515,36 +1516,40 @@ async function browseListings(
           expanded.add('\u0622\u062e\u0631');
         }
       }
-      let matchValues = [...expanded].slice(0, 60);
-      // Bound total binds (D1 100-parameter ceiling shared with the
-      // rest of browse): a flood shape keeps the exact wanted
-      // values only instead of failing the whole query.
-      if (matchValues.length * keys.length * 2 > 90) {
-        matchValues = f.values.map((v) => v.trim().toLowerCase());
-      }
-      const marks = matchValues.map(() => '?').join(',');
+      const matchValues = [...expanded].slice(0, 60);
+      // ONE bound parameter per filter, however many values/keys:
+      // the wanted set rides as a JSON array expanded by
+      // json_each(?). The old per-value IN lists bound
+      // values x keys x 2 (the exact-values fallback alone hit
+      // 20 x 6 x 2 = 240), blowing D1's 100-parameter ceiling for
+      // the whole browse statement once several cf filters combine.
       const parts: string[] = [];
-      const binds: string[] = [];
+      const nullParts: string[] = [];
       for (const k of keys) {
         const expr = `json_extract(l.attrs_json, '$.${k}')`;
         parts.push(
-          `(LOWER(CAST(${expr} AS TEXT)) IN (${marks}) OR EXISTS ` +
+          `(LOWER(CAST(${expr} AS TEXT)) = mv.value OR EXISTS ` +
           `(SELECT 1 FROM json_each(CASE WHEN ` +
           `json_type(l.attrs_json, '$.${k}') = 'array' ` +
           `THEN ${expr} ELSE '[]' END) je ` +
-          `WHERE LOWER(CAST(je.value AS TEXT)) IN (${marks}))` +
-          (wantsFalse ? ` OR ${expr} IS NULL` : '') + ')');
-        binds.push(...matchValues, ...matchValues);
+          'WHERE LOWER(CAST(je.value AS TEXT)) = mv.value))');
+        if (wantsFalse) nullParts.push(`${expr} IS NULL`);
       }
-      addFilter('other', ` AND (${parts.join(' OR ')})`, ...binds);
+      addFilter('other',
+        ' AND (EXISTS (SELECT 1 FROM json_each(?) mv WHERE ' +
+        `${parts.join(' OR ')})` +
+        (nullParts.length ? ` OR ${nullParts.join(' OR ')}` : '') + ')',
+        JSON.stringify(matchValues));
     }
     if (f.min !== undefined || f.max !== undefined) {
       // Numeric bounds compare numerically; ISO date bounds
       // (event_date, delivery_date...) arrive as text and compare
       // as text. Min and max must hold on the SAME stored key
       // (canonical or one legacy alias), never split across keys.
+      // Bounds bind once (2 parameters) in a subquery every key
+      // reads, instead of once per key (up to 6 keys x 2 bounds
+      // per filter against D1's 100-parameter ceiling).
       const parts: string[] = [];
-      const binds: Array<number | string> = [];
       for (const k of keys) {
         const conds: string[] = [];
         for (const bound of ['min', 'max'] as const) {
@@ -1554,12 +1559,16 @@ async function browseListings(
           const cast = typeof v === 'string' ? 'TEXT' : 'REAL';
           conds.push(
             `CAST(json_extract(l.attrs_json, '$.${k}') AS ${cast})` +
-            ` ${op} ?`);
-          binds.push(v);
+            ` ${op} b.${bound === 'min' ? 'mn' : 'mx'}`);
         }
         parts.push(`(${conds.join(' AND ')})`);
       }
-      addFilter('other', ` AND (${parts.join(' OR ')})`, ...binds);
+      addFilter('other',
+        ' AND EXISTS (SELECT 1 FROM ' +
+        '(SELECT ? AS mn, ? AS mx) b WHERE ' +
+        `${parts.join(' OR ')})`,
+        (f.min ?? null) as number | string | null,
+        (f.max ?? null) as number | string | null);
     }
   }
   if (cursor !== null) {
@@ -4250,16 +4259,35 @@ export async function runPublishPipeline(
  *  Set-key mapping mirrors the picker contract: catalog cars/phones
  *  fields read `<catalog>.<field>`, other catalogs read the catalog
  *  set itself (electronics_brands...), everything else reads
- *  `<rootCategory>.<field>`. Empty on pre-0080/failure. */
+ *  `<rootCategory>.<field>`. Empty on pre-0080/failure.
+ *
+ *  Parent/subcategory law (post-740 audit): a child option only
+ *  canonicalizes under its own parent_value (model under its
+ *  brand, trim under `brand|model`) and its own subcategory_key.
+ *  The old map ignored both, so brand=Toyota + model=Civic stored
+ *  a Honda model under a Toyota (invisible to the Toyota+Civic
+ *  filter, polluting Honda's), a label shared by two parents
+ *  mapped to whichever row the DB returned first, and a boats
+ *  condition value could canonicalize a car. Now: matching-parent
+ *  rows win, an alias with several distinct canonicals under the
+ *  matching parent is left unmapped (never guessed), and a
+ *  supplied child whose every candidate belongs to another
+ *  supplied parent is reported in `mismatches` for a 422. */
 async function loadTaxonomyAliases(
   db: D1Database, country: string, rootSlug: string,
   fields: Array<Record<string, unknown>>,
   attrs: Record<string, unknown>,
-): Promise<Record<string, Record<string, string>>> {
+  subcategory: string | null,
+): Promise<{
+  aliases: Record<string, Record<string, string>>;
+  mismatches: string[];
+}> {
   const out: Record<string, Record<string, string>> = {};
+  const mismatches: string[] = [];
   try {
     const setToFields = new Map<string, Set<string>>();
     const wanted = new Set<string>();
+    const suppliedByField = new Map<string, string[]>();
     for (const field of fields) {
       const key = typeof field.key === 'string' ? field.key : '';
       if (!key || key.length > 128 || !(key in attrs)) continue;
@@ -4269,7 +4297,11 @@ async function loadTaxonomyAliases(
       for (const v of scalars) {
         if ((typeof v === 'string' || typeof v === 'number') &&
             String(v).trim() && String(v).length <= 200) {
-          wanted.add(String(v).trim().toLowerCase());
+          const norm = String(v).trim().toLowerCase();
+          wanted.add(norm);
+          const list = suppliedByField.get(key) ?? [];
+          if (!list.includes(norm)) list.push(norm);
+          suppliedByField.set(key, list);
           any = true;
         }
       }
@@ -4288,19 +4320,48 @@ async function loadTaxonomyAliases(
       }
     }
     const setKeys = [...setToFields.keys()].slice(0, 40);
-    const values = [...wanted].slice(0, 64);
-    if (!setKeys.length || !values.length) return out;
-    const setMarks = setKeys.map(() => '?').join(', ');
-    const valMarks = values.map(() => '?').join(', ');
-    const { results } = await db.prepare(
-      'SELECT country_code, set_key, subcategory_key, parent_value, ' +
-      'value_key, label_ar, label_en, is_active FROM taxonomy_options ' +
-      `WHERE country_code IN (?, '*') AND set_key IN (${setMarks}) ` +
-      `AND (lower(value_key) IN (${valMarks}) ` +
-      `OR lower(label_ar) IN (${valMarks}) ` +
-      `OR lower(label_en) IN (${valMarks})) LIMIT 1000`,
-    ).bind(country, ...setKeys, ...values, ...values, ...values)
-      .all<Record<string, unknown>>();
+    if (!setKeys.length || !wanted.size) return { aliases: out, mismatches };
+    // One targeted query per set with only that set's supplied
+    // values: the old single query matched every supplied value
+    // against every set under one LIMIT 1000, so a common value
+    // (year 2024, trim XLE, storage 256GB) flooded the result and
+    // truncated away the brand/model rows canonicalization needed.
+    const perSet = await Promise.all(setKeys.map(async (setKey) => {
+      const vals = [...new Set(
+        [...(setToFields.get(setKey) ?? [])]
+          .flatMap((f) => (suppliedByField.get(f) ?? []).flatMap((v) => {
+            // Arabic brand labels resolve through the legacy alias
+            // table (DB label_ar is the proper name), so fetch the
+            // stable-key row too or the parent never resolves.
+            const legacy: unknown = legacyValueAliasTarget(f, v);
+            return typeof legacy === 'string' && legacy
+              ? [v, legacy.toLowerCase()] : [v];
+          })),
+      )].slice(0, 64);
+      if (!vals.length) return [];
+      // Each value binds 3x (value_key/label_ar/label_en) plus
+      // country + set_key: 64 values in one statement = 194 binds,
+      // over D1's 100-parameter ceiling, so a multi-value field
+      // with >32 values failed canonicalization outright. Chunk
+      // by 30 (2 + 3*30 = 92 binds) and keep every value.
+      const rows: Array<Record<string, unknown>> = [];
+      for (let i = 0; i < vals.length; i += 30) {
+        const chunk = vals.slice(i, i + 30);
+        const valMarks = chunk.map(() => '?').join(', ');
+        const { results } = await db.prepare(
+          'SELECT country_code, set_key, subcategory_key, parent_value, ' +
+          'value_key, label_ar, label_en, is_active FROM taxonomy_options ' +
+          "WHERE country_code IN (?, '*') AND set_key = ? " +
+          `AND (lower(value_key) IN (${valMarks}) ` +
+          `OR lower(label_ar) IN (${valMarks}) ` +
+          `OR lower(label_en) IN (${valMarks})) LIMIT 1000`,
+        ).bind(country, setKey, ...chunk, ...chunk, ...chunk)
+          .all<Record<string, unknown>>();
+        if (Array.isArray(results)) rows.push(...results);
+      }
+      return rows;
+    }));
+    const results = perSet.flat();
     // Country row beats universal; an inactive country row excludes
     // the value for this country only (never canonicalize into it).
     const winners = new Map<string, Record<string, unknown>>();
@@ -4314,8 +4375,13 @@ async function loadTaxonomyAliases(
         winners.set(scope, row);
       }
     }
+    type Candidate = { canonical: string; parent: string; aliases: string[] };
+    const candidates = new Map<string, Map<string, Candidate[]>>();
     for (const row of winners.values()) {
       if (row.is_active === 0 || row.is_active === false) continue;
+      const rowSub = typeof row.subcategory_key === 'string'
+        ? row.subcategory_key : '';
+      if (subcategory && rowSub && rowSub !== subcategory) continue;
       const setKey = typeof row.set_key === 'string' ? row.set_key : '';
       const valueKey = typeof row.value_key === 'string'
         ? row.value_key : '';
@@ -4324,20 +4390,99 @@ async function loadTaxonomyAliases(
       // (some catalog variant rows still carry 'Other').
       const canonical = valueKey.toLowerCase() === 'other'
         ? 'other' : valueKey;
+      const parent = typeof row.parent_value === 'string'
+        ? row.parent_value : '';
+      const aliases: string[] = [];
+      for (const alias of [row.value_key, row.label_ar, row.label_en]) {
+        if (typeof alias === 'string' && alias.trim()) {
+          const norm = alias.trim().toLowerCase();
+          if (!aliases.includes(norm)) aliases.push(norm);
+        }
+      }
       for (const fieldKey of setToFields.get(setKey) ?? []) {
-        if (!out[fieldKey]) out[fieldKey] = {};
-        for (const alias of [row.value_key, row.label_ar, row.label_en]) {
-          if (typeof alias === 'string' && alias.trim()) {
-            const norm = alias.trim().toLowerCase();
-            if (!(norm in out[fieldKey])) out[fieldKey][norm] = canonical;
+        if (!candidates.has(fieldKey)) candidates.set(fieldKey, new Map());
+        const byAlias = candidates.get(fieldKey)!;
+        for (const norm of aliases) {
+          const list = byAlias.get(norm) ?? [];
+          if (!list.some((c) => c.canonical === canonical &&
+              c.parent === parent)) {
+            list.push({ canonical, parent, aliases });
           }
+          byAlias.set(norm, list);
         }
       }
     }
+    // Values the supplied attrs resolve to, for parent matching:
+    // every raw supplied scalar plus the canonical of any supplied
+    // alias that is unambiguous before parent filtering (brand
+    // label -> 'Toyota', which is what model.parent_value names).
+    const resolved = new Set<string>(wanted);
+    const resolvedByField = new Map<string, Set<string>>();
+    for (const [fieldKey, supplied] of suppliedByField) {
+      const mine = new Set<string>();
+      for (const norm of supplied) {
+        const legacy: unknown = legacyValueAliasTarget(fieldKey, norm);
+        if (typeof legacy === 'string' && legacy) {
+          mine.add(legacy.toLowerCase());
+          resolved.add(legacy.toLowerCase());
+        }
+        const cands = candidates.get(fieldKey)?.get(norm) ?? [];
+        const canonicals = [...new Set(cands.map((c) => c.canonical))];
+        if (canonicals.length === 1) {
+          mine.add((canonicals[0] as string).toLowerCase());
+          resolved.add((canonicals[0] as string).toLowerCase());
+        }
+      }
+      resolvedByField.set(fieldKey, mine);
+    }
+    const parentMatches = (parent: string): boolean =>
+      parent === '' || parent.split('|')
+        .every((part) => resolved.has(part.trim().toLowerCase()));
+    for (const [fieldKey, supplied] of suppliedByField) {
+      const byAlias = candidates.get(fieldKey);
+      if (!byAlias) continue;
+      // Only a resolved parent field proves a mismatch: model
+      // sits under brand, trim/storage/color under model. An
+      // unresolved parent (manual/unknown value) proves nothing,
+      // and unrelated resolved fields (transmission, color...)
+      // must never manufacture a parent mismatch.
+      const parentField = fieldKey === 'model' ? 'brand'
+        : ['trim', 'storage', 'color'].includes(fieldKey) ? 'model'
+        : null;
+      const parentResolved = parentField !== null &&
+        suppliedByField.has(parentField) &&
+        (resolvedByField.get(parentField)?.size ?? 0) > 0;
+      // Emit aliases from parent-matching rows only, and only
+      // where they name one canonical (never guess a shared label).
+      const emit = new Map<string, Set<string>>();
+      for (const norm of supplied) {
+        const cands = byAlias.get(norm) ?? [];
+        if (!cands.length) continue;
+        const matching = cands.filter((c) => parentMatches(c.parent));
+        if (!matching.length) {
+          if (parentResolved && !mismatches.includes(fieldKey)) {
+            mismatches.push(fieldKey);
+          }
+          continue;
+        }
+        for (const cand of matching) {
+          for (const alias of cand.aliases) {
+            const set = emit.get(alias) ?? new Set<string>();
+            set.add(cand.canonical);
+            emit.set(alias, set);
+          }
+        }
+      }
+      for (const [alias, canonicals] of emit) {
+        if (canonicals.size !== 1) continue;
+        if (!out[fieldKey]) out[fieldKey] = {};
+        out[fieldKey][alias] = [...canonicals][0] as string;
+      }
+    }
   } catch {
-    return {};
+    return { aliases: {}, mismatches: [] };
   }
-  return out;
+  return { aliases: out, mismatches };
 }
 
 /** Server-side category attrs contract (S17): merge parent +
@@ -4421,8 +4566,19 @@ export async function validateCategoryAttrs(
   // country's overrides; a country is_active=0 exclusion wins and
   // never canonicalizes into the excluded value). Pre-0080 or any
   // DB failure degrades to schema + legacy-alias canonicalization.
-  const dbAliases = await loadTaxonomyAliases(
-    db, country, rootSlug, fields, attrs);
+  const { aliases: dbAliases, mismatches } = await loadTaxonomyAliases(
+    db, country, rootSlug, fields, attrs, subcategory);
+  // A child value that exists only under a different supplied
+  // parent (Toyota + Civic) is a posting error, not a listing:
+  // storing it would make it invisible to its own brand+model
+  // filter. pruneOnly copies of legacy rows keep their raw value
+  // instead of being held hostage (canonicalization above already
+  // refused to map it into the wrong parent).
+  if (mismatches.length && !options.pruneOnly) {
+    return errorJson(422, 'attrs_invalid', 'attrs_invalid', {
+      errors: mismatches.map((f) => `attrs.${f}_parent_mismatch`),
+    });
+  }
   // Stored attrs must belong to the subcategory: drop known
   // taxonomy keys scoped to other subcategories (union-form
   // contamination) before canonicalizing/validating/storing.
