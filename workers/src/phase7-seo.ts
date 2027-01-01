@@ -193,6 +193,7 @@ function priceText(r: Row): string {
 // every echoed field is type-checked and bounded (BigInt-safe for JSON).
 function cleanListing(r: unknown, country: string): Row | null {
   if (!isRow(r) || r.country_code !== country || r.status !== 'active') return null;
+  if (r.is_demo === 1 || r.is_demo === true) return null;
   if (r.deleted_at !== null && r.deleted_at !== undefined) return null;
   const expires = r.expires_at === null || r.expires_at === undefined
     ? null : safeDate(r.expires_at);
@@ -314,7 +315,11 @@ const LISTING_SQL =
   'loc.slug AS city_slug, loc.name_ar AS city_name, loc.name_en AS city_name_en ' +
   'FROM listings l JOIN categories c ON c.id = l.category_id AND c.country_code = l.country_code ' +
   'JOIN locations loc ON loc.id = l.city_id AND loc.country_code = l.country_code ';
-const ACTIVE = "l.status = 'active' AND l.deleted_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > ?)";
+// Demo/sample listings are never SEO content: excluded from every
+// surface this predicate feeds (sitemap/landings/sellers counts,
+// listing HTML/JSON-LD, cards, aggregates, heat, price guides,
+// feeds, agent search, snapshots, IndexNow resubmit).
+const ACTIVE = "l.status = 'active' AND l.deleted_at IS NULL AND COALESCE(l.is_demo, 0) = 0 AND (l.expires_at IS NULL OR l.expires_at > ?)";
 const LISTING_ORDERS: Record<string, string> = {
   newest: 'l.sort_at DESC, l.id DESC',
   price_asc: 'l.price_minor ASC, l.created_at DESC, l.id DESC',
@@ -844,6 +849,7 @@ async function sitemapIndex(request: Request, c: Ctx): Promise<Response> {
       'SELECT 1 FROM listings l WHERE l.seller_id = us.user_id ' +
       'AND l.country_code = us.country_code ' +
       "AND l.status = 'active' AND l.deleted_at IS NULL " +
+      'AND COALESCE(l.is_demo, 0) = 0 ' +
       'AND (l.expires_at IS NULL OR l.expires_at > ?))',
     ).bind(c.country, Date.now()).first<Row>();
     sellerPages = Math.max(1, Math.ceil((countOf(sn) ?? 0) / PAGE_SIZE));
@@ -950,6 +956,7 @@ async function sitemapPart(request: Request, c: Ctx, kind: string, pageRaw: stri
       'SELECT 1 FROM listings l WHERE l.seller_id = us.user_id ' +
       'AND l.country_code = us.country_code ' +
       "AND l.status = 'active' AND l.deleted_at IS NULL " +
+      'AND COALESCE(l.is_demo, 0) = 0 ' +
       'AND (l.expires_at IS NULL OR l.expires_at > ?)) ' +
       'ORDER BY us.updated_at DESC, us.store_slug ASC LIMIT ? OFFSET ?',
     ).bind(c.country, Date.now(), PAGE_SIZE, (pageNo - 1) * PAGE_SIZE).all<Row>());
@@ -1792,6 +1799,26 @@ async function requireAdmin(request: Request, env: Env, url: URL): Promise<{ db:
 // IndexNow and its Indexing API is restricted to JobPosting/Broadcast
 // content, so Google discovery is sitemap + internal links only and
 // indexing is never guaranteed or instant.
+// A live demo listing is never submitted for indexing. A demo that
+// just left public view (sold/hidden/deleted) still pings, so any
+// previously indexed sample URL is recrawled and dropped.
+async function isLiveDemoRef(
+  db: D1Database, country: string, ref: string,
+): Promise<boolean> {
+  try {
+    const row: unknown = await db.prepare(
+      'SELECT is_demo, status, deleted_at, expires_at FROM listings ' +
+      'WHERE country_code = ? AND (id = ? OR slug = ?) LIMIT 1',
+    ).bind(country, ref, ref).first();
+    if (!isRow(row) || row.is_demo !== 1) return false;
+    return row.status === 'active' && row.deleted_at === null &&
+      (row.expires_at === null ||
+        (typeof row.expires_at === 'number' &&
+          row.expires_at > Date.now()));
+  } catch {
+    return false; // pre-0020: no demo marking
+  }
+}
 export async function submitListingIndexNow(
   env: Env, db: D1Database, country: string,
   listing: { slug?: unknown; id?: unknown; categorySlug?: unknown; citySlug?: unknown },
@@ -1803,6 +1830,7 @@ export async function submitListingIndexNow(
     if (!base) return none; // no public origin yet: honest no-op
     const ref = refOk(listing.slug) ? listing.slug : (refOk(listing.id) ? listing.id : null);
     if (!ref) return none;
+    if (await isLiveDemoRef(db, country, ref)) return none;
     const cc = country.toLowerCase();
     const urls = [`${base}/${cc}/listing/${encodeURIComponent(ref)}`];
     if (slugOk(String(listing.categorySlug ?? ''))) {
@@ -1895,8 +1923,13 @@ export async function submitListingsIndexNowBulk(
       urls.push(`${base}/${cc}/listing/${encodeURIComponent(ref)}`);
       if (urls.length >= 1000) break;
     }
-    if (!urls.length) return none;
-    return await submitUrlsIndexNow(env, db, country, base, urls);
+    const live: string[] = [];
+    for (const u of urls) {
+      const ref = decodeURIComponent(u.split('/listing/')[1] ?? '');
+      if (!(await isLiveDemoRef(db, country, ref))) live.push(u);
+    }
+    if (!live.length) return none;
+    return await submitUrlsIndexNow(env, db, country, base, live);
   } catch {
     return none;
   }

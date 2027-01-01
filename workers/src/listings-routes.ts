@@ -9,6 +9,7 @@
 // table, never from the client body. Guest browse/search/detail need no
 // account; publish/edit/delete/renew/reveal/mine require a session.
 import { applyAdminMfaDowngrade } from './admin-gate.ts';
+import { DEMO_LISTING_CODE, isDemoListing } from './demo-guard.ts';
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { CACHE_TIERS } from './public-cache.mjs';
@@ -2152,6 +2153,10 @@ async function listingDetail(
   const condition = conditionBlock(detailAttrs,
     typeof row.category_slug === 'string' ? row.category_slug : null);
   const detailKeys: Record<string, unknown> = {
+    // Sample-listing badge: detail stamps already read is_demo
+    // (0020); emit it so web/mobile label the page and disable
+    // contact/offer/bid instead of presenting a sample as real.
+    is_demo: stamps?.is_demo === 1 ? 1 : 0,
     availability_confirmed_at: isoOrNull(row.availability_confirmed_at),
     confirmed_available_at: confirmedAvailableAt({
       status: row.status, expires_at: row.expires_at,
@@ -3248,6 +3253,13 @@ export async function dispatchSavedSearchAlerts(
 ): Promise<{ matched: number; sent: number; duplicates: number;
   skipped: number }> {
   const counts = { matched: 0, sent: 0, duplicates: 0, skipped: 0 };
+  // Demo/sample listings never alert: the sweep and S15 already
+  // exclude is_demo=1, but this direct publish-hook dispatch did
+  // not. No stamp is written, so a later real listing is unaffected.
+  if (await isDemoListing(db, listing.country_code, listing.id)) {
+    counts.skipped += 1;
+    return counts;
+  }
   // S15 buy-match + follow fan-out rides every activation path that
   // reaches this dispatch (create auto-approve, edit-active,
   // publish/resume/renew/republish, moderator/admin approve, sweep).
@@ -5686,6 +5698,11 @@ async function revealContact(
   if (!publiclyVisible && !isOwner) return listingNotFound();
   if (!isOwner && (row.seller_status !== 'active' || row.seller_deleted_at !== null)) {
     return listingNotFound();
+  }
+  // Sample listings are not for sale: no phone reveal for anyone,
+  // owner included (chat stays allowed; phone/offer/bid do not).
+  if (await isDemoListing(db, country, id)) {
+    return errorJson(403, DEMO_LISTING_CODE, DEMO_LISTING_CODE);
   }
   if (!isOwner) {
     const blocked = await db

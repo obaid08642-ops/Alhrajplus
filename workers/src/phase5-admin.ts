@@ -595,18 +595,23 @@ function healthParity(env: Env, checks: Row): Row {
 // Read-only aggregates
 // ---------------------------------------------------------------------------
 async function countryCounts(db: D1Database, country: string, now: number): Promise<Row> {
-  const [users, listings, active, pending, reportsOpen, questionsPending] =
+  // Liquidity KPIs count REAL listings only; demo/sample rows are
+  // reported separately as listings_demo, never mixed into the
+  // market numbers the owner reads.
+  const [users, listings, active, pending, demo, reportsOpen, questionsPending] =
     await Promise.all([
       count(db, 'SELECT COUNT(*) n FROM users WHERE country_code = ? AND deleted_at IS NULL', country),
-      count(db, 'SELECT COUNT(*) n FROM listings WHERE country_code = ? AND deleted_at IS NULL', country),
-      count(db, "SELECT COUNT(*) n FROM listings WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL", country),
-      count(db, "SELECT COUNT(*) n FROM listings WHERE country_code = ? AND status = 'pending_review' AND deleted_at IS NULL", country),
+      count(db, 'SELECT COUNT(*) n FROM listings WHERE country_code = ? AND deleted_at IS NULL AND COALESCE(is_demo, 0) = 0', country),
+      count(db, "SELECT COUNT(*) n FROM listings WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL AND COALESCE(is_demo, 0) = 0", country),
+      count(db, "SELECT COUNT(*) n FROM listings WHERE country_code = ? AND status = 'pending_review' AND deleted_at IS NULL AND COALESCE(is_demo, 0) = 0", country),
+      count(db, 'SELECT COUNT(*) n FROM listings WHERE country_code = ? AND deleted_at IS NULL AND is_demo = 1', country).catch(() => 0),
       count(db, "SELECT COUNT(*) n FROM reports WHERE country_code = ? AND status IN ('open','reviewing')", country),
       count(db, "SELECT COUNT(*) n FROM listing_questions WHERE country_code = ? AND moderation_state = 'pending'", country),
     ]);
   void now;
   return {
     country, users, listings, listings_active: active, listings_pending: pending,
+    listings_demo: demo,
     reports_open: reportsOpen,
     questions_pending: questionsPending,
   };
@@ -641,7 +646,7 @@ async function overview(ctx: Ctx): Promise<Response> {
     count(ctx.db, "SELECT COUNT(*) n FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"),
   ]);
   const { results: topCats } = await ctx.db.prepare(
-    "SELECT category_id AS category, COUNT(*) AS count FROM listings WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL " +
+    "SELECT category_id AS category, COUNT(*) AS count FROM listings WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL AND COALESCE(is_demo, 0) = 0 " +
     'GROUP BY category_id ORDER BY count DESC LIMIT 5',
   ).bind(ctx.country).all<Row>();
   const { results: topKw } = await ctx.db.prepare(
@@ -788,7 +793,7 @@ async function stats(ctx: Ctx): Promise<Response> {
   const totalClicks = await count(ctx.db,
     'SELECT COALESCE(SUM(click_count),0) n FROM listings WHERE country_code = ? AND deleted_at IS NULL', ctx.country);
   const { results: topCats } = await ctx.db.prepare(
-    "SELECT category_id AS category, COUNT(*) AS count FROM listings WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL " +
+    "SELECT category_id AS category, COUNT(*) AS count FROM listings WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL AND COALESCE(is_demo, 0) = 0 " +
     'GROUP BY category_id ORDER BY count DESC LIMIT 5',
   ).bind(ctx.country).all<Row>();
   const { results: topKw } = await ctx.db.prepare(

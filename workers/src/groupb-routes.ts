@@ -31,6 +31,7 @@
 // 501. Scores/aggregates come only from real inputs behind their
 // honesty gates. Direct classifieds only: reserve/trade-in record
 // buyer<->seller intent; no payment, escrow, shipping or guarantee.
+import { DEMO_LISTING_CODE, isDemoListing } from './demo-guard.ts';
 import type { Env } from './env.ts';
 import { resolveAiProviderKey } from './ai-provider.mjs';
 import { json, jsonNoStore, errorJson, methodNotAllowed, notImplemented } from './http.ts';
@@ -1923,6 +1924,9 @@ async function reserveRequestRoute(
   if (row.seller_id === actor.user.id) {
     return validationError(['reserve_own_listing']);
   }
+  if (await isDemoListing(actor.db, country, id)) {
+    return errorJson(403, DEMO_LISTING_CODE, DEMO_LISTING_CODE);
+  }
   if (isAuctionOrRental(row)) {
     return errorJson(409, 'reserve_not_applicable', 'reserve_not_applicable');
   }
@@ -2033,6 +2037,9 @@ async function tradeInRoute(
   }
   if (row.seller_id === actor.user.id) {
     return errorJson(400, 'trade_in_own_listing', 'trade_in_own_listing');
+  }
+  if (await isDemoListing(actor.db, country, id)) {
+    return errorJson(403, DEMO_LISTING_CODE, DEMO_LISTING_CODE);
   }
   if (await blockedBetween(actor.db, actor.user.id, row.seller_id, country)) {
     return errorJson(403, 'interaction_blocked', 'interaction_blocked');
