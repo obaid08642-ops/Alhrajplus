@@ -562,7 +562,7 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
               index
             }) => <View style={[styles.bidRow, index === 0 && styles.bidRowTop]}>
                                             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Text style={styles.bidName}>{textOf(field(plainCopyOf(item), "bidder_name"), 200) || t("مستخدم")}</Text>{!!field(plainCopyOf(item), "verified") && <BadgeCheck size={16} color={safeColors.primary} />}{index === 0 && <Text style={{
-                  color: safeColors.primary, fontWeight: "800"
+                  color: safeColors.primaryText, fontWeight: "800"
                 }}>{t("(الأعلى)")}</Text>}</View>
                                             <Text style={styles.bidAmount}>{numberTextOf(majorOfMinor(field(plainCopyOf(item), "amount_minor"), minorFactor) ?? field(plainCopyOf(item), "amount"))}</Text>
                                         </View>} />
@@ -649,7 +649,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     paddingVertical: 7
   },
   createBtnText: {
-    color: palette.onMedia,
+    color: palette.onPrimary,
     fontSize: 12,
     fontWeight: "800"
   },
@@ -773,7 +773,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     gap: 5
   },
   bidBtnText: {
-    color: palette.onMedia,
+    color: palette.onPrimary,
     fontWeight: "800",
     fontSize: 12
   },
@@ -854,7 +854,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     gap: 6
   },
   submitBtnText: {
-    color: palette.onMedia,
+    color: palette.onPrimary,
     fontSize: 14,
     fontWeight: "900"
   },

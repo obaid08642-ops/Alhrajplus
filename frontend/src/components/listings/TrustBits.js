@@ -506,7 +506,7 @@ export function ViewingProposeDialog({ listing, countryCode, conversationId, onC
     };
 
     return (
-        <div className="fixed inset-0 z-50 bg-[var(--media-overlay)] flex items-end sm:items-center justify-center p-3"
+        <div className="fixed inset-0 z-[80] bg-[var(--media-overlay)] flex items-end sm:items-center justify-center p-3"
             role="dialog" aria-modal="true" aria-label={tr("موعد معاينة آمن")} ref={trapRef} data-testid="viewing-dialog">
             <div className="shaary-sheet-enter bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl border border-[var(--border)] w-full max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 space-y-3">
                 <div className="flex items-start justify-between gap-2">

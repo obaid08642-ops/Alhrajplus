@@ -556,7 +556,7 @@ const makeStyles = (palette) => StyleSheet.create({
     shadowColor: palette.brandBlack, shadowOpacity: 0.18,
     shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 6,
   },
-  searchInput: { flex: 1, fontSize: 15, color: palette.text, textAlign: "right", paddingVertical: 0 },
+  searchInput: { flex: 1, fontSize: 15, color: palette.text, textAlign: "auto", paddingVertical: 0 },
   clearBtn: {
     width: 44, height: 44, borderRadius: 999, alignItems: "center",
     justifyContent: "center", backgroundColor: palette.surfaceElevated,
@@ -573,7 +573,7 @@ const makeStyles = (palette) => StyleSheet.create({
     borderRadius: 999, paddingHorizontal: 5, alignItems: "center",
     justifyContent: "center", backgroundColor: palette.primary,
   },
-  filterBadgeText: { color: palette.onPrimary, fontSize: 11, fontWeight: "900" },
+  filterBadgeText: { color: palette.onPrimary, fontSize: 12, fontWeight: "900" },
   chipsScroll: { position: "absolute", top: 76, start: 0, end: 0 },
   // Subcategory row sits BELOW the category row (76 + 44 chip + 8
   // gap); sharing chipsScroll stacked both rows at top:76 and the
@@ -605,7 +605,7 @@ const makeStyles = (palette) => StyleSheet.create({
   priceInput: {
     flex: 1, backgroundColor: palette.surfaceElevated, borderWidth: 1,
     borderColor: palette.border, borderRadius: 16, paddingHorizontal: 14,
-    minHeight: 48, fontSize: 15, color: palette.text, textAlign: "right",
+    minHeight: 48, fontSize: 15, color: palette.text, textAlign: "auto",
   },
   applyBtn: {
     minHeight: 52, borderRadius: 999, alignItems: "center",
@@ -669,10 +669,10 @@ const makeStyles = (palette) => StyleSheet.create({
   cardBody: { flex: 1, gap: 3 },
   demoBadge: {
     alignSelf: "flex-start", overflow: "hidden", borderRadius: 999,
-    paddingHorizontal: 8, paddingVertical: 2, fontSize: 11, fontWeight: "900",
+    paddingHorizontal: 8, paddingVertical: 2, fontSize: 12, fontWeight: "900",
     backgroundColor: palette.warningBg, color: palette.warning,
   },
-  cardTitle: { fontSize: 14, fontWeight: "700", color: palette.text, textAlign: "right" },
-  cardPrice: { fontSize: 15, fontWeight: "900", color: palette.primaryText, textAlign: "right" },
-  cardMeta: { fontSize: 12, color: palette.textMuted, textAlign: "right" },
+  cardTitle: { fontSize: 14, fontWeight: "700", color: palette.text, textAlign: "auto" },
+  cardPrice: { fontSize: 15, fontWeight: "900", color: palette.primaryText, textAlign: "auto" },
+  cardMeta: { fontSize: 12, color: palette.textMuted, textAlign: "auto" },
 });

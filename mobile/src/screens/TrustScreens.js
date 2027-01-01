@@ -390,7 +390,7 @@ export function ViewingsScreen(props) { const { palette } = useThemeMode(); cons
                     accessibilityRole="link" accessibilityLabel={t("مركز السلامة")}
                     onPress={() => go("StaticPage", { slug: "safety" })}>
                     <Text style={[s.hint, {
-                        color: palette.primary, fontWeight: "800",
+                        color: palette.primaryText, fontWeight: "800",
                         marginTop: 6,
                     }]}>
                         {t("مركز السلامة")}

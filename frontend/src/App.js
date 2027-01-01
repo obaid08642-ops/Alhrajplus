@@ -10,6 +10,7 @@ import { trackEvent, trackSessionHeartbeat, getAnalyticsConsent } from "@/lib/an
 import { adminMfaEnrollmentRequired, canAccessAdminConsole } from "@/lib/accessControl";
 import { CountryProvider, useCountry } from "@/contexts/CountryContext";
 import { sanitizeReturnTo } from "@/lib/guestGate";
+import { barePathOf } from "@/lib/barePath";
 import { FeatureFlagsProvider } from "@/contexts/FeatureFlagsContext";
 import TopBar from "@/components/layout/TopBar";
 import BackBar from "@/components/layout/BackBar";
@@ -122,7 +123,7 @@ const FreeSectionPage = lazy(() => import("@/pages/FreeSectionPage"));
 const EntitiesPage = lazy(() => import("@/pages/EntitiesPage").then((m) => ({ default: m.EntitiesPage })));
 const EntityPage = lazy(() => import("@/pages/EntitiesPage").then((m) => ({ default: m.EntityPage })));
 const TrustPage = lazy(() => import("@/pages/TrustPage"));
-const PriceAlertsPage = lazy(() => import("@/components/account/AccountPanels").then((m) => ({ default: () => (<main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-24"><m.PriceAlertsPanel /></main>) })));
+const PriceAlertsPage = lazy(() => import("@/components/account/AccountPanels").then((m) => ({ default: () => (<main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-6"><m.PriceAlertsPanel /></main>) })));
 
 function PageFallback() {
     return (
@@ -274,6 +275,20 @@ function SyncBridge() {
 
 function Layout({ children, hideNav = false }) {
     const { isRTL } = useI18n();
+    const { pathname } = useLocation();
+    // One bottom-reserve owner (post-740 audit): pages used to add
+    // pb-24/28 on top of this 124px reserve, leaving 220px+ of empty
+    // space under every page. Posting/listing hide the glass bar and
+    // carry their own sticky action bar, so their reserve is that
+    // bar's height instead; desktop listing keeps room so the fixed
+    // CTA never covers the footer's last row.
+    const bare = barePathOf(pathname);
+    const bottomReserve = hideNav ? ""
+        : bare === "/post"
+            ? "pb-[calc(96px+env(safe-area-inset-bottom,0px))] lg:pb-0"
+            : /^\/listing\/[^/]+/.test(bare)
+                ? "pb-[calc(108px+env(safe-area-inset-bottom,0px))] lg:pb-24"
+                : "pb-[calc(124px+env(safe-area-inset-bottom,0px))] lg:pb-0";
     const { user } = useAuth();
     // OfflineBanner pulls the sync-engine chunk: mount it only for
     // signed-in users (sync states) or once the browser actually
@@ -315,7 +330,7 @@ function Layout({ children, hideNav = false }) {
         return () => { clearTimeout(timer); window.removeEventListener("scroll", onScroll); };
     }, [appBannerReady]);
     return (
-        <div className={`min-h-screen bg-[var(--bg)] ${hideNav ? "" : "pb-[calc(124px+env(safe-area-inset-bottom,0px))] lg:pb-0"}`} dir={isRTL ? "rtl" : "ltr"}>
+        <div className={`min-h-screen bg-[var(--bg)] ${bottomReserve}`} dir={isRTL ? "rtl" : "ltr"}>
             <a href="#main-content" data-testid="skip-link"
                 className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-[100] focus:bg-[var(--primary)] focus:text-[var(--primary-fg)] focus:px-4 focus:py-2 focus:rounded-xl focus:font-bold">
                 {tr("تخطَّ إلى المحتوى")}

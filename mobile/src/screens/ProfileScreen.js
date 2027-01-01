@@ -19,6 +19,7 @@ import MyTrustDataPanelMobile from "../components/MyTrustDataPanelMobile";
 import { thumbUrl } from "../imageUrl";
 import { Skeleton } from "../components/ui";
 import { reportChromeScroll } from "../scrollChrome";
+import { tabBarClearanceOf } from "../motionMath";
 
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
@@ -278,7 +279,7 @@ export default function ProfileScreen() {
     flex: 1,
     backgroundColor: palette.bg
   }} contentContainerStyle={{
-    paddingBottom: 130
+    paddingBottom: tabBarClearanceOf(insets.bottom)
   }} showsVerticalScrollIndicator={false} onScroll={(e) => reportChromeScroll(e?.nativeEvent?.contentOffset?.y)} scrollEventThrottle={64}>
             <StatusBar barStyle="light-content" backgroundColor={palette.brandBlack} />
 
@@ -669,7 +670,7 @@ const makeStyles = (palette) => StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     marginTop: 16,
-    backgroundColor: palette.surfaceElevated,
+    backgroundColor: palette.onMediaSoft,
     borderRadius: 16,
     paddingVertical: 10,
     paddingHorizontal: 20,

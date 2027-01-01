@@ -237,9 +237,9 @@ export default function AdminPage() {
         <div className="min-h-screen bg-[var(--bg)]" data-testid="admin-shell">
             {/* Mobile top bar */}
             <div className="lg:hidden sticky top-0 z-40 flex items-center gap-3 px-4 py-3 bg-[var(--brand-black)] text-[var(--on-media)]">
-                <button type="button" onClick={() => setNavOpen(true)} aria-label={tr("القائمة")} aria-expanded={safeNavOpen} className="p-2.5 rounded-lg hover:bg-[var(--media-overlay)]" data-testid="admin-menu-btn"><Menu className="w-5 h-5" /></button>
+                <button type="button" onClick={() => setNavOpen(true)} aria-label={tr("القائمة")} aria-expanded={safeNavOpen} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-[var(--media-overlay)]" data-testid="admin-menu-btn"><Menu className="w-5 h-5" /></button>
                 <Shield className="w-5 h-5 text-[var(--lime)]" />
-                <span className="font-arabic font-bold text-sm">{tr("لوحة التحكم")}</span>
+                <h1 className="font-arabic font-bold text-sm">{tr("لوحة التحكم")}</h1>
                 <span className="text-[var(--on-media)] text-xs font-arabic-body truncate">{current?.label}</span>
                 <span className="ms-auto">{countrySelect}</span>
             </div>
@@ -256,7 +256,7 @@ export default function AdminPage() {
                         <div className="font-arabic font-black leading-tight">{tr("لوحة التحكم")}</div>
                         <div className="text-[12px] text-[var(--on-media)] font-arabic-body truncate">{role === "moderator" ? tr("إشراف على المحتوى والبلاغات في دولتك") : tr("إدارة كاملة لمنصة شاري")}</div>
                     </div>
-                    <button type="button" onClick={() => setNavOpen(false)} aria-label={tr("إغلاق")} className="lg:hidden ms-auto p-2.5 rounded-lg hover:bg-[var(--media-overlay)]"><X className="w-4 h-4" /></button>
+                    <button type="button" onClick={() => setNavOpen(false)} aria-label={tr("إغلاق")} className="lg:hidden ms-auto flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-[var(--media-overlay)]"><X className="w-4 h-4" /></button>
                 </div>
                 <div className="px-3 pt-3">
                     <button type="button" data-testid="admin-palette-open" onClick={() => setPaletteOpen(true)} className="w-full flex items-center gap-2 px-3 min-h-[48px] rounded-xl bg-[var(--media-overlay)] hover:bg-[var(--media-overlay)] text-[var(--on-media)] text-[14px] font-arabic font-bold">
@@ -291,7 +291,7 @@ export default function AdminPage() {
                                         <button type="button" data-testid={`admin-tab-${tb.key}`} onClick={() => openTab(tb.key)} className={`flex-1 flex items-center gap-2.5 px-3 py-2 rounded-xl font-arabic font-bold text-[14px] transition ${safeTab === tb.key ? "bg-[var(--lime)] text-[var(--brand-black)]" : "text-[var(--on-media)] hover:bg-[var(--media-overlay)] hover:text-[var(--on-media)]"}`}>
                                             <tb.icon className="w-4 h-4 shrink-0" /> <span className="truncate">{tb.label}</span>
                                         </button>
-                                        <button type="button" aria-label={tr("المفضلة")} aria-pressed={safeFavorites.includes(tb.key)} data-testid={`admin-star-${tb.key}`} onClick={() => toggleFav(tb.key)} className={`p-2 rounded-lg ${safeFavorites.includes(tb.key) ? "text-[var(--lime)]" : "text-[var(--on-media)] hover:text-[var(--on-media)]"}`}><Star className="w-4 h-4" fill={safeFavorites.includes(tb.key) ? "currentColor" : "none"} /></button>
+                                        <button type="button" aria-label={tr("المفضلة")} aria-pressed={safeFavorites.includes(tb.key)} data-testid={`admin-star-${tb.key}`} onClick={() => toggleFav(tb.key)} className={`flex min-h-11 min-w-11 items-center justify-center rounded-lg ${safeFavorites.includes(tb.key) ? "text-[var(--lime)]" : "text-[var(--on-media)] hover:text-[var(--on-media)]"}`}><Star className="w-4 h-4" fill={safeFavorites.includes(tb.key) ? "currentColor" : "none"} /></button>
                                     </div>
                                 ))}
                             </div>
@@ -308,12 +308,12 @@ export default function AdminPage() {
             <main className="lg:ps-72">
                 <div className="hidden lg:flex items-center gap-3 px-8 py-5">
                     <LayoutDashboard className="w-5 h-5 text-[var(--accent-text)]" />
-                    <h1 className="font-arabic font-black text-xl text-[var(--text)]">{current?.label}</h1>
+                    <p className="font-arabic font-black text-xl text-[var(--text)]">{current?.label}</p>
                     {showCountrySelect && <span className="text-xs font-arabic-body text-[var(--text-muted)]">{`${tr("النطاق")}: ${safeAdminCountry}`}</span>}
                     <button type="button" data-testid="admin-palette-open-desktop" onClick={() => setPaletteOpen(true)} className="ms-auto flex items-center gap-2 px-3 min-h-[48px] rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm font-arabic font-bold text-[var(--text-muted)]"><SearchIcon className="w-4 h-4" />{tr("بحث سريع")}<span className="text-[12px] font-latin bg-[var(--surface-elevated)] rounded px-1.5 py-0.5">Ctrl+K</span></button>
                     <span>{countrySelect}</span>
                 </div>
-                <div className="px-3 sm:px-6 lg:px-8 pb-24 max-w-[1400px] mx-auto w-full">
+                <div className="px-3 sm:px-6 lg:px-8 pb-6 max-w-[1400px] mx-auto w-full">
                 <Suspense fallback={<div className="py-16 text-center text-sm font-arabic-body text-[var(--text-muted)]" aria-busy="true">…</div>}>
                 {safeTab === "overview" && <OverviewPanel country={safeAdminCountry} onOpenReports={() => openTab("reports")} />}
                 {safeTab === "stats" && <StatsPanel />}

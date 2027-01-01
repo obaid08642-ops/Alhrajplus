@@ -101,8 +101,8 @@ export function FavoritesScreen({ navigation }) {
   }) => <ListingCard listing={item} />, []);
   if (!user) return (<View testID="favorites-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 16, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-    <TouchableOpacity testID="favorites-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goLogin(navigation, "Favorites")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
-      <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+    <TouchableOpacity testID="favorites-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goLogin(navigation, "Favorites")} style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
+      <Text style={{ color: palette.onPrimary, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
     </TouchableOpacity>
   </View>);
   return <SafeAreaView testID="favorites-screen" style={[styles.wrap, { backgroundColor: palette.bg }]}>
@@ -158,8 +158,8 @@ export function WatchlistScreen({ navigation }) {
   };
   if (!user) return (<View testID="watchlist-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 16, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-    <TouchableOpacity testID="watchlist-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goLogin(navigation, "Watchlist")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
-      <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+    <TouchableOpacity testID="watchlist-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goLogin(navigation, "Watchlist")} style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
+      <Text style={{ color: palette.onPrimary, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
     </TouchableOpacity>
   </View>);
   return <SafeAreaView testID="watchlist-screen" style={[styles.wrap, { backgroundColor: palette.bg }]}>
@@ -284,8 +284,8 @@ export function MyListingsScreen({
         </View>, [reconfirmDue, load, listingAction, busyId, palette, t, mineView, navigation]);
   if (!user) return (<View testID="my-listings-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 16, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-    <TouchableOpacity testID="my-listings-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goLogin(navigation, "MyListings")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
-      <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+    <TouchableOpacity testID="my-listings-guest-login-btn" accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goLogin(navigation, "MyListings")} style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
+      <Text style={{ color: palette.onPrimary, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
     </TouchableOpacity>
   </View>);
   return <SafeAreaView testID="my-listings-screen" style={[styles.wrap, { backgroundColor: palette.bg }]}>
@@ -402,7 +402,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     fontWeight: "900",
     color: palette.text,
     padding: 16,
-    textAlign: "right"
+    textAlign: "auto"
   },
   titleRow: {
     flexDirection: "row",
@@ -452,12 +452,12 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     fontSize: 18,
     fontWeight: "900",
     color: palette.text,
-    textAlign: "right"
+    textAlign: "auto"
   },
   heroSub: {
     fontSize: 12,
     color: palette.textMuted,
-    textAlign: "right"
+    textAlign: "auto"
   },
   dealBadge: {
     position: "absolute",
@@ -469,7 +469,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     borderRadius: 999
   },
   dealBadgeText: {
-    color: palette.onMedia,
+    color: palette.onDanger,
     fontSize: 12,
     fontWeight: "900"
   },
@@ -486,7 +486,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     backgroundColor: palette.primaryTintBg
   },
   actionText: {
-    color: palette.primary,
+    color: palette.primaryText,
     fontWeight: "900",
     fontSize: 12
   }

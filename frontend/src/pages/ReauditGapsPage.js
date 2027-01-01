@@ -348,7 +348,7 @@ export default function ReauditGapsPage({ embedded = false } = {}) {
     const Wrapper = embedded ? "div" : "main";
     const Heading = embedded ? "h2" : "h1";
     return (
-        <Wrapper className={embedded ? "space-y-4" : "max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-24 space-y-4"}>
+        <Wrapper className={embedded ? "space-y-4" : "max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-6 space-y-4"}>
             <Heading className="font-arabic font-black text-xl text-[var(--text)]">{tr("أدوات البائع والبحث")}</Heading>
             {!embedded && (
                 <nav data-testid="seller-hub-tabs" className="flex gap-2" aria-label={tr("لوحة البائع وأدواته")}>

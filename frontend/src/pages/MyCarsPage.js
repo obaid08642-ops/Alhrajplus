@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Car, Plus, BellRing, Share2, Tag, Trash2, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { carInsights } from "@/lib/carInsights";
+import { Skeleton } from "@/components/ui";
 
 /**
  * Phase 5 slice 5A (web): «ملف سيارتي» — my cars, timeline records, // i18n-data: tr()/t() key, translated in dictionary
@@ -385,7 +386,7 @@ export default function MyCarsPage() {
     // Guest gate (defect-hunt 2026-12-31): mobile already gates this
     // screen; web showed the add-car form to guests and every submit
     // failed, next to a load error and an empty-state message.
-    if (authLoading) return <main className="max-w-3xl mx-auto p-4 py-20 text-center text-[var(--text-muted)] font-arabic-body" role="status">{tr("جارٍ التحميل...")}</main>;
+    if (authLoading) return <main className="max-w-3xl mx-auto px-3 sm:px-6 py-6" role="status" aria-label={tr("جارٍ التحميل...")} data-testid="my-cars-skeleton"><Skeleton variant="list" lines={4} /></main>;
     if (!user) return (
         <main className="max-w-xl mx-auto px-4 py-16 text-center font-arabic-body" data-testid="my-cars-guest">
             <Car className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" />

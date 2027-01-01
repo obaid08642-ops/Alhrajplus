@@ -759,7 +759,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     justifyContent: "center",
     gap: 6,
   },
-  bidBtnText: { color: palette.onMedia, fontSize: 14, fontWeight: "700" },
+  bidBtnText: { color: palette.onPrimary, fontSize: 14, fontWeight: "700" },
   secondaryBtn: {
     borderWidth: 1,
     borderColor: field(safeColors, "border"),
