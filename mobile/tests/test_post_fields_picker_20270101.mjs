@@ -99,13 +99,13 @@ assert(tax.includes('setField(field, recOf(o).key, "picker")'),
   "picker rows emit picker source");
 assert(tax.includes('"typing")'), "text inputs emit typing source");
 assert(post.includes("wizardStep") && post.includes("POST_STEP_KEYS"),
-  "8-step wizard present");
+  "6-step wizard present");
 assert(post.includes('testID="post-next-btn"')
   && post.includes('testID="post-back-btn"')
   && post.includes('testID="post-progress"'),
   "wizard back/continue/progress rendered");
-assert(post.includes('stepPart={wizardStep === 2 ? "identity"'),
-  "taxonomy partitioned identity/specs/price, no duplication");
+assert(post.includes('stepPart={wizardStep === 2 ? "details"'),
+  "taxonomy partitioned details/price, no duplication");
 assert(!post.includes('onAdvance(nextPostingSection("spec"'),
   "picker choice never jumps wizard steps");
 
@@ -130,7 +130,7 @@ assert(primitives.includes("options.length > 8"),
 console.log("post-fields picker mobile: all assertions passed");
 
 assert.deepEqual(logic.POST_STEP_KEYS,
-  ["photos", "category", "identity", "specs", "price", "location",
+  ["photos", "category", "details", "price_location",
    "description", "review"]);
 assert.equal(logic.stepPartForField({ key: "brand" }), "identity");
 assert.equal(logic.stepPartForField({ key: "year" }), "identity");

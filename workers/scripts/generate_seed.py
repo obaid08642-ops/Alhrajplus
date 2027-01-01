@@ -118,7 +118,8 @@ def field_schema(field, country, taxonomy):
         out["options"] = [taxonomy.ar_label(o, country) for o in visible]
         out["options_ar"] = list(out["options"])
     for key in ("catalog", "subcategories", "visible_when", "min", "max",
-                "placeholder", "prominence", "group", "order"):
+                "placeholder", "prominence", "group", "order",
+                "derive_from", "suggest_from"):
         if field.get(key) is not None:
             out[key] = field[key]
     if field.get("variants"):

@@ -977,12 +977,12 @@ async function createShareRoute(
   const shareRow = await loadListing(
     actor.db, actor.user.country_code, id);
   const cc = actor.user.country_code.toLowerCase();
-  const key = shareRow?.slug ?? id;
+  const key = id; // SPA listing route is id-keyed singular
   return jsonNoStore({
     share: publicShare(share),
-    url: `/${cc}/listings/${encodeURIComponent(key)}` +
+    url: `/${cc}/listing/${encodeURIComponent(key)}` +
       `?share=${share.id}`,
-    canonical_url: `/${cc}/listings/${encodeURIComponent(key)}`,
+    canonical_url: `/${cc}/listing/${encodeURIComponent(key)}`,
   });
 }
 

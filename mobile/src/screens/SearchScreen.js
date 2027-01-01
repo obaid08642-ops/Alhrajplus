@@ -6,8 +6,8 @@ import { View, Text, TextInput, FlatList, TouchableOpacity, Pressable, StyleShee
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Search, X, ChevronLeft, ChevronRight, SlidersHorizontal, Check, MapPin, Bookmark, LayoutGrid, List } from "lucide-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { EmptyState, ErrorState, ListingCardSkeleton, useReducedMotion } from "../components/ui";
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { EmptyState, ErrorState, ListingCardSkeleton } from "../components/ui";
+import Animated from "react-native-reanimated";
 import api from "../api";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
@@ -24,7 +24,6 @@ import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUni
 import { columnsForWidth, cardWidthFor } from "../responsive";
 import { zeroResultActionsMobile } from "../searchRecovery";
 import { cleanFacets, conditionLabelAr, facetCategoryTarget, CONDITION_VALUES } from "../searchFacets";
-import useRotatingPlaceholder from "../useRotatingPlaceholder";
 import { reportGuestSearchEvent } from "../routeParity";
 import { createPendingAction, PENDING_ACTION_KEY } from "../guestGate";
 import { savePublicSnapshot, loadPublicSnapshot, snapshotAgeLabel } from "../publicSnapshot";
@@ -159,27 +158,12 @@ export default function SearchScreen({
   // Search expand: focusing collapses the filter button so the
   // field takes the full header width; blur restores it. Reduced
   // motion sets the width instantly.
-  const searchReduced = useReducedMotion();
-  const filterWidth = useSharedValue(52);
-  useEffect(() => {
-      filterWidth.value = searchReduced
-          ? (searchFocused ? 0 : 52)
-          : withTiming(searchFocused ? 0 : 52, { duration: 280 });
-  }, [searchFocused, searchReduced, filterWidth]);
-  const filterAnimStyle = useAnimatedStyle(() => ({
-      width: filterWidth.value,
-      opacity: filterWidth.value / 52,
-      overflow: "hidden",
-  }));
-  // Rotating example placeholder: only while empty + unfocused;
-  // reduced motion freezes it (hook handles AccessibilityInfo).
-  const searchPlaceholder = useRotatingPlaceholder([
-    t("ابحث عن موبايل..."),
-    t("ابحث عن سيارة..."),
-    t("ابحث عن عقار..."),
-    t("ابحث عن وظيفة..."),
-    t("ابحث عن أثاث..."),
-  ], !q && !searchFocused);
+  // Filters entry stays put while typing: collapsing it on focus
+  // shifted the whole header (flicker) and hid the entry point.
+  const filterAnimStyle = { width: 52 };
+  // Static placeholder (owner report 2027-01-01): rotating hints
+  // read as flicker/pulse while typing. One stable label.
+  const searchPlaceholder = t("ابحث عن أي شيء...");
   const [suggestions, setSuggestions] = useState([]);
   // Web parity: recent search history (TopBar /search/history).
   const [history, setHistory] = useState([]);
@@ -288,9 +272,7 @@ export default function SearchScreen({
       try {
         const res = await api.get("/search/suggest", { params: { q: textOf(q, 200), limit: 8 } }); const data = recOf(res).data;
         if (seq === suggSeqRef.current) setSuggestions(arrOf(Array.isArray(data) ? data : recOf(data).items).slice(0, 20));
-      } catch (_) {
-        if (seq === suggSeqRef.current) setSuggestions([]);
-      }
+      } catch (_) { /* keep previous suggestions; no flicker */ }
     }, 220);
     return () => debounceRef.current && clearTimeout(debounceRef.current);
   }, [q]);
@@ -608,7 +590,7 @@ export default function SearchScreen({
                             <X size={18} color={palette.textMuted} />
                         </TouchableOpacity> : null}
                 </View>
-                <Animated.View style={filterAnimStyle} pointerEvents={searchFocused ? "none" : "auto"}>
+                <Animated.View style={filterAnimStyle} pointerEvents="auto">
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("الفلاتر")} accessibilityState={{ expanded: filtersOpen }} onPress={() => setFiltersOpen(true)} style={[s.filterBtn, activeFiltersCount > 0 && s.filterBtnActive]} testID="search-filters-btn">
                     <SlidersHorizontal size={22} color={activeFiltersCount > 0 ? palette.onPrimary : palette.text} />
                     {activeFiltersCount > 0 && <View style={s.filterBadge}><Text style={s.filterBadgeText}>{activeFiltersCount}</Text></View>}
@@ -779,7 +761,7 @@ export default function SearchScreen({
 
             {snapshotAge !== null && results.length > 0 && <Text testID="search-snapshot-age" style={{ paddingHorizontal: 14, paddingTop: 8, fontSize: 14, fontWeight: "700", color: palette.textMuted }}>{snapshotAgeLabel(snapshotAge, t)}</Text>}
             {/* Results */}
-            {loading ? <View testID="search-loading-skeleton" style={{ paddingHorizontal: 14, paddingTop: 12, gap: 12 }}>{[0,1,2].map((i) => <ListingCardSkeleton key={i} />)}</View> : searchError && results.length === 0 ? <View testID="search-error-state"><ErrorState title={searchError} retryLabel={t("إعادة المحاولة")} onRetry={() => runSearch()} /></View> : results.length === 0 && q && !searchError ? <View style={s.empty}>
+            {loading && results.length === 0 ? <View testID="search-loading-skeleton" style={{ paddingHorizontal: 14, paddingTop: 12, gap: 12 }}>{[0,1,2].map((i) => <ListingCardSkeleton key={i} />)}</View> : searchError && results.length === 0 ? <View testID="search-error-state"><ErrorState title={searchError} retryLabel={t("إعادة المحاولة")} onRetry={() => runSearch()} /></View> : results.length === 0 && q && !searchError ? <View style={s.empty}>
                     <Search size={48} color={palette.textMuted} style={{
         opacity: 0.5
       }} />
