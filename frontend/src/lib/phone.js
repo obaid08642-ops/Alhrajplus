@@ -167,7 +167,25 @@ export function normalizePhone(raw, countryCode = "") {
     // Step 3: detect whether digits ALREADY start with a known dial code.
     let detectedDial = "";
     let local = digits;
-    for (const dc of DIAL_CODES) {
+    // An explicit market country wins for numbers written without
+    // an international prefix: an Egyptian mobile typed without
+    // its trunk 0 ("1006979399") starts with the US dial code "1"
+    // and was normalized to a wrong +1 number. Only a leading
+    // +/00 (already stripped above, so re-check the cleaned raw)
+    // or the country's own dial code overrides the market.
+    const explicitDc = (() => {
+        const cc = typeof countryCode === "string"
+            ? countryCode.trim().toUpperCase() : "";
+        return /^[A-Z]{2}$/.test(cc) ? COUNTRY_DIAL[cc] : undefined;
+    })();
+    const hadIntlPrefix = cleaned.trimStart().startsWith("+")
+        || digitsOnly(cleaned).startsWith("00");
+    if (explicitDc && !hadIntlPrefix
+        && !digits.startsWith(explicitDc)) {
+        detectedDial = explicitDc;
+        local = digits;
+    }
+    for (const dc of detectedDial ? [] : DIAL_CODES) {
         if (digits.startsWith(dc)) {
             // Heuristic: rest must be 6-12 digits (real phone numbers)
             const rest = digits.slice(dc.length);

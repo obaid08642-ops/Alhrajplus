@@ -13,6 +13,7 @@ import { landingFromEndpoint as rawLandingFromEndpoint } from "@/lib/intentFacts
 import { LISTINGS_PAGE_LIMIT, listingPageState as rawListingPageState, nextListingPageParams as rawNextListingPageParams, appendUniqueById as rawAppendUniqueById } from "@/lib/cursorPaging";
 import TaxonomyFilters, { cfParams as rawCfParams, cfFromSearchParams as rawCfFromSearchParams, pruneCfForCategory } from "@/components/TaxonomyFilters";
 import LocationPicker from "@/components/LocationPicker";
+import { majorToMinor as rawMajorToMinor } from "@/lib/currency";
 import FollowTargetButton from "@/components/FollowTargetButton";
 import {
     selectionLeaf as rawSelectionLeaf, selectionPathLabel as rawSelectionPathLabel, selectionNames as rawSelectionNames,
@@ -259,8 +260,20 @@ export default function CategoryPage() {
                 const minPrice = strictPrice(safeFilters.min_price);
                 const maxPrice = strictPrice(safeFilters.max_price);
                 // Browse contract is minor units; inputs are major.
-                if (minPrice) params.min_price = Math.round(Number(minPrice) * 100);
-                if (maxPrice) params.max_price = Math.round(Number(maxPrice) * 100);
+                // Country-aware exponent (KWD/BHD/OMR x1000) and an
+                // inverted range swaps instead of matching nothing.
+                const loMajor = minPrice && maxPrice
+                    ? Math.min(Number(minPrice), Number(maxPrice)) : Number(minPrice || 0);
+                const hiMajor = minPrice && maxPrice
+                    ? Math.max(Number(minPrice), Number(maxPrice)) : Number(maxPrice || 0);
+                if (minPrice) {
+                    const loMinor = rawMajorToMinor(loMajor, effectiveCountry) ?? Math.round(loMajor * 100);
+                    if (loMinor != null) params.min_price = loMinor;
+                }
+                if (maxPrice) {
+                    const hiMinor = rawMajorToMinor(hiMajor, effectiveCountry) ?? Math.round(hiMajor * 100);
+                    if (hiMinor != null) params.max_price = hiMinor;
+                }
                 params.sort = safeFilters.sort;
                 if (safeFilters.days) params.days = safeFilters.days;
                 Object.assign(params, cfParams(safeCfFilters));
