@@ -3398,4 +3398,9 @@ module.exports = {
     "السعر والموقع": "Prix et lieu",
     "العنوان والوصف": "Titre et description",
     "التواصل والنشر": "Contact et publication",
+  "إلغاء طلب حذف الحساب": "Annuler la demande de suppression du compte",
+  "تأكيد حذف الحساب": "Confirmer la suppression du compte",
+  "اضغط الزر لإلغاء طلب الحذف واستعادة حسابك.": "Appuyez sur le bouton pour annuler la demande de suppression et restaurer votre compte.",
+  "اضغط الزر لتأكيد حذف حسابك. يمكنك الإلغاء خلال 48 ساعة.": "Appuyez sur le bouton pour confirmer la suppression de votre compte. Vous pouvez annuler sous 48 heures.",
+  "تم استلام طلب حذف الحساب. يمكنك إلغاؤه خلال 48 ساعة.": "Votre demande de suppression de compte a été reçue. Vous pouvez l'annuler sous 48 heures.",
 };
