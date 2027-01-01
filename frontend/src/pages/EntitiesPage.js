@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import api from "@/lib/api";
@@ -9,6 +9,8 @@ import ListingCard from "@/components/listings/ListingCard";
 import CityPicker from "@/components/CityPicker";
 import { ENTITY_KIND_LABELS } from "@/lib/freeGrowth";
 import { fill } from "@/lib/earnedCoins";
+import { resolvePageCountry } from "@/lib/countryCode";
+import { PageSEO } from "@/components/SEO";
 
 // S32b (U-082): free showroom/agency/store entities. No
 // subscription, no fee, no coins — creation, members and the
@@ -37,7 +39,7 @@ export function EntitiesPage() {
     const { user } = useAuth();
     const { country } = useCountry();
     const navigate = useNavigate();
-    const cc = country?.code || country?.country_code || "SA";
+    const cc = resolvePageCountry(country);
     const [items, setItems] = useState([]);
     const [mine, setMine] = useState({ owned: [], joined: [] });
     const [form, setForm] = useState({ kind: "showroom", name: "", city: "", description: "" });
@@ -45,13 +47,19 @@ export function EntitiesPage() {
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(false);
 
+    const loadSeq = useRef(0);
     const load = useCallback(async () => {
+        const seq = ++loadSeq.current;
+        if (!cc) { setLoading(true); return; }
         setLoading(true); setLoadError(false);
         try {
             const { data } = await api.get("/seller-entities", { params: { country_code: cc } });
+            if (seq !== loadSeq.current) return;
             setItems(Array.isArray(data?.items) ? data.items : []);
-        } catch (_) { setItems([]); setLoadError(true); }
-        finally { setLoading(false); }
+        } catch (_) {
+            if (seq !== loadSeq.current) return;
+            setItems([]); setLoadError(true);
+        } finally { if (seq === loadSeq.current) setLoading(false); }
         if (user) {
             try {
                 const { data } = await api.get("/seller-entities/mine", { params: { country_code: cc } });
@@ -88,6 +96,9 @@ export function EntitiesPage() {
     const inputCls = "w-full min-h-12 px-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] font-arabic-body text-sm";
     return (
         <main className="max-w-6xl mx-auto px-4 py-6" data-testid="entities-page">
+            <PageSEO path="/entities"
+                title={tr("المعارض والوكالات والمتاجر")}
+                description={tr("معارض ووكالات ومتاجر مجانية في دولتك على شاري — أنشئ كيانك مجانًا دون اشتراك أو رسوم.")} />
             <h1 className="text-2xl font-arabic font-black text-[var(--text)]">
                 {tr("المعارض والوكالات — مجانًا")}
             </h1>
@@ -164,7 +175,7 @@ export function EntityPage() {
     const { entityId } = useParams();
     const { user } = useAuth();
     const { country } = useCountry();
-    const cc = country?.code || country?.country_code || "SA";
+    const cc = resolvePageCountry(country);
     const [entity, setEntity] = useState(null);
     const [error, setError] = useState(false);
     const [inviteId, setInviteId] = useState("");
@@ -231,6 +242,9 @@ export function EntityPage() {
 
     return (
         <main className="max-w-6xl mx-auto px-4 py-6" data-testid="entity-page">
+            <PageSEO path={`/entity/${encodeURIComponent(entity.slug || entity.id)}`}
+                title={entity.name}
+                description={entity.description || tr("معرض أو وكالة أو متجر مجاني على شاري.")} />
             <span className="text-[12px] font-arabic font-bold rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] px-2 py-0.5 text-[var(--text)]">
                 {tr(ENTITY_KIND_LABELS[entity.kind] || entity.kind)} · {tr("مجاني بلا اشتراك")}
             </span>

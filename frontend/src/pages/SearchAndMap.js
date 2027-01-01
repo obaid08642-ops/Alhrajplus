@@ -1,5 +1,6 @@
 import { currencyLabelFor as rawCurrencyLabelFor, majorToMinor as rawMajorToMinor } from "../lib/currency";
-import { cleanMapPins, countryCenter, isTimeoutError, mapParams } from "@/lib/reelsMap";
+import { cleanMapPins, countryCenter, isTimeoutError, mapParams, MAP_BOTTOM_RESERVE } from "@/lib/reelsMap";
+import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { Link, useSearchParams as rawUseSearchParams } from "react-router-dom";
 import api from "@/lib/api";
@@ -20,7 +21,7 @@ import { SearchablePicker } from "@/components/TaxonomyFields";
 import { LISTINGS_PAGE_LIMIT, listingPageState as rawListingPageState, nextListingPageParams as rawNextListingPageParams, appendUniqueById as rawAppendUniqueById } from "@/lib/cursorPaging";
 import { cleanFacets, conditionLabelAr, facetCategoryTarget, CONDITION_VALUES } from "@/lib/searchFacets";
 import { zeroResultRecovery as rawZeroResultRecovery, normalizeRecentSearches as rawNormalizeRecentSearches, pushRecentSearch as rawPushRecentSearch } from "@/lib/searchRecovery";
-import { Search as SearchIcon, Mic, Loader2, BellPlus, LayoutGrid, List, X, SlidersHorizontal } from "lucide-react";
+import { Search as SearchIcon, Mic, Loader2, BellPlus, LayoutGrid, List, X, SlidersHorizontal, LocateFixed, MapPin } from "lucide-react";
 import { BottomSheet, Chip, EmptyState, ErrorState, ListingCardSkeleton } from "@/components/ui";
 import { toast } from "sonner";
 
@@ -127,10 +128,22 @@ export function SearchPage() {
     const lastSearchParamsRef = useRef(null);
     const searchSeqRef = useRef(0);
     const [voiceActive, setVoiceActive] = useState(false);
+    const voiceRef = useRef(null);
+    // Header search is hidden on this page (single field), so the
+    // page field carries the suggestions the header used to show.
+    const [suggestions, setSuggestions] = useState([]);
+    const [showSugg, setShowSugg] = useState(false);
+    const suggSeqRef = useRef(0);
+    // Skeleton only before the first settled load; afterwards the
+    // previous results stay on screen while typing (no flicker).
+    const [hasLoaded, setHasLoaded] = useState(false);
     const [voiceMessage, setVoiceMessage] = useState("");
     const [searchError, setSearchError] = useState("");
     const [didYouMean, setDidYouMean] = useState("");
     const [retryNonce, setRetryNonce] = useState(0);
+    const [selectedId, setSelectedId] = useState("");
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const cardStripRef = useRef(null);
     const [saveBusy, setSaveBusy] = useState(false);
     const [showFilters, setShowFilters] = useState(false);
     const [total, setTotal] = useState(null);
@@ -206,6 +219,28 @@ export function SearchPage() {
         try { setRecentSearches(normalizeRecentSearches(window.localStorage.getItem(recentKey))); }
         catch (_) { setRecentSearches([]); }
     }, [recentKey]);
+    useEffect(() => {
+        const query = safeQ.trim();
+        const seq = ++suggSeqRef.current;
+        if (query.length < 2) { setSuggestions([]); return undefined; }
+        // Keep the previous list visible while fetching: clearing it
+        // on every keystroke made the dropdown flicker/pulse.
+        const timer = setTimeout(async () => {
+            try {
+                const { data } = await api.get("/search/suggest", { params: { q: query, limit: 8 } });
+                if (seq !== suggSeqRef.current) return;
+                const rows = itemsOf(data);
+                const seen = new Set(); const out = [];
+                for (const row of rows) {
+                    const text = safeStr(isObj(row) ? (row.query ?? row.text) : row, 200).trim();
+                    if (text && !seen.has(text)) { seen.add(text); out.push(text); }
+                    if (out.length >= 8) break;
+                }
+                setSuggestions(out);
+            } catch (_) { /* keep previous suggestions; search itself still runs */ }
+        }, 220);
+        return () => clearTimeout(timer);
+    }, [safeQ]);
     const rememberSearch = useCallback((value) => {
         if (!safeStr(value, 200).trim()) return;
         setRecentSearches((prev) => {
@@ -313,6 +348,7 @@ export function SearchPage() {
                 setFuzzy(isObj(data) && data.fuzzy === true);
                 setDidYouMean(isObj(data) ? safeStr(data.did_you_mean, 200) : "");
                 setSearchError("");
+                setHasLoaded(true);
                 // Log a search event so the smart-notif worker can re-engage the user
                 // if they bounce. Fire-and-forget; ignore errors for guests / aborts.
                 if (safeQ.trim().length >= 2) {
@@ -340,6 +376,7 @@ export function SearchPage() {
                 if (seq === searchSeqRef.current &&
                     !(err && (err.name === "CanceledError" || err.code === "ERR_CANCELED"))) {
                     setSearchError(tr("تعذر تحميل النتائج. تحقق من الاتصال وحاول مرة أخرى."));
+                    setHasLoaded(true);
                 }
             } finally { if (seq === searchSeqRef.current) setLoading(false); }
         }, 300);
@@ -520,12 +557,15 @@ export function SearchPage() {
         setQ(query);
     };
 
+    useEffect(() => () => { try { voiceRef.current?.stop?.(); } catch (_) {} }, []);
     const startVoice = () => {
-        if (!voiceSearchEnabled) return;
+        if (!voiceSearchEnabled || voiceRef.current) return;
         const SR = typeof window !== "undefined" ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
         if (!SR) { setVoiceMessage(tr("المتصفح لا يدعم البحث الصوتي")); return; }
         const locale = { ar: "ar-SA", en: "en-US", ur: "ur-PK", hi: "hi-IN", bn: "bn-BD", fr: "fr-FR" }[safeLang(lang)] || "ar-SA";
-        const r = new SR();
+        let r;
+        try { r = new SR(); } catch (_) { setVoiceMessage(tr("تعذر تشغيل الميكروفون")); return; }
+        voiceRef.current = r;
         r.lang = locale;
         r.continuous = false;
         r.interimResults = false;
@@ -533,21 +573,36 @@ export function SearchPage() {
         setVoiceActive(true);
         r.onresult = (e) => { try { updateQueryFromAssist(e && e.results && e.results[0] && e.results[0][0] && e.results[0][0].transcript); } catch (_) {} };
         r.onerror = () => setVoiceMessage(tr("تعذر التعرف على الصوت. حاول مرة أخرى."));
-        r.onend = () => setVoiceActive(false);
-        r.start();
+        r.onend = () => { voiceRef.current = null; setVoiceActive(false); };
+        try { r.start(); } catch (_) { voiceRef.current = null; setVoiceActive(false); setVoiceMessage(tr("تعذر تشغيل الميكروفون")); }
     };
 
     return (
-        <div className="max-w-7xl mx-auto px-[14px] sm:px-6 py-4 pb-28">
+        <div className="max-w-7xl mx-auto px-[14px] sm:px-6 py-3 pb-6 lg:pb-10">
             {/* Only the search row sticks (competitor pattern): recent
                 searches, filter pills and active chips scroll away so
                 results get the screen instead of a tall sticky card. */}
             <div data-testid="search-sticky-bar" className="bg-[var(--surface)] rounded-[20px] p-3.5 border border-[var(--border)] mb-4 shadow-sm">
-                <div className="flex items-center min-h-[52px] bg-[var(--surface)] rounded-full px-4 border-2 border-[var(--border-strong)] focus-within:border-[var(--primary-strong)] sticky z-30 shadow-sm" style={{ top: "calc(var(--safe-top) + 72px)" }}>
+                <div className="relative">
+                <div className="flex items-center min-h-[52px] bg-[var(--surface)] rounded-full px-4 border-2 border-[var(--border-strong)] focus-within:border-[var(--primary-strong)] shadow-sm">
                     <SearchIcon className="w-4 h-4 text-[var(--text-muted)]" />
-                    <input type="search" enterKeyHint="search" aria-label={t("search_placeholder")} data-testid="search-page-input" value={safeQ} onChange={(e) => setQ(safeStr(e.target.value, 200))} onKeyDown={(e) => e.key === "Enter" && setRetryNonce((n) => n + 1)} placeholder={t("search_placeholder")} className="bg-transparent flex-1 min-w-0 mx-3 outline-none text-sm text-[var(--text)] font-arabic-body" />
+                    <input type="search" enterKeyHint="search" aria-label={t("search_placeholder")} data-testid="search-page-input" value={safeQ} onChange={(e) => setQ(safeStr(e.target.value, 200))} onFocus={() => setShowSugg(true)} onBlur={() => setTimeout(() => setShowSugg(false), 150)} onKeyDown={(e) => { if (e.key === "Enter") { setShowSugg(false); setRetryNonce((n) => n + 1); } if (e.key === "Escape") setShowSugg(false); }} placeholder={t("search_placeholder")} className="bg-transparent flex-1 min-w-0 mx-3 outline-none text-[16px] text-[var(--text)] font-arabic-body" />
                     {safeQ && <button type="button" data-testid="search-clear-btn" className="me-1 min-w-11 min-h-11 -my-1 rounded-full text-[var(--text-muted)] hover:bg-[var(--danger)]/10 hover:text-[var(--danger)] flex items-center justify-center" onClick={() => setQ("")} aria-label={tr("حذف البحث")}><X className="w-4 h-4" /></button>}
-                    {voiceSearchEnabled && <button type="button" data-testid="voice-search-btn-page" onClick={startVoice} className={`me-2 p-2 -my-1 text-[var(--text-muted)] hover:text-[var(--primary-text)] ${voiceActive ? "animate-pulse text-[var(--danger)]" : ""}`} title={tr("البحث الصوتي")} aria-label={tr("البحث الصوتي")}><Mic className="w-4 h-4" /></button>}
+                    {voiceSearchEnabled && <button type="button" data-testid="voice-search-btn-page" onClick={startVoice} className={`me-2 p-2 -my-1 text-[var(--text-muted)] hover:text-[var(--primary-text)] ${voiceActive ? "text-[var(--danger)] ring-2 ring-[var(--danger)]/40 rounded-full" : ""}`} title={tr("البحث الصوتي")} aria-label={tr("البحث الصوتي")}><Mic className="w-4 h-4" /></button>}
+                </div>
+                {showSugg && suggestions.length > 0 && (
+                    <div data-testid="search-page-suggestions" className="absolute inset-x-0 top-full z-40 mt-2 max-h-[50vh] overflow-y-auto rounded-[20px] border border-[var(--border)] bg-[var(--surface)] py-2 shadow-2xl">
+                        {suggestions.map((sug, i) => (
+                            <button key={sug} type="button" data-testid={`search-page-suggest-${i}`}
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => { setQ(sug); setShowSugg(false); }}
+                                className="flex min-h-11 w-full items-center gap-2 truncate px-4 py-2 text-start text-sm text-[var(--text)] font-arabic-body hover:bg-[var(--primary-tint-bg)]">
+                                <SearchIcon className="w-4 h-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                                <span className="truncate">{sug}</span>
+                            </button>
+                        ))}
+                    </div>
+                )}
                 </div>
                 {safeVoiceMessage && <p className="mt-2 text-xs text-[var(--text-muted)] font-arabic-body">{safeVoiceMessage}</p>}
                 {!safeQ && safeRecentSearches.length > 0 && (
@@ -559,7 +614,7 @@ export function SearchPage() {
                     </div>
                 )}
                 {/* Filter pills */}
-                <div className="mt-3 flex flex-wrap gap-2 items-center">
+                <div className="mt-3 flex flex-nowrap gap-2 items-center overflow-x-auto pb-1 -mx-1 px-1 [scrollbar-width:none] [&>*]:shrink-0">
                     <Link data-testid="search-map-link" to={`/map?${new URLSearchParams({ ...(safeQ ? { q: safeQ } : {}), ...(safeCategoryKey ? { category: safeCategoryKey } : {}), ...(safeSubcategoryKey ? { sub: safeSubcategoryKey } : {}) }).toString()}`} className="min-h-11 inline-flex items-center px-4 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[14px] font-bold font-arabic text-[var(--text)]">{tr("عرض على الخريطة")}</Link>
                     <button type="button" data-testid="toggle-filters-btn" aria-haspopup="dialog" aria-expanded={showFilters} onClick={() => setShowFilters(true)} className="min-h-11 px-4 rounded-full bg-[var(--primary)] text-[var(--on-primary)] text-[14px] font-bold font-arabic inline-flex items-center gap-1.5"><SlidersHorizontal className="w-4 h-4" />{tr("الفلاتر")}</button>
                     <button type="button" data-testid="save-search-btn" onClick={saveCurrentSearch} disabled={saveBusy} className="min-h-11 px-4 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[14px] font-bold font-arabic text-[var(--text)] disabled:opacity-50 inline-flex items-center gap-1.5">
@@ -768,7 +823,7 @@ export function SearchPage() {
                     </div>
             </BottomSheet>
 
-            <h2 data-testid="search-results-count" className="font-heading font-bold text-[20px] text-[var(--text)] mb-3">{safeQ ? `${tr("نتائج:")} "${safeQ}"` : tr("كل الإعلانات")} <span className="text-sm text-[var(--text-muted)]">({total != null ? total.toLocaleString(lang === "ar" ? "ar-EG" : "en-US") : `${safeResults.length.toLocaleString(lang === "ar" ? "ar-EG" : "en-US")}${safeHasMore ? "+" : ""}`} {tr("نتيجة")})</span></h2>
+            <h2 data-testid="search-results-count" className="font-heading font-bold text-[20px] text-[var(--text)] mb-3">{safeQ ? `${tr("نتائج:")} "${safeQ}"` : tr("كل الإعلانات")} {safeLoading && hasLoaded && <Loader2 data-testid="search-refreshing" className="inline-block w-4 h-4 ms-2 animate-spin text-[var(--text-muted)]" aria-hidden="true" />} <span className="text-sm text-[var(--text-muted)]">({total != null ? total.toLocaleString(lang === "ar" ? "ar-EG" : "en-US") : `${safeResults.length.toLocaleString(lang === "ar" ? "ar-EG" : "en-US")}${safeHasMore ? "+" : ""}`} {tr("نتيجة")})</span></h2>
 
             {safeFuzzy && safeQ && safeResults.length > 0 && (
                 <div data-testid="fuzzy-match-banner" className="mb-3 px-4 py-2.5 bg-[var(--accent)]/10 border border-[var(--accent)]/30 rounded-2xl text-sm text-[var(--text)] font-arabic-body flex flex-wrap items-center gap-2">
@@ -783,7 +838,7 @@ export function SearchPage() {
                 </div>
             )}
 
-            {safeLoading ? (
+            {safeLoading && !hasLoaded && safeResults.length === 0 ? (
                 <div data-testid="search-loading-skeleton" role="status" aria-busy="true" aria-label={t("loading")} className={viewMode === "list" ? "grid grid-cols-1 gap-3" : "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"}>
                     {Array.from({ length: 10 }).map((_, i) => <ListingCardSkeleton key={i} />)}
                 </div>
@@ -792,7 +847,7 @@ export function SearchPage() {
                     <ErrorState title={tr("تعذر تحميل النتائج. تحقق من الاتصال وحاول مرة أخرى.")} retryLabel={tr("إعادة المحاولة")} onRetry={() => setRetryNonce((n) => n + 1)} />
                 </div>
             ) : safeResults.length === 0 && !searchError ? (
-                <div data-testid="zero-result-recovery" className="bg-[var(--surface)] rounded-[20px] p-6 text-center border border-[var(--border)]"><EmptyState icon="search" title={t("no_results")} />
+                <div data-testid="zero-result-recovery" className="bg-[var(--surface)] rounded-[20px] px-5 py-2 pb-6 text-center border border-[var(--border)]"><EmptyState icon="search" title={t("no_results")} style={{ padding: "20px 12px 4px" }} />
                     <p className="mt-2 text-sm text-[var(--text-muted)] font-arabic-body">{tr("جرّب توسيع البحث أو فعّل تنبيهًا ليصلك جديد الإعلانات المطابقة")}</p>
                     <div className="mt-5 flex flex-wrap justify-center gap-2">
                         {zeroResultRecovery({ query: safeQ, filters: { days: safeDaysValue, minPrice: safeMinPrice, maxPrice: safeMaxPrice, categoryKey: safeCategoryKey, subcategoryKey: safeSubcategoryKey, sellerType: safeSellerType, verifiedOnly: verifiedOnly === true || phoneVerifiedOnly === true || confirmedDealsOnly === true, minTrust: safeMinTrust, hasRealPrice: hasRealPrice === true, photoOnly: photoOnly === true, hasVideo: hasVideo === true, minRating: safeMinRating, locationFilter: safeLocationFilter, cfFilters: safeCfFilters } }).map((action) => {
@@ -943,69 +998,183 @@ export function MapPage() {
         ? tr("توجد إعلانات نشطة لكن بلا إحداثيات بعد")
         : tr("لا توجد إعلانات بإحداثيات مطابقة في هذه المنطقة");
 
+    const selectedItem = safeItems.find((it) => it.id === selectedId) || null;
+    const activeFilterCount = [cityId, minPrice, maxPrice, radiusKm > 0 ? "r" : ""]
+        .filter(Boolean).length;
+    const selectPin = (it) => {
+        setSelectedId(it.id);
+        const strip = cardStripRef.current;
+        const card = strip && strip.querySelector(`[data-map-card="${it.id}"]`);
+        if (card) card.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+    };
+
+    // Uber/Careem shape: the map owns the viewport between the top
+    // bar and a hard bottom boundary above the floating bottom bar
+    // (MAP_BOTTOM_RESERVE on mobile, where the bar exists; a plain
+    // margin on desktop). Search + category chips float fixed over
+    // the map and the map pans underneath them; secondary filters
+    // live in one clean sheet; listings ride in a bottom card strip.
+    // Nothing scrolls under the bottom bar.
     return (
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 pb-24">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <h1 className="font-arabic font-bold text-xl sm:text-2xl text-[var(--text)]">{tr("الإعلانات على الخريطة")} <span className="text-sm text-[var(--text-muted)]">({safeItems.length})</span></h1>
-                <div className="flex flex-wrap items-center gap-2">
-                    <input aria-label={tr("بحث في الخريطة...")} data-testid="map-search-input" value={safeQuery} onChange={(e) => setQuery(safeStr(e.target.value, 200))} placeholder={tr("بحث في الخريطة...")} className="min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[14px] font-arabic outline-none focus:border-[var(--primary-strong)]" />
-                    <select aria-label={tr("الفئة")} data-testid="map-category-filter" value={safeId(categoryId) || ""} onChange={(e) => setCategoryId(safeId(e.target.value) || "")} className="min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[14px] font-arabic">
-                        <option value="">{tr("كل الفئات")}</option>
-                        {safeMapCategories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </select>
-                    <select aria-label={tr("المدينة")} data-testid="map-city-filter" value={safeId(cityId) || ""} onChange={(e) => setCityId(safeId(e.target.value) || "")} className="min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[14px] font-arabic">
-                        <option value="">{tr("كل المدن")}</option>
-                        {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </select>
-                    <input aria-label={tr("أدنى سعر")} data-testid="map-min-price" type="number" inputMode="numeric" min="0" value={minPrice} onChange={(e) => setMinPrice(e.target.value.slice(0, 12))} placeholder={tr("أدنى سعر")} className="w-24 min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[14px] font-arabic outline-none" />
-                    <input aria-label={tr("أعلى سعر")} data-testid="map-max-price" type="number" inputMode="numeric" min="0" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value.slice(0, 12))} placeholder={tr("أعلى سعر")} className="w-24 min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[14px] font-arabic outline-none" />
-                    <select aria-label={tr("نطاق المسافة")} data-testid="map-radius-filter" value={radiusKm} onChange={(e) => setRadiusKm(Number(e.target.value) || 0)} className="min-h-11 bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-4 text-[14px] font-arabic">
-                        <option value={0}>{tr("كل المسافات")}</option>
-                        {[5, 10, 25, 50, 100].map((km) => <option key={km} value={km}>{km} {tr("كم")}</option>)}
-                    </select>
-                    <button type="button" data-testid="map-locate-btn" onClick={locate} className="min-h-11 bg-[var(--primary)] text-[var(--on-primary)] rounded-full px-4 font-bold text-[14px] flex items-center gap-1.5 font-arabic">
-                        {tr("موقعي الحالي")}
-                    </button>
-                </div>
-            </div>
-            {coverage && (
-                <p className="text-[12px] text-[var(--text-muted)] font-arabic-body mb-2" data-testid="map-coverage">
-                    {tr("إعلانات بإحداثيات")}: {safeInt(coverage.with_coordinates)} / {safeInt(coverage.active_listings)}
-                    {coverage.coverage_pct != null ? ` (${coverage.coverage_pct}%)` : ""}
-                </p>
-            )}
-            <div className="relative h-[70dvh] rounded-[20px] overflow-hidden border border-[var(--border)]">
-                {loading && <div className="absolute z-[1000] m-3 rounded-full bg-[var(--surface)]/90 px-3 py-2 text-xs font-arabic shadow" role="status">{tr("جاري تحميل الخريطة...")}</div>}
-                {safeLoadError && (
-                    <div className="absolute z-[1000] left-1/2 -translate-x-1/2 mt-3 rounded-xl bg-[var(--danger)]/10 text-[var(--danger)] px-3 py-2 text-xs font-arabic shadow flex items-center gap-2" role="alert" data-testid="map-error">
-                        <span>{safeLoadError}</span>
-                        <button type="button" data-testid="map-retry-btn" onClick={() => setRetryNonce((n) => n + 1)} className="font-bold underline">{tr("إعادة المحاولة")}</button>
-                    </div>
-                )}
-                {!loading && !safeLoadError && safeItems.length === 0 && <div className="absolute z-[1000] left-1/2 -translate-x-1/2 mt-3 rounded-xl bg-[var(--surface)]/95 px-3 py-2 text-xs font-arabic shadow" data-testid="map-empty">{emptyText}</div>}
-                <Suspense fallback={<div className="w-full h-full" aria-busy="true" />}>
+        <div data-testid="map-page"
+            className="relative mx-auto w-full max-w-[1600px] px-3 sm:px-4 pt-3 overflow-hidden"
+            style={{
+                height: "calc(100dvh - 124px - env(safe-area-inset-top, 0px))",
+                paddingBottom: `calc(${MAP_BOTTOM_RESERVE}px + env(safe-area-inset-bottom, 0px))`,
+            }}>
+            <style>{`@media (min-width:1024px){[data-testid="map-page"]{height:calc(100dvh - 68px - env(safe-area-inset-top, 0px))!important;padding-bottom:16px!important}}`}</style>
+            <h1 className="sr-only">{tr("الإعلانات على الخريطة")}</h1>
+            <div className="relative h-full w-full overflow-hidden rounded-[28px] border border-[var(--border)] shadow-sm" data-testid="map-frame">
+                <Suspense fallback={<div className="w-full h-full bg-[var(--surface-elevated)]" aria-busy="true" />}>
                     <MapCanvas items={safeItems} myPos={safeMyPos} center={mapCenter} zoom={mapZoom} tiles={tiles}
+                        selectedId={selectedId} onPinSelect={selectPin}
                         onBoundsChange={(b) => setBounds((prev) => {
                             const key = (x) => x ? [x.min_lat, x.max_lat, x.min_lng, x.max_lng].map((v) => Number(v).toFixed(4)).join(",") : "";
                             return key(prev) === key(b) ? prev : b;
                         })} />
                 </Suspense>
-            </div>
-            {safeItems.length > 0 && (
-                <ul className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2" data-testid="map-pin-list">
-                    {safeItems.slice(0, 30).map((it) => (
-                        <li key={it.id}>
-                            <Link to={`/listing/${encodeURIComponent(it.id)}`} className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-arabic">
-                                <span className="truncate text-[var(--text)]">{it.title}</span>
-                                <span className="shrink-0 font-bold text-[var(--primary-text)]">
-                                    {it.price != null && it.price > 0 ? `${it.price.toLocaleString()} ${it.currency_code}` : ""}
-                                    {it.distance_km != null ? ` · ${it.distance_km} ${tr("كم")}` : ""}
+
+                {/* Fixed search pill + filters button (map pans under) */}
+                <div className="absolute inset-x-3 top-3 z-[1000] flex items-center gap-2 sm:inset-x-4 sm:top-4">
+                    <label className="flex min-h-[52px] flex-1 items-center gap-2.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/95 px-4 shadow-lg backdrop-blur">
+                        <SearchIcon className="h-5 w-5 shrink-0 text-[var(--primary-text)]" aria-hidden="true" />
+                        <input aria-label={tr("بحث في الخريطة...")} data-testid="map-search-input" value={safeQuery}
+                            onChange={(e) => setQuery(safeStr(e.target.value, 200))}
+                            placeholder={tr("بحث في الخريطة...")}
+                            className="min-w-0 flex-1 bg-transparent text-[15px] font-arabic text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]" />
+                        {safeQuery && (
+                            <button type="button" aria-label={tr("مسح")} data-testid="map-search-clear"
+                                onClick={() => setQuery("")}
+                                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-elevated)] text-[var(--text-muted)]">
+                                <X className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                        )}
+                    </label>
+                    <button type="button" data-testid="map-filters-btn" aria-expanded={filtersOpen}
+                        aria-label={tr("الفلاتر")} onClick={() => setFiltersOpen((o) => !o)}
+                        className="relative flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)]/95 text-[var(--text)] shadow-lg backdrop-blur">
+                        <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
+                        {activeFilterCount > 0 && (
+                            <span className="absolute -top-1 -end-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[11px] font-black text-[var(--on-primary)]">{activeFilterCount}</span>
+                        )}
+                    </button>
+                </div>
+
+                {/* Category chips row, fixed under the search pill */}
+                <div className="absolute inset-x-0 top-[76px] z-[1000] sm:top-[84px]">
+                    <div className="flex gap-2 overflow-x-auto px-3 pb-1 sm:px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                        role="listbox" aria-label={tr("الفئة")} data-testid="map-category-chips">
+                        <button type="button" role="option" aria-selected={!categoryId}
+                            data-testid="map-category-all" onClick={() => setCategoryId("")}
+                            className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-[13px] font-bold font-arabic shadow-md backdrop-blur border ${!categoryId ? "bg-[var(--brand-black)] text-[var(--on-media)] border-transparent" : "bg-[var(--surface)]/95 text-[var(--text)] border-[var(--border)]"}`}>
+                            {tr("كل الفئات")}
+                        </button>
+                        {safeMapCategories.map((c) => (
+                            <button key={c.id} type="button" role="option"
+                                aria-selected={categoryId === c.id}
+                                data-testid={`map-category-${c.key}`} onClick={() => setCategoryId(c.id)}
+                                className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-bold font-arabic shadow-md backdrop-blur border ${categoryId === c.id ? "bg-[var(--brand-black)] text-[var(--on-media)] border-transparent" : "bg-[var(--surface)]/95 text-[var(--text)] border-[var(--border)]"}`}>
+                                <PremiumCategoryIcon categoryKey={c.key} size={17} />
+                                {c.name}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                {/* Clean secondary filters sheet */}
+                {filtersOpen && (
+                    <div className="absolute inset-x-3 top-[132px] z-[1001] rounded-[24px] border border-[var(--border)] bg-[var(--surface)]/97 p-4 shadow-2xl backdrop-blur sm:inset-x-auto sm:start-4 sm:w-[380px]"
+                        data-testid="map-filters-sheet">
+                        <div className="mb-3 flex items-center justify-between">
+                            <span className="font-arabic text-[15px] font-black text-[var(--text)]">{tr("الفلاتر")}</span>
+                            <button type="button" data-testid="map-filters-clear"
+                                onClick={() => { setCityId(""); setMinPrice(""); setMaxPrice(""); setRadiusKm(0); }}
+                                className="min-h-9 rounded-full px-3 text-[13px] font-bold font-arabic text-[var(--primary-text)]">
+                                {tr("مسح كل الفلاتر")}
+                            </button>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2.5">
+                            <select aria-label={tr("المدينة")} data-testid="map-city-filter" value={safeId(cityId) || ""} onChange={(e) => setCityId(safeId(e.target.value) || "")} className="col-span-2 min-h-12 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 text-[14px] font-arabic text-[var(--text)]">
+                                <option value="">{tr("كل المدن")}</option>
+                                {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                            </select>
+                            <input aria-label={tr("أدنى سعر")} data-testid="map-min-price" type="number" inputMode="numeric" min="0" value={minPrice} onChange={(e) => setMinPrice(e.target.value.slice(0, 12))} placeholder={tr("أدنى سعر")} className="min-h-12 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 text-[14px] font-arabic text-[var(--text)] outline-none" />
+                            <input aria-label={tr("أعلى سعر")} data-testid="map-max-price" type="number" inputMode="numeric" min="0" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value.slice(0, 12))} placeholder={tr("أعلى سعر")} className="min-h-12 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 text-[14px] font-arabic text-[var(--text)] outline-none" />
+                            <select aria-label={tr("نطاق المسافة")} data-testid="map-radius-filter" value={radiusKm} onChange={(e) => setRadiusKm(Number(e.target.value) || 0)} className="col-span-2 min-h-12 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 text-[14px] font-arabic text-[var(--text)]">
+                                <option value={0}>{tr("كل المسافات")}</option>
+                                {[5, 10, 25, 50, 100].map((km) => <option key={km} value={km}>{km} {tr("كم")}</option>)}
+                            </select>
+                        </div>
+                        <button type="button" data-testid="map-filters-apply" onClick={() => setFiltersOpen(false)}
+                            className="mt-3.5 min-h-12 w-full rounded-full bg-[var(--primary)] font-arabic text-[15px] font-black text-[var(--on-primary)]">
+                            {tr("عرض النتائج")} ({safeItems.length})
+                        </button>
+                    </div>
+                )}
+
+                {/* Locate + count, above the card strip */}
+                <button type="button" data-testid="map-locate-btn" onClick={locate}
+                    aria-label={tr("موقعي الحالي")}
+                    className="absolute end-3 bottom-[132px] z-[1000] flex h-[52px] w-[52px] items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)]/95 text-[var(--primary-text)] shadow-lg backdrop-blur sm:end-4">
+                    <LocateFixed className="h-6 w-6" aria-hidden="true" />
+                </button>
+                <span data-testid="map-count"
+                    className="absolute start-3 bottom-[132px] z-[1000] rounded-full bg-[var(--brand-black)]/85 px-3.5 py-2 text-[12px] font-black font-arabic text-[var(--on-media)] shadow-lg backdrop-blur sm:start-4">
+                    {safeItems.length} {tr("إعلان على الخريطة")}
+                </span>
+                {coverage && (
+                    <span className="sr-only" data-testid="map-coverage">
+                        {tr("إعلانات بإحداثيات")}: {safeInt(coverage.with_coordinates)} / {safeInt(coverage.active_listings)}
+                    </span>
+                )}
+
+                {loading && <div className="absolute z-[1002] start-1/2 top-[132px] -translate-x-1/2 rtl:translate-x-1/2 rounded-full bg-[var(--surface)]/95 px-4 py-2 text-xs font-arabic shadow-lg" role="status">{tr("جاري تحميل الخريطة...")}</div>}
+                {safeLoadError && (
+                    <div className="absolute z-[1002] start-1/2 top-[132px] -translate-x-1/2 rtl:translate-x-1/2 flex items-center gap-2 rounded-full bg-[var(--danger)] px-4 py-2.5 text-xs font-bold font-arabic text-[var(--on-danger)] shadow-lg" role="alert" data-testid="map-error">
+                        <span>{safeLoadError}</span>
+                        <button type="button" data-testid="map-retry-btn" onClick={() => setRetryNonce((n) => n + 1)} className="font-black underline">{tr("إعادة المحاولة")}</button>
+                    </div>
+                )}
+                {!loading && !safeLoadError && safeItems.length === 0 && (
+                    <div className="absolute z-[1002] start-1/2 top-[132px] -translate-x-1/2 rtl:translate-x-1/2 whitespace-nowrap rounded-full bg-[var(--surface)]/95 px-4 py-2.5 text-xs font-bold font-arabic text-[var(--text)] shadow-lg" data-testid="map-empty">{emptyText}</div>
+                )}
+
+                {/* Bottom listing card strip (selected pin syncs here) */}
+                {safeItems.length > 0 && (
+                    <div ref={cardStripRef} data-testid="map-pin-list"
+                        className="absolute inset-x-0 bottom-3 z-[1000] flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-3 pb-1 sm:px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                        {safeItems.slice(0, 30).map((it) => (
+                            <Link key={it.id} to={`/listing/${encodeURIComponent(it.id)}`}
+                                data-map-card={it.id} data-testid={`map-card-${it.id}`}
+                                onClick={() => setSelectedId(it.id)}
+                                aria-current={selectedItem && selectedItem.id === it.id ? "true" : undefined}
+                                className={`flex w-[272px] shrink-0 snap-center items-stretch gap-3 overflow-hidden rounded-[22px] border bg-[var(--surface)]/97 p-2.5 shadow-xl backdrop-blur ${selectedId === it.id ? "border-[var(--primary)] ring-2 ring-[var(--primary)]/40" : "border-[var(--border)]"}`}>
+                                {it.image ? (
+                                    <img src={it.image} alt="" loading="lazy"
+                                        className="h-[76px] w-[76px] shrink-0 rounded-2xl object-cover" />
+                                ) : (
+                                    <span className="flex h-[76px] w-[76px] shrink-0 items-center justify-center rounded-2xl bg-[var(--primary-tint-bg)] text-[var(--primary-text)]">
+                                        <PremiumCategoryIcon categoryKey={it.category} size={34} />
+                                    </span>
+                                )}
+                                <span className="flex min-w-0 flex-1 flex-col justify-center gap-1 py-0.5">
+                                    {it.is_demo ? (
+                                        <span className="w-fit rounded-full bg-[var(--warning)] px-2 py-0.5 text-[10px] font-black font-arabic text-[var(--on-warning)]">{tr("عيّنة للعرض — ليست للبيع")}</span>
+                                    ) : null}
+                                    <span className="truncate text-[14px] font-bold font-arabic text-[var(--text)]">{it.title}</span>
+                                    <span className="text-[15px] font-black text-[var(--primary-text)]">
+                                        {it.price != null && it.price > 0 ? `${it.price.toLocaleString()} ${it.currency_code}` : tr("السعر عند التواصل")}
+                                    </span>
+                                    <span className="flex items-center gap-1 truncate text-[12px] font-arabic text-[var(--text-muted)]">
+                                        <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                        {[it.city, it.distance_km != null ? `${it.distance_km} ${tr("كم")}` : ""].filter(Boolean).join(" · ")}
+                                    </span>
                                 </span>
                             </Link>
-                        </li>
-                    ))}
-                </ul>
-            )}
+                        ))}
+                    </div>
+                )}
+            </div>
         </div>
     );
 }

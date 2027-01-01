@@ -13,13 +13,14 @@ import {
   normalizeLedger, normalizeReferral, purposeLabelKey,
 } from "@/lib/earnedCoins";
 import AnimatedNumber, { animatedNumberLocales } from "@/components/ui/AnimatedNumber";
+import SessionUnknownCard from "@/components/account/SessionUnknownCard";
 
 // Earned-only coins + referral page (NOT a wallet): balance, ledger,
 // invite link/code, referral counts and the exact server-defined
 // reward. Coins are earned only by inviting others and spent only on
 // upgrading the owner's own listings — no purchase/top-up/payment UI.
 export default function CoinsPage() {
-  const { user } = useAuth();
+  const { user, sessionState } = useAuth();
   const { lang } = useI18n();
   const locale = { ar: "ar-SA", en: "en-US", fr: "fr-FR", ur: "ur-PK", hi: "hi-IN", bn: "bn-BD" }[lang] || "en-US";
   const num = (v) => Number(v || 0).toLocaleString(locale);
@@ -74,6 +75,18 @@ export default function CoinsPage() {
 
   useEffect(() => { load(); }, [load]);
 
+  // Tri-state session: checking/unknown is NOT a guest. Rendering the
+  // sign-in invitation while /auth/me is still resolving (or failed
+  // offline) flashes guest UI at signed-in users.
+  if (!user && sessionState === "unknown") return <SessionUnknownCard />;
+  if (!user && sessionState === "checking") {
+    return (
+      <div className="max-w-md mx-auto px-4 py-10 text-center" data-testid="coins-session-loading"
+        role="status" aria-label={tr("جاري التحميل...")}>
+        <Loader2 className="w-10 h-10 mx-auto animate-spin text-[var(--text-muted)]" />
+      </div>
+    );
+  }
   if (!user) {
     return (
       <div className="max-w-md mx-auto px-4 py-10 text-center" data-testid="coins-guest">

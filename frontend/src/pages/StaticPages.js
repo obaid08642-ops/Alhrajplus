@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, ChevronLeft, Bell, Globe, Shield, FileText, Info, Mail, HelpCircle, Lock, Trash2, Moon } from "lucide-react";
+import { ChevronLeft, Bell, Globe, Shield, FileText, Info, Mail, HelpCircle, Lock, Trash2, Moon } from "lucide-react";
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useTheme as rawUseTheme } from "@/contexts/ThemeContext";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
@@ -296,9 +296,10 @@ export function SettingsPage() {
     ];
 
     return (
-        <div className="max-w-3xl mx-auto px-3 sm:px-6 py-4 pb-24">
+        <div className="max-w-3xl mx-auto px-3 sm:px-6 py-4 pb-8">
+            {/* No own back link: the global BackBar renders above
+                (duplicate 20px target removed, audit 2027-01-01). */}
             <div className="flex items-center gap-2 mb-5">
-                <Link to="/profile" aria-label={tr("العودة")} className="text-[var(--text-muted)]"><ArrowLeft className="w-5 h-5 rtl:rotate-180" /></Link>
                 <h1 className="font-arabic font-black text-2xl text-[var(--text)]">{tr("الإعدادات")}</h1>
             </div>
 
@@ -400,9 +401,8 @@ export function SettingsPage() {
 export function StaticPage({ title, path, description, children }) {
     const safeTitle = safeStr(title, 300);
     return (
-        <div className="max-w-3xl mx-auto px-3 sm:px-6 py-4 pb-24">
+        <div className="max-w-3xl mx-auto px-3 sm:px-6 py-4 pb-8">
             {path && <PageSEO title={safeTitle} description={safeStr(description, 300)} path={path} />}
-            <Link to="/" className="text-sm text-[var(--text-muted)] hover:text-[var(--primary-text)] font-arabic-body inline-flex items-center gap-1 mb-3"><ArrowLeft className="w-4 h-4" />{tr(" العودة")}</Link>
             <h1 className="font-arabic font-black text-2xl sm:text-3xl text-[var(--text)] mb-5">{safeTitle}</h1>
             <div className="bg-[var(--surface)] rounded-3xl p-6 border border-[var(--border)] font-arabic-body text-sm text-[var(--text)] leading-relaxed space-y-4">
                 {children}

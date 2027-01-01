@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
+import SessionUnknownCard from "@/components/account/SessionUnknownCard";
 import { tr } from "@/contexts/I18nContext";
 import {
     AppealBlock, ReconfirmPrompt, useDateFmt,
@@ -206,7 +207,7 @@ export default function SellerDashboardPage() {
         }, 350);
         return () => clearTimeout(t);
     }, []);
-    const { user, loading } = useAuth();
+    const { user, loading, sessionState } = useAuth();
     const nav = useNavigate();
     const fmt = useDateFmt();
     const [data, setData] = useState(null);
@@ -220,8 +221,8 @@ export default function SellerDashboardPage() {
     const cc = safeCountry(user?.country_code);
 
     useEffect(() => {
-        if (!loading && !user) nav(`/login?returnTo=${encodeURIComponent("/seller-dashboard")}`);
-    }, [loading, user, nav]);
+        if (!loading && !user && sessionState === "guest") nav(`/login?returnTo=${encodeURIComponent("/seller-dashboard")}`);
+    }, [loading, user, sessionState, nav]);
 
     const load = useCallback(async () => {
         if (!user) return;
@@ -258,6 +259,8 @@ export default function SellerDashboardPage() {
     const lists = data?.action_lists || {};
     const buckets = ["active", "pending", "paused", "sold", "expired", "rejected", "other"]
         .filter((b) => Number(listings[b] || 0) > 0 || b === "active");
+
+    if (!user && sessionState === "unknown") return <SessionUnknownCard />;
 
     return (
         <main className="max-w-6xl mx-auto px-3 sm:px-6 py-5 pb-28" data-testid="seller-dashboard">

@@ -1041,25 +1041,41 @@ export default function ListingDetail() {
                             <button type="button" data-testid="share-btn" onClick={async () => {
                                 if (!claimAction("share")) return;
                                 const origin = typeof window !== "undefined" && window.location ? safeUrl(window.location.origin) : "";
-                                // S17 canonical share URL: /{cc}/listings/{slug}
-                                // from the server share-pack (country + slug),
-                                // never the bare /listing/{id} form when the
-                                // canonical parts are known.
+                                // Canonical share URL is the SINGULAR
+                                // /{cc}/listing/{id}: the plural
+                                // /{cc}/listings/{slug} form matches no
+                                // SPA route and no Worker section, so
+                                // every shared link returned 404 for humans,
+                                // and the SPA listing API is id-keyed.
+                                // Server share-pack URLs are normalized
+                                // to the same form below.
                                 const cc = safeCountry(listing.country_code).toLowerCase();
-                                const slug = safeKey(listing.slug);
-                                let url = cc && slug
-                                    ? `${origin}/${cc}/listings/${slug}`
+                                let url = cc
+                                    ? `${origin}/${cc}/listing/${listing.id}`
                                     : (origin ? `${origin}/listing/${listing.id}` : `/listing/${listing.id}`);
+                                const normalizeShareUrl = (raw) => {
+                                    if (!raw || !origin) return "";
+                                    try {
+                                        const parsed = new URL(raw, origin);
+                                        if (parsed.origin !== origin) return "";
+                                        if (/^\/(?:[a-z][a-z]\/)?listings?\/[^/]+$/.test(parsed.pathname)) {
+                                            parsed.pathname = cc
+                                                ? `/${cc}/listing/${listing.id}`
+                                                : `/listing/${listing.id}`;
+                                        }
+                                        return parsed.href;
+                                    } catch (_) { return ""; }
+                                };
                                 try {
                                     const pack = await api.get(`/listings/${listing.id}/share-pack`, { params: listing.country_code ? { country_code: listing.country_code } : {} });
-                                    const packUrl = safeUrl(isObj(pack.data) ? (pack.data.canonical_url || pack.data.url) : "");
-                                    if (packUrl && origin) { const parsed = new URL(packUrl, origin); if (parsed.origin === origin) url = parsed.href; }
+                                    const packUrl = normalizeShareUrl(safeUrl(isObj(pack.data) ? (pack.data.canonical_url || pack.data.url) : ""));
+                                    if (packUrl) url = packUrl;
                                 } catch (_) { /* canonical fallback above stands */ }
                                 try {
                                     const clientShareId = (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : "") || `share_${Date.now()}_${Math.random().toString(36).slice(2)}`;
                                     const { data } = await api.post(`/listings/${listing.id}/shares`, { client_share_id: clientShareId, channel: typeof navigator !== "undefined" && navigator.share ? "native" : "copy" });
-                                    const sharedUrl = safeUrl(isObj(data) ? (data.canonical_url || data.url) : "");
-                                    if (sharedUrl && origin) { const parsed = new URL(sharedUrl, origin); if (parsed.origin === origin && /\/[a-z]{2}\/listings\//.test(parsed.pathname)) url = parsed.href; }
+                                    const sharedUrl = normalizeShareUrl(safeUrl(isObj(data) ? (data.canonical_url || data.url) : ""));
+                                    if (sharedUrl) url = sharedUrl;
                                     const shareId = safeId(isObj(data?.share) ? data.share.id : "");
                                     if (shareId && origin) { const parsed = new URL(url, origin); parsed.searchParams.set("share", shareId); url = parsed.href; }
                                 } catch (_) { /* Guests keep the canonical public link; no reward is claimed. */ }
@@ -1216,7 +1232,7 @@ export default function ListingDetail() {
                                 <Suspense fallback={<div className="w-full h-full" aria-busy="true" />}>
                                     <MapCanvas singlePin scrollWheelZoom={false}
                                         center={[listing.lat, listing.lng]} zoom={14}
-                                        items={[{ id: listing.id, title: listing.title, lat: listing.lat, lng: listing.lng, price: listing.price, currency_code: listing.currency_code || listing.currency, city: listing.city }]} />
+                                        items={[{ id: listing.id, title: listing.title, lat: listing.lat, lng: listing.lng, price: listing.price, currency_code: listing.currency_code || listing.currency, city: listing.city, category: listing.category, is_demo: listing.is_demo }]} />
                                 </Suspense>
                             </div>
                         </div>

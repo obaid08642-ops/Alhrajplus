@@ -1,7 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import api from "@/lib/api";
 import { useI18n } from "@/contexts/I18nContext";
-import { useCountry } from "@/contexts/CountryContext";
+import { COUNTRIES, useCountry } from "@/contexts/CountryContext";
 import { Icon } from "../components/ui";
 
 /**
@@ -47,13 +47,19 @@ export default function VerifySellerPage() {
     const [error, setError] = useState("");
     const busyRef = useRef(false);
     const seqRef = useRef(0);
+    const current = COUNTRIES.find((c) => c.code === safeCountry(country));
+    // A verdict belongs to the exact number+country checked: editing
+    // the number or switching browsing country must not leave the old
+    // result attached to the new input.
+    useEffect(() => { seqRef.current += 1; busyRef.current = false; setBusy(false); setResult(null); setError(""); },
+        [phone, country]);
 
     const check = async (e) => {
         try { e?.preventDefault?.(); } catch (_) {}
         const fallback = t("تعذر تحميل البيانات");
         if (busyRef.current) return;
         const clean = cleanPhone(phone);
-        if (!clean) { setResult(null); setError(fallback); return; }
+        if (!clean) { setResult(null); setError(t("أدخل رقم جوال صحيحًا")); return; }
         busyRef.current = true;
         const seq = ++seqRef.current;
         setBusy(true); setError(""); setResult(null);
@@ -79,9 +85,9 @@ export default function VerifySellerPage() {
 
             <form onSubmit={check} className="bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-4 sm:p-6 space-y-3">
                 <input
-                    aria-label={t("رقم الجوال")} required dir="ltr" inputMode="tel" value={phone}
+                    aria-label={t("رقم الجوال")} required dir="ltr" type="tel" inputMode="tel" value={phone}
                     maxLength={32} autoComplete="tel" onChange={(e) => setPhone(typeof e?.target?.value === "string" ? e.target.value.slice(0, 32) : "")}
-                    placeholder="+9665xxxxxxxx"
+                    placeholder={current ? `${current.dial}xxxxxxxxx` : "+xxxxxxxxxxxx"}
                     className="field text-left"
                 />
                 <button type="submit" disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 font-arabic font-bold disabled:opacity-50">
@@ -89,7 +95,7 @@ export default function VerifySellerPage() {
                 </button>
             </form>
 
-            {error && <div className="mt-4 p-3 rounded-xl bg-[var(--danger-bg)] bg-[var(--danger)]/30 text-[var(--danger)] text-sm font-arabic-body">{error}</div>}
+            {error && <div className="mt-4 p-3 rounded-xl bg-[var(--danger-bg)] text-[var(--danger)] text-sm font-arabic-body">{error}</div>}
 
             {result && (result.found ? (
                 <div data-testid="verify-result-found" className="mt-5 rounded-3xl border border-[var(--success)]/40 bg-[var(--success)]/10 p-5">
@@ -99,7 +105,7 @@ export default function VerifySellerPage() {
                     </div>
                     <div className="mt-3 text-sm text-[var(--text-muted)] font-arabic-body flex flex-wrap gap-x-4 gap-y-1">
                         {result.member_since && <span>{t("عضو منذ")} {result.member_since}</span>}
-                        {result.country_code && <span>{result.country_code}</span>}
+                        {result.country_code && <span>{COUNTRIES.find((c) => c.code === result.country_code)?.name_ar || result.country_code}</span>}
                     </div>
                 </div>
             ) : (

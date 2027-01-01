@@ -591,28 +591,87 @@ h1, h2, h3 { text-wrap: balance; }
     }
 }
 
-/* Floating bottom bar (batch 2): surface at 82% + blur 16, radius 30,
-   soft shadow. Without backdrop-filter support the surface is solid
-   (brief fallback) so labels never sit on busy content. */
+/* Floating bottom bar (batch 2 + liquid-glass audit 2027-01-01):
+   true gloss — surface at 78% over blur 24 + saturation, a specular
+   sheen across the top half and a bright rim, so content visibly
+   refracts through the bar instead of a flat translucent fill.
+   78% is the readability floor: below it the inactive label
+   (#5F5F66) drops under ~4:1 over a black photo. Without
+   backdrop-filter support the surface is solid (brief fallback)
+   so labels never sit on busy content. */
 .shaary-bottom-bar {
     background: var(--surface);
     border: 1px solid color-mix(in srgb, var(--surface) 55%, var(--border-strong));
     border-radius: 30px;
-    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--surface) 72%, transparent),
-        inset 0 -1px 0 color-mix(in srgb, var(--brand-black) 7%, transparent),
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--surface) 88%, transparent),
+        inset 0 -1px 0 color-mix(in srgb, var(--brand-black) 9%, transparent),
+        inset 1px 0 0 color-mix(in srgb, var(--surface) 40%, transparent),
+        inset -1px 0 0 color-mix(in srgb, var(--surface) 40%, transparent),
         var(--shadow-raised);
+    transition: height 280ms cubic-bezier(0.32, 0.72, 0, 1);
 }
-@supports ((backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px))) {
+.shaary-bottom-bar::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit;
+    pointer-events: none; z-index: 0;
+    background: linear-gradient(180deg,
+        color-mix(in srgb, var(--surface) 34%, transparent) 0%,
+        color-mix(in srgb, var(--surface) 10%, transparent) 42%,
+        transparent 68%);
+}
+@supports ((backdrop-filter: blur(24px)) or (-webkit-backdrop-filter: blur(24px))) {
     .shaary-bottom-bar {
-        background: color-mix(in srgb, var(--surface) 82%, transparent);
-        -webkit-backdrop-filter: blur(16px) saturate(1.45);
-        backdrop-filter: blur(16px) saturate(1.45);
+        background: color-mix(in srgb, var(--surface) 78%, transparent);
+        -webkit-backdrop-filter: blur(24px) saturate(1.6) brightness(1.04);
+        backdrop-filter: blur(24px) saturate(1.6) brightness(1.04);
     }
+    .dark .shaary-bottom-bar {
+        background: color-mix(in srgb, var(--surface) 82%, transparent);
+    }
+}
+/* Shrink on scroll: compact bar keeps every target >=44px tall,
+   labels collapse, the add capsule scales down with it. Driven by
+   data-compact from BottomNav (hysteresis in chromeMotion.js);
+   never compacts under reduced motion (JS gate + rule below). */
+.shaary-bottom-bar[data-compact="true"] { height: 58px; }
+.shaary-nav-label {
+    transition: opacity 180ms ease, transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.shaary-bottom-bar[data-compact="true"] .shaary-nav-label {
+    opacity: 0; transform: translateY(4px) scale(0.92);
+    position: absolute; pointer-events: none;
+}
+.shaary-nav-icon { transition: transform 140ms cubic-bezier(0.34, 1.4, 0.64, 1); }
+a:active .shaary-nav-icon, button:active .shaary-nav-icon {
+    transform: scale(0.88, 1.08);
+}
+.shaary-post-capsule {
+    transition: transform 280ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.shaary-post-capsule[data-compact="true"] {
+    transform: translateX(-50%) translateY(7px) scale(0.88);
+}
+/* Bottom-sheet menu (long-press shortcuts): rises from the bar,
+   glass backdrop, thumb-reach rows. */
+@keyframes shaarySheetRise {
+    from { opacity: 0; transform: translateY(28px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.shaary-shortcut-sheet {
+    animation: shaarySheetRise 300ms cubic-bezier(0.32, 0.72, 0, 1) both;
+    transform-origin: bottom center;
+}
+/* Shrinking header title: brand row compacts once the page scrolls. */
+.shaary-topbar-brand { transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1); transform-origin: center; }
+header[data-scrolled="true"] .shaary-topbar-brand { transform: scale(0.88); }
+header[data-scrolled="true"] {
+    background: color-mix(in srgb, var(--bg) 86%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    backdrop-filter: blur(18px) saturate(1.4);
 }
 /* Readability wins over glass: users who ask the OS for less
    transparency / more contrast get the solid surface back. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-    .shaary-bottom-bar, .glass {
+    .shaary-bottom-bar, .glass, header[data-scrolled="true"] {
         background: var(--surface);
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
@@ -749,5 +808,9 @@ h1, h2, h3 { text-wrap: balance; }
     .shaary-switch:active .shaary-switch-knob,
     .shaary-chip:active:not(:disabled),
     .shaary-toggle-squash:active:not(:disabled) { transform: none; }
+    .shaary-bottom-bar, .shaary-nav-label, .shaary-nav-icon,
+    .shaary-post-capsule, .shaary-topbar-brand { transition: none; }
+    .shaary-shortcut-sheet { animation: none; }
+    a:active .shaary-nav-icon, button:active .shaary-nav-icon { transform: none; }
 }
 

@@ -144,6 +144,12 @@ export function filterFieldsFor(category, subcategory) {
         if (!isRecord(field) || !text(field.key, 64)) continue;
         const scopes = stringList(field.subcategories);
         if (sub && scopes.length && !scopes.includes(sub)) continue;
+        const vw = isRecord(field.visible_when) ? field.visible_when : null;
+        if (sub && vw) {
+            if (Array.isArray(vw.subcategory_in)
+                && !stringList(vw.subcategory_in).includes(sub)) continue;
+            if (stringList(vw.subcategory_not_in).includes(sub)) continue;
+        }
         if (!isFilterableField(field, catKey)) continue;
         const key = text(field.key, 64);
         byKey.set(key, byKey.has(key) ? mergeField(byKey.get(key), field) : field);

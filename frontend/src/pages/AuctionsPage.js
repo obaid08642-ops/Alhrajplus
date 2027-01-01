@@ -85,15 +85,17 @@ export default function AuctionsPage() {
     const openBidFor = safeId(searchParams.get("openBidFor"));
 
     useEffect(() => {
+        let cancelled = false;
         const params = { limit: 30 };
         if (country) params.country_code = country;
         setLoadError("");
         const failText = tr("تعذر تحميل المزادات. حاول مرة أخرى.");
         api.get("/auctions/active", { params })
-            .then((res) => { let cleaned = null; try { cleaned = cleanAuctionList(res?.data); } catch (_) { cleaned = null; }
+            .then((res) => { if (cancelled) return; let cleaned = null; try { cleaned = cleanAuctionList(res?.data); } catch (_) { cleaned = null; }
                 if (!cleaned) { setItems([]); setLoadError(failText); return; } setItems(cleaned); })
-            .catch(() => { setItems([]); setLoadError(failText); })
-            .finally(() => setLoading(false));
+            .catch(() => { if (!cancelled) { setItems([]); setLoadError(failText); } })
+            .finally(() => { if (!cancelled) setLoading(false); });
+        return () => { cancelled = true; };
     }, [country, refreshKey]);
 
     // Auto-open bid dialog if requested via query param + the listing is in
@@ -133,7 +135,7 @@ export default function AuctionsPage() {
             <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
                     <TrendingUp className="w-4 h-4 text-[var(--primary-text)]" />
-                    <h2 className="font-arabic font-bold text-base text-[var(--text)]">{tr("المزادات النشطة ")}<span className="text-[var(--text-muted)] text-xs">({items.length})</span></h2>
+                    <h2 className="font-arabic font-bold text-base text-[var(--text)]">{tr("المزادات النشطة ")}<span className="text-[var(--text-muted)] text-xs">({items.length >= 30 ? "30+" : items.length})</span></h2>
                 </div>
                 <Link to="/post" data-testid="auction-create-btn" className="inline-flex min-h-[44px] items-center gap-1.5 bg-[var(--primary)] text-[var(--primary-fg)] hover:bg-[var(--primary-hover)] rounded-full px-5 text-xs font-bold font-arabic">
                     <Plus className="w-4 h-4" /> {tr("أنشئ مزاد")}
@@ -170,6 +172,15 @@ export default function AuctionsPage() {
 function AuctionCard({ listing: rawListing, onBid }) {
     const listing = cleanAuction(rawListing) || { id: "", title: "", city: "", price: 0, bid_count: 0, images: [], top_bid: null, auction_end_at: "", custom_fields: {} };
     const top = listing.top_bid;
+    const endIso = listing.auction_end_at || listing.custom_fields?.end_time;
+    const [ended, setEnded] = useState(() => Boolean(endIso) && new Date(endIso).getTime() <= Date.now());
+    useEffect(() => {
+        if (!endIso) return undefined;
+        const ms = new Date(endIso).getTime() - Date.now();
+        if (ms <= 0) { setEnded(true); return undefined; }
+        const t = window.setTimeout(() => setEnded(true), Math.min(ms, 2147483647));
+        return () => window.clearTimeout(t);
+    }, [endIso]);
     const startPrice = listing.price;
     const currentPrice = top?.amount || startPrice;
     return (
@@ -196,8 +207,9 @@ function AuctionCard({ listing: rawListing, onBid }) {
                         <div className="text-xs text-[var(--text-muted)] font-arabic-body">{top ? tr("أعلى مزايدة") : tr("السعر الابتدائي")}</div>
                         <div className="font-latin font-bold text-lg text-[var(--accent-text)] truncate"><AnimatedNumber value={currentPrice} eager /> <span className="text-xs text-[var(--text-muted)]">{safeCurrencyLabel(listing)}</span></div>
                     </div>
-                    <button type="button" data-testid={`bid-btn-${listing.id}`} onClick={onBid} className="shrink-0 min-h-[44px] bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] rounded-full px-5 text-xs font-bold font-arabic flex items-center gap-1.5">
-                        <Gavel className="w-3.5 h-3.5" /> {tr("زايد الآن")}
+                    <button type="button" data-testid={`bid-btn-${listing.id}`} onClick={onBid} disabled={ended}
+                        className="shrink-0 min-h-[44px] bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] rounded-full px-5 text-xs font-bold font-arabic flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed">
+                        <Gavel className="w-3.5 h-3.5" /> {ended ? tr("انتهى المزاد") : tr("زايد الآن")}
                     </button>
                 </div>
             </div>

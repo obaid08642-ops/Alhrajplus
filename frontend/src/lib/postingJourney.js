@@ -75,8 +75,25 @@ export function fieldApplicable(fieldDef, subcategoryKey) {
     const rawSubs = field(fieldDef, "subcategories");
     if (rawSubs && !Array.isArray(rawSubs)) return false;
     const subs = (Array.isArray(rawSubs) ? rawSubs : []).slice(0, 256);
+    const vw = field(fieldDef, "visible_when");
+    if (isRecord(vw)) {
+        const wantedSub = normKey(subcategoryKey);
+        const inList = Array.isArray(vw.subcategory_in)
+            ? vw.subcategory_in : null;
+        if (inList && !inList.some((k) => normKey(k) === wantedSub)) {
+            return false;
+        }
+        const notIn = Array.isArray(vw.subcategory_not_in)
+            ? vw.subcategory_not_in : [];
+        if (wantedSub && notIn.some((k) => normKey(k) === wantedSub)) {
+            return false;
+        }
+    }
     if (!subs.length) return true;
-    if (!subcategoryKey) return true; // subcategory not chosen yet
+    // No subcategory chosen: scoped fields do NOT apply. Returning
+    // true here showed the union (car asked boat/truck/rental/
+    // service fields) before a subcategory was picked.
+    if (!subcategoryKey) return false;
     const wanted = normKey(subcategoryKey);
     return Boolean(wanted) && subs.some((k) => normKey(k) === wanted);
 }
@@ -119,7 +136,12 @@ export function preserveCompatibleFields(input) {
     const subcategoryKey = field(src, "subcategoryKey");
     const customFields = field(src, "customFields");
     const cat = findCategory(categories, categoryKey);
-    const fieldsByKey = new Map(fieldsOf(cat).map((f) => [field(f, "key"), f]));
+    const fieldsByKey = new Map();
+    for (const f of fieldsOf(cat)) {
+        const k = field(f, "key");
+        if (!fieldsByKey.has(k)) fieldsByKey.set(k, []);
+        fieldsByKey.get(k).push(f);
+    }
     const kept = {};
     const dropped = [];
     // Bounded scan: a malformed huge custom_fields object must not turn
@@ -133,9 +155,10 @@ export function preserveCompatibleFields(input) {
         if (SYSTEM_CF_KEYS.includes(key)) { kept[key] = value; continue; }
         // Mirror keys are re-derived from the subcategory by the caller.
         if (["service_type", "animal_type", "property_type"].includes(key)) continue;
-        const fieldDef = fieldsByKey.get(key);
-        if (fieldDef && fieldApplicable(fieldDef, subcategoryKey)
-            && valueValidForField(fieldDef, value)) {
+        const fieldDef = (fieldsByKey.get(key) || []).find((f) =>
+            fieldApplicable(f, subcategoryKey)
+            && valueValidForField(f, value));
+        if (fieldDef) {
             kept[key] = value;
         } else if (key.endsWith("_other")
             && fieldsByKey.has(key.slice(0, -"_other".length))) {
@@ -178,9 +201,9 @@ export function validateAiFieldSuggestion(input) {
     if (!isRecord(suggestion) || typeof suggestionKey !== "string" || !suggestionKey
         || suggestionKey.length > 256 || isEmptyValue(suggestionValue)) return false;
     const cat = findCategory(field(src, "categories"), field(src, "categoryKey"));
-    const fieldDef = fieldsOf(cat).find((f) => field(f, "key") === suggestionKey);
+    const fieldDef = fieldsOf(cat).find((f) => field(f, "key") === suggestionKey
+        && fieldApplicable(f, field(src, "subcategoryKey")));
     if (!fieldDef) return false;
-    if (!fieldApplicable(fieldDef, field(src, "subcategoryKey"))) return false;
     return valueValidForField(fieldDef, suggestionValue);
 }
 
