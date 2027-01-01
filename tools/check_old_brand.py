@@ -55,6 +55,9 @@ def allowed(path: str, line: str) -> bool:
         return True  # Expo owner: owner decision
     if "logo-haraj" in line and "__tests__" in path:
         return True  # guard test asserting absence
+    if "__tests__" in path and ("not.toMatch" in line
+            or "no haraj" in line.lower()):
+        return True  # guard test asserting the old brand stays retired
     return any(path.endswith(suffix) and needle in line
                for suffix, needle in ALLOW)
 

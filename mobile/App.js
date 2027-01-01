@@ -1,4 +1,20 @@
 import "react-native-gesture-handler";
+// Native splash (expo-splash-screen plugin in app.json): hold it
+// until DirectionGate knows language/theme so the first real frame
+// never flashes LTR or the wrong background. Guarded require: an
+// older dev client without the native module must still boot (the
+// OS then auto-hides its splash as before).
+let SplashScreen = null;
+try { SplashScreen = require("expo-splash-screen"); } catch (_) {}
+try { SplashScreen?.preventAutoHideAsync?.(); } catch (_) {}
+let splashHidden = false;
+function hideNativeSplash() {
+    if (splashHidden) return;
+    splashHidden = true;
+    try { SplashScreen?.hideAsync?.()?.catch?.(() => {}); } catch (_) {}
+}
+// Never trap the user on the splash: hard cap even if storage hangs.
+setTimeout(hideNativeSplash, 3000);
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { OWN_HOSTS, DEEP_LINK_PREFIXES } from "./src/siteConfig";
 import { parseDeepLink, stripCountryPrefix, isPublicLinkSection, isPublicLinkScreen, withMainUnderlay } from "./src/deepLink";
@@ -558,7 +574,7 @@ function DirectionGate({ children }) {
                     I18nManager.forceRTL(wantRTL);
                 }
             } catch (_) {}
-            if (alive) setReady(true);
+            if (alive) { setReady(true); hideNativeSplash(); }
         })();
         return () => { alive = false; };
     }, []);

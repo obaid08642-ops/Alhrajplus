@@ -40,19 +40,19 @@ function flush() {
     if (recent.has(job.key)) return;
     recent.set(job.key, now);
     const { api, payload } = job;
-    const post = (path, body) => {
+    const apiPost = (path, body) => {
         try {
             const r = api.post(path, body);
             if (r && typeof r.catch === "function") r.catch(() => {});
         } catch (_) { /* logging is best-effort */ }
     };
-    post("/search/log", {
+    apiPost("/search/log", {
         query: payload.query,
         country_code: payload.countryCode || undefined,
         results: payload.resultsCount,
     });
     if (payload.resultsCount === 0) {
-        post("/search/empty", {
+        apiPost("/search/empty", {
             term: payload.query,
             result_count: 0,
             category: payload.category || undefined,
@@ -60,13 +60,13 @@ function flush() {
         });
     }
     if (payload.signedIn) {
-        post("/users/me/search-event", {
+        apiPost("/users/me/search-event", {
             query: payload.query,
             city: payload.city || "",
             results_count: payload.resultsCount,
         });
     } else {
-        post("/search/event", {
+        apiPost("/search/event", {
             q: payload.query,
             country_code: payload.countryCode || undefined,
         });

@@ -12,6 +12,7 @@ function harness({ hidden = false } = {}) {
     let failNext = 0;
     let payload = { chat_unread: 3, notifications_unread: 2, incoming_call: null };
     const state = { hidden };
+    let clock = 1000000;
     const poller = createBadgeSummaryPoller({
         fetchSummary: async () => {
             fetches += 1;
@@ -23,6 +24,7 @@ function harness({ hidden = false } = {}) {
         isHidden: () => state.hidden,
         setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
         clearTimer: () => {},
+        now: () => clock,
     });
     const fireNext = async () => {
         const t = timers.shift();
@@ -38,6 +40,7 @@ function harness({ hidden = false } = {}) {
         fetches: () => fetches,
         fail: (n) => { failNext = n; },
         setPayload: (p) => { payload = p; },
+        advance: (ms) => { clock += ms; },
     };
 }
 
@@ -92,6 +95,21 @@ describe("badge summary poller", () => {
         await settle();
         // First refresh fetched; the burst queued exactly one more.
         expect(h.fetches()).toBeLessThanOrEqual(3);
+    });
+
+    test("poke spam inside 10s of a fresh summary mints no request", async () => {
+        const h = harness();
+        h.poller.subscribe("u1", () => {});
+        await settle();
+        expect(h.fetches()).toBe(1);
+        // visibilitychange + focus + alt-tab churn right after a fetch
+        h.poller.poke(); h.poller.poke(); h.poller.poke();
+        await settle();
+        expect(h.fetches()).toBe(1);
+        h.advance(10001);
+        h.poller.poke();
+        await settle();
+        expect(h.fetches()).toBe(2);
     });
 
     test("hidden tabs issue zero requests; poke on return refreshes now", async () => {

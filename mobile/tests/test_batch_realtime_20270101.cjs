@@ -23,6 +23,7 @@ const { pathToFileURL } = require("node:url");
   const timers = [];
   let fetches = 0;
   let hidden = false;
+  let clock = 1000000;
   let payload = { chat_unread: 1, notifications_unread: 0, incoming_call: null };
   const poller = mod.createBadgeSummaryPoller({
     fetchSummary: async () => { fetches += 1; return payload; },
@@ -31,6 +32,7 @@ const { pathToFileURL } = require("node:url");
     isHidden: () => hidden,
     setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
     clearTimer: () => {},
+    now: () => clock,
   });
   const settle = async () => {
     await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
@@ -54,6 +56,12 @@ const { pathToFileURL } = require("node:url");
     chat_unread: 1, notifications_unread: 1,
     incoming_call: { call_id: "c1", conversation_id: "cv1", caller_id: "u2", kind: "audio", created_at: 5 },
   };
+  // Poke spam right after the fresh fetch mints no request...
+  poller.poke();
+  await settle();
+  assert.equal(fetches, 1, "poke inside 10s of fresh summary is throttled");
+  // ...but returning after a real background spell refreshes now.
+  clock += 30000;
   poller.poke();
   await settle();
   assert.equal(fetches, 2, "foreground poke refreshes now");
@@ -83,6 +91,29 @@ const { pathToFileURL } = require("node:url");
   const client = read("src/badgeSummaryClient.js");
   assert.ok(client.includes('"/chat/badge-summary"'), "client hits summary");
   assert.ok(client.includes("baseIntervalMs: 30000"), "30s cadence kept");
+
+  // Post-747: chat socket mints a scoped WS ticket (web parity);
+  // splash plugin + logo materialisation on entrypoints.
+  const sock = read("src/useChatSocket.js");
+  assert.ok(sock.includes('api.post("/ws/ticket"'), "ticket minted over REST");
+  assert.ok(sock.includes("&ticket=${encodeURIComponent(ticket)}"),
+    "ticket rides socket URL, full token is fallback only");
+  const appJson = JSON.parse(read("app.json"));
+  assert.equal(appJson.expo.splash, undefined, "legacy splash key retired");
+  const splashPlugin = appJson.expo.plugins.find(
+    (pl) => Array.isArray(pl) && pl[0] === "expo-splash-screen");
+  assert.ok(splashPlugin, "expo-splash-screen plugin configured");
+  assert.equal(splashPlugin[1].dark.backgroundColor, "#0F0F10");
+  const pkg = JSON.parse(read("package.json"));
+  assert.equal(pkg.dependencies["expo-splash-screen"], "~31.0.13");
+  for (const script of ["start", "android", "ios", "web"]) {
+    assert.ok(pkg.scripts[script].includes("generate-logo-assets.mjs"),
+      `${script} materialises the logo mark first`);
+  }
+  const appJs = read("App.js");
+  assert.ok(appJs.includes("preventAutoHideAsync"), "splash held to first frame");
+  assert.ok(appJs.includes("setTimeout(hideNativeSplash, 3000)"),
+    "splash hard-cap hide");
 
   console.log("batch-realtime mobile contract: ok");
 })().catch((err) => { console.error(err); process.exit(1); });

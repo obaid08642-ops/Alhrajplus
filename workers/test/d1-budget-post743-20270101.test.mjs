@@ -244,6 +244,39 @@ test('credentialed facets cached 60s; impressions aggregate per listing', async 
   assert.equal(res.status, 200);
   assert.equal(sqlCounts.facet, 1);
 
+  // Stale-while-revalidate (post-747): past the 60s TTL the browse
+  // serves the stale facets immediately (old total, despite a new
+  // listing) while one background refresh recomputes; the next
+  // browse sees the refreshed total with no extra facet scan.
+  const totalBefore = body.facets.price.total;
+  db.prepare("INSERT INTO listings (id,country_code,seller_id,"
+    + "category_id,city_id,region_id,slug,title,description,title_norm,"
+    + "desc_norm,price_minor,currency_code,price_type,condition,status,"
+    + "attrs_json,sort_at,published_at,expires_at,created_at,updated_at) "
+    + "SELECT 'eg-2',country_code,seller_id,"
+    + "category_id,city_id,region_id,'eg-2',title,description,title_norm,"
+    + "desc_norm,price_minor,currency_code,price_type,condition,status,"
+    + "attrs_json,sort_at,published_at,expires_at,created_at,updated_at "
+    + "FROM listings WHERE id='eg-1'").run();
+  const realNow = Date.now;
+  Date.now = () => realNow() + 61_000;
+  try {
+    res = await get(env, '/api/listings?country_code=EG&facets=1', headers);
+    assert.equal(res.status, 200);
+    body = await res.json();
+    assert.equal(body.facets.price.total, totalBefore,
+      'stale facets served past TTL, no synchronous cold scan');
+  } finally { Date.now = realNow; }
+  await new Promise((r) => setTimeout(r, 50)); // background refresh lands
+  const facetScans = sqlCounts.facet;
+  res = await get(env, '/api/listings?country_code=EG&facets=1', headers);
+  assert.equal(res.status, 200);
+  body = await res.json();
+  assert.equal(body.facets.price.total, totalBefore + 1,
+    'background refresh updated the cached facets');
+  assert.equal(sqlCounts.facet, facetScans,
+    'refreshed entry is fresh again, no new scan');
+
   await flushImpressionBuffer(env.DB);
   const counter = db.prepare(
     'SELECT impressions FROM listing_impression_daily WHERE listing_id = ?',

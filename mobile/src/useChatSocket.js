@@ -102,7 +102,24 @@ export function useChatSocket(conversationId) {
         if (typeof BACKEND_URL !== "string"
             || !/^https?:\/\//i.test(BACKEND_URL.trim())) return;
         const base = BACKEND_URL.trim().replace(/\/+$/, "");
-        const url = `${base.replace(/^http/i, "ws")}/api/ws/chat?conversation_id=${encodeURIComponent(convoId)}&token=${encodeURIComponent(token)}`;
+        // Scoped WS ticket (post-747, web parity): mint a 60s
+        // chat:<conversation> credential over authenticated REST so
+        // the full access token stops riding the socket URL. Legacy
+        // token query remains only as a fallback if minting fails.
+        let ticket = null;
+        try {
+            const { data } = await api.post("/ws/ticket", {
+                scope: "chat", conversation_id: convoId,
+            });
+            if (data && typeof data.ticket === "string"
+                && /^[A-Za-z0-9._-]{16,4096}$/.test(data.ticket)) {
+                ticket = data.ticket;
+            }
+        } catch (_) { /* legacy fallback below */ }
+        if (!aliveRef.current) return;
+        const url = `${base.replace(/^http/i, "ws")}/api/ws/chat?conversation_id=${encodeURIComponent(convoId)}` +
+            (ticket ? `&ticket=${encodeURIComponent(ticket)}`
+                : `&token=${encodeURIComponent(token)}`);
         let ws;
         try { ws = new WebSocket(url); } catch (_) { scheduleRetry(); return; }
         wsRef.current = ws;

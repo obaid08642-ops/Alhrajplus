@@ -98,21 +98,41 @@ export function useChatSocket(conversationId) {
         }, delay);
     }, []);
 
-    const connect = useCallback(() => {
+    const connectingRef = useRef(false);
+    const connect = useCallback(async () => {
         if (!activeRef.current || !userId || !convoId) return;
+        if (connectingRef.current) return;
         const existing = wsRef.current;
         if (existing && (existing.readyState === WebSocket.CONNECTING
             || existing.readyState === WebSocket.OPEN)) return;
-        // Cookie session: after a reload there is no in-memory token;
-        // the HttpOnly cookie authenticates the upgrade instead. An
-        // in-memory token (fresh login / OAuth hash) still rides the
-        // query for cross-origin API hosts where cookies are withheld.
-        const token = tokenStore.getAccess();
+        connectingRef.current = true;
+        // Scoped WS ticket (post-747): the server mints a 60s
+        // chat:<conversation> credential so the full access token
+        // never rides a socket URL (logs/history). Fall back to the
+        // legacy cookie/token upgrade only if ticket minting fails
+        // (older server, transient error) so realtime never breaks.
+        let ticket = null;
+        try {
+            const { data } = await api.post("/ws/ticket", {
+                scope: "chat", conversation_id: convoId,
+            });
+            if (data && typeof data.ticket === "string"
+                && /^[A-Za-z0-9._-]{16,4096}$/.test(data.ticket)) {
+                ticket = data.ticket;
+            }
+        } catch (_) { /* legacy fallback below */ }
+        connectingRef.current = false;
+        if (!activeRef.current) return;
+        const current = wsRef.current;
+        if (current && (current.readyState === WebSocket.CONNECTING
+            || current.readyState === WebSocket.OPEN)) return;
+        const token = ticket ? null : tokenStore.getAccess();
 
         // Derive the WebSocket origin from API_BASE. This keeps runtime
         // config.js overrides from splitting HTTP and real-time traffic.
         const url = `${websocketOriginFromApiBase()}/api/ws/chat?conversation_id=${encodeURIComponent(convoId)}` +
-            (token ? `&token=${encodeURIComponent(token)}` : "");
+            (ticket ? `&ticket=${encodeURIComponent(ticket)}`
+                : token ? `&token=${encodeURIComponent(token)}` : "");
         let ws;
         try {
             ws = new WebSocket(url);
