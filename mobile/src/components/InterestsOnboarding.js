@@ -202,8 +202,8 @@ const s = StyleSheet.create({
     width: 44, height: 44, borderRadius: 22,
     alignItems: "center", justifyContent: "center",
   },
-  title: { fontSize: 20, fontWeight: "700", textAlign: "right" },
-  sub: { fontSize: 14, lineHeight: 19, textAlign: "right", marginTop: 2 },
+  title: { fontSize: 20, fontWeight: "700", textAlign: "auto" },
+  sub: { fontSize: 14, lineHeight: 19, textAlign: "auto", marginTop: 2 },
   closeBtn: {
     minWidth: 44, minHeight: 48,
     alignItems: "center", justifyContent: "center",
@@ -214,7 +214,7 @@ const s = StyleSheet.create({
     borderWidth: 1, justifyContent: "center",
   },
   chipText: { fontSize: 14, fontWeight: "700" },
-  error: { fontSize: 14, textAlign: "right", marginBottom: 10 },
+  error: { fontSize: 14, textAlign: "auto", marginBottom: 10 },
   actions: { flexDirection: "row", gap: 8 },
   skipBtn: {
     minHeight: 48, paddingHorizontal: 20, borderRadius: 999,

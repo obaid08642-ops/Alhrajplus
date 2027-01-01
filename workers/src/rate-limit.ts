@@ -220,6 +220,26 @@ export function abuseRateLimitFor(
     pathname === '/api/search/event'
     || pathname === '/api/search/log'
   )) return { scope: 'public-write', limit: 60, windowMs: 60_000 };
+  // Guest-writable contact/waitlist (post-740 audit): durable caps
+  // are 5/hour (contact, per IP+email) and 10/hour (waitlist, per
+  // IP), but the generic write bucket allowed 120/min/IP/isolate
+  // of row-minting attempts against them. Burst cap only; a human
+  // sends one contact message / joins one waitlist.
+  if (m === 'POST' && (
+    pathname === '/api/contact' || pathname === '/api/waitlist'
+  )) return { scope: 'guest-write', limit: 10, windowMs: 60_000 };
+  // Credential surfaces the router dispatches BEFORE the abuse
+  // table used to run (OTP request/verify, Telegram start/status):
+  // durable OTP caps bound codes per destination/IP, but verify
+  // guessing and nonce minting only had the generic auth bucket
+  // (60/min). The router now applies this table before those
+  // early dispatches too, so these caps actually bind.
+  if (m === 'POST' && (
+    pathname === '/api/auth/otp/request'
+    || pathname === '/api/auth/otp/verify'
+    || pathname === '/api/auth/telegram/start'
+    || pathname === '/api/auth/telegram/status'
+  )) return { scope: 'auth-otp', limit: 30, windowMs: 60_000 };
   return null;
 }
 

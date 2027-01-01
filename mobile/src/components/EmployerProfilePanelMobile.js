@@ -98,19 +98,19 @@ export default function EmployerProfilePanelMobile() { const { palette } = useTh
       {FIELDS.map(([key, label, max]) => (
         <View key={key}>
           <Text style={styles.label}>{t(label)}</Text>
-          <TextInput value={form[key]} maxLength={max}
+          <TextInput value={form[key]} maxLength={max} accessibilityLabel={t(label)}
             onChangeText={(v) => setForm({ ...form, [key]: v.slice(0, max) })}
             style={styles.input} testID={`employer-${key}`} />
         </View>
       ))}
       <Text style={styles.label}>{t("نبذة عن الشركة")}</Text>
-      <TextInput value={form.about} maxLength={2000} multiline
+      <TextInput value={form.about} maxLength={2000} multiline accessibilityLabel={t("نبذة عن الشركة")}
         onChangeText={(v) => setForm({ ...form, about: v.slice(0, 2000) })}
         style={styles.input} testID="employer-about" />
       <TouchableOpacity onPress={save} disabled={busy}
         style={styles.btn} testID="employer-save" accessibilityRole="button">
         {busy
-          ? <ActivityIndicator color={palette.onMedia} />
+          ? <ActivityIndicator color={palette.onPrimary} />
           : <Text style={styles.btnText}>{t("حفظ الملف")}</Text>}
       </TouchableOpacity>
       <TouchableOpacity onPress={remove} disabled={busy}
@@ -141,5 +141,5 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     paddingVertical: 12, alignItems: "center", marginTop: 14,
   },
   btnDanger: { backgroundColor: palette.dangerBg, marginTop: 8 },
-  btnText: { color: palette.onMedia, fontWeight: "700", fontSize: 14 },
+  btnText: { color: palette.onPrimary, fontWeight: "700", fontSize: 14 },
 });

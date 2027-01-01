@@ -66,7 +66,7 @@ export default function FavoriteFoldersMobile({ favorites }) { const { palette }
             <Text style={s.title}>{t("مجلداتي الخاصة")}</Text>
             <View style={s.row}>
                 <TextInput placeholderTextColor={palette.textMuted} value={name} onChangeText={setName} maxLength={80}
-                    placeholder={t("اسم مجلد جديد")} style={s.input}
+                    placeholder={t("اسم مجلد جديد")} accessibilityLabel={t("اسم مجلد جديد")} style={s.input}
                     testID="folder-name-input" />
                 <TouchableOpacity onPress={create} disabled={busy || !name.trim()}
                     style={s.btn} accessibilityRole="button" testID="folder-create">
@@ -132,10 +132,10 @@ const makeStyles_s = (palette) => StyleSheet.create({
     flex: { flex: 1 },
     input: { flex: 1, borderWidth: 1, borderColor: palette.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, color: palette.text },
     btn: { minHeight: 44, justifyContent: "center", backgroundColor: palette.primary, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10 },
-    btnText: { color: palette.onMedia, fontWeight: "800" },
+    btnText: { color: palette.onPrimary, fontWeight: "800" },
     folder: { borderWidth: 1, borderColor: palette.border, borderRadius: 14, padding: 12, marginTop: 10 },
     folderName: { fontSize: 14, fontWeight: "700", color: palette.text },
-    link: { color: palette.primary, fontWeight: "700", fontSize: 12 },
+    link: { color: palette.primaryText, fontWeight: "700", fontSize: 12 },
     danger: { color: palette.danger, fontWeight: "700", fontSize: 12 },
     itemRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 },
 });

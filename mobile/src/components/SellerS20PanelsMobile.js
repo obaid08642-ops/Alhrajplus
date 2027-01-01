@@ -217,7 +217,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
         minHeight: 48, paddingHorizontal: 16, borderRadius: 12,
         backgroundColor: palette.primary, alignItems: "center", justifyContent: "center",
     },
-    btnText: { color: palette.onMedia, fontWeight: "700", fontSize: 14 },
+    btnText: { color: palette.onPrimary, fontWeight: "700", fontSize: 14 },
     btnAlt: {
         minHeight: 48, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1,
         borderColor: palette.border, alignItems: "center", justifyContent: "center",

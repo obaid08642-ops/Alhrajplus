@@ -91,7 +91,7 @@ export default function NotificationBell({ tintLight = false }) { const { palett
 
 const makeStyles_styles = (palette) => StyleSheet.create({
     btn: {
-        width: 42, height: 42, borderRadius: 999,
+        width: 48, height: 48, borderRadius: 999,
         backgroundColor: palette.surface,
         borderWidth: 1, borderColor: palette.border,
         alignItems: "center", justifyContent: "center",
@@ -106,5 +106,5 @@ const makeStyles_styles = (palette) => StyleSheet.create({
         alignItems: "center", justifyContent: "center",
         borderWidth: 2, borderColor: palette.bg,
     },
-    badgeText: { color: palette.onMedia, fontSize: 12, fontWeight: "700" },
+    badgeText: { color: palette.onNotify, fontSize: 12, fontWeight: "700" },
 });

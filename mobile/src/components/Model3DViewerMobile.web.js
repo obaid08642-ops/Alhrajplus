@@ -71,6 +71,6 @@ export default function Model3DViewerMobileWeb(props) { const { palette } = useT
 const makeStyles_styles = (palette) => StyleSheet.create({
   root: { flex: 1, backgroundColor: palette.brandBlack, alignItems: "center", justifyContent: "center", padding: 28 },
   title: { color: palette.onMedia, fontSize: 20, fontWeight: "800" },
-  text: { color: palette.borderStrong, marginTop: 10, textAlign: "center" },
+  text: { color: palette.onMedia, opacity: 0.8, marginTop: 10, textAlign: "center" },
   close: { position: "absolute", top: 48, right: 18, width: 44, height: 44, borderRadius: 22, backgroundColor: palette.mediaOverlay, alignItems: "center", justifyContent: "center" },
 });

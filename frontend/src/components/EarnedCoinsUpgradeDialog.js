@@ -133,7 +133,7 @@ export default function EarnedCoinsUpgradeDialog({ listing, onClose, onDone }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[var(--media-overlay)] flex items-end sm:items-center justify-center p-3" role="dialog" aria-modal="true" aria-label={tr("ترقية الإعلان بالعملات المكتسبة")} data-testid="earned-coins-upgrade-dialog">
+    <div className="fixed inset-0 z-[80] bg-[var(--media-overlay)] flex items-end sm:items-center justify-center p-3" role="dialog" aria-modal="true" aria-label={tr("ترقية الإعلان بالعملات المكتسبة")} data-testid="earned-coins-upgrade-dialog">
       <div className="shaary-sheet-enter bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl border border-[var(--border)] w-full max-w-md p-5 max-h-[92vh] overflow-y-auto">
         <div className="flex items-center gap-2 mb-1">
           <Sparkles className="w-5 h-5 text-[var(--warning)]" />

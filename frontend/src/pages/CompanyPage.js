@@ -139,7 +139,7 @@ export default function CompanyPage() {
     };
 
     return (
-        <main className="max-w-5xl mx-auto px-3 sm:px-6 py-5 pb-28 space-y-5" data-testid="company-page">
+        <main className="max-w-5xl mx-auto px-3 sm:px-6 py-5 pb-6 space-y-5" data-testid="company-page">
             <PageSEO title={company.name} description={company.description || tr("الوظائف المفتوحة لدى جهة التوظيف على شاري")}
                 path={`/company/${encodeURIComponent(safeId(employerId) || "")}`}
                 image={company.avatar_url} />

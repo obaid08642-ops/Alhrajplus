@@ -147,7 +147,7 @@ export default function CityPickerMobile({ country, value, onChange,
                                     accessibilityLabel={t("إعادة المحاولة")}
                                     onPress={() => setRetryNonce((n) => n + 1)}
                                     style={styles.retryBtn}>
-                                    <Text style={{ color: palette.primary, fontWeight: "700", fontSize: 14 }}>
+                                    <Text style={{ color: palette.primaryText, fontWeight: "700", fontSize: 14 }}>
                                         {t("إعادة المحاولة")}
                                     </Text>
                                 </Pressable>

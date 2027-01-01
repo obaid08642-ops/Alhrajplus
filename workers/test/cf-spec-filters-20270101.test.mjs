@@ -112,3 +112,34 @@ test('date range bounds filter instead of 400ing the browse', async () => {
   assert.equal(r.status, 200);
   assert.deepEqual(ids(r.json), ['l-mar']);
 });
+
+test('many cf filters stay within D1 100-bind budget', async () => {
+  const db = makeDb();
+  const attrs = { year: '2024' };
+  for (let i = 0; i < 10; i += 1) attrs[`spec_${i}`] = `v${i}`;
+  for (let i = 0; i < 7; i += 1) attrs[`num_${i}`] = 50;
+  seed(db, 'l-many', attrs);
+  seed(db, 'l-other', { year: '2024' });
+  const parts = [];
+  for (let i = 0; i < 10; i += 1) {
+    const vals = [`v${i}`,
+      ...Array.from({ length: 19 }, (_, j) => `x${i}-${j}`)];
+    parts.push(`cf[spec_${i}]=${vals.join(',')}`);
+  }
+  for (let i = 0; i < 7; i += 1) {
+    parts.push(`cf[num_${i}][min]=10`, `cf[num_${i}][max]=90`);
+  }
+  // 24 cf entries: values ride one JSON bind each, ranges two.
+  const origPrepare = db.prepare.bind(db);
+  let maxPlaceholders = 0;
+  db.prepare = (sql) => {
+    maxPlaceholders = Math.max(maxPlaceholders,
+      (String(sql).match(/\?/g) || []).length);
+    return origPrepare(sql);
+  };
+  const r = await browse(db, parts.join('&'));
+  assert.equal(r.status, 200);
+  assert.deepEqual(ids(r.json), ['l-many']);
+  assert.ok(maxPlaceholders <= 100,
+    `browse statement has ${maxPlaceholders} placeholders > D1 100`);
+});

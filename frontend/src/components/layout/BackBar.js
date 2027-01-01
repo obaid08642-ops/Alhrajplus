@@ -76,10 +76,10 @@ export default function BackBar() {
         else navigate("/");
     };
     return (
-        <div className="mx-auto w-full max-w-7xl px-4 pt-3" dir={isRTL ? "rtl" : "ltr"}>
+        <div className="mx-auto w-full max-w-7xl px-[14px] sm:px-6 pt-3" dir={isRTL ? "rtl" : "ltr"}>
             <button type="button" onClick={goBack} data-testid="global-back-btn"
                 aria-label={tr("العودة")}
-                className="inline-flex min-h-11 items-center gap-1 rounded-pill border border-[var(--border)] bg-[var(--surface)] px-4 text-[14px] hover:border-[var(--primary-strong)] font-bold text-[var(--text)]">
+                className="inline-flex min-h-12 items-center gap-1 rounded-pill border border-[var(--border)] bg-[var(--surface)] px-4 text-[14px] hover:border-[var(--primary-strong)] font-bold text-[var(--text)]">
                 <span className={isRTL ? "rotate-180 inline-flex" : "inline-flex"} aria-hidden="true"><Icon name="chevronLeft" size={20} /></span>
                 {tr("العودة")}
             </button>

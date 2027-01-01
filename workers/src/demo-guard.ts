@@ -37,18 +37,28 @@ export function isMissingDemoColumn(err: unknown): boolean {
   return /(no such column|has no column named)[^\n]*is_demo/i.test(msg);
 }
 
-/** True only when the row exists in this country with is_demo = 1. */
+/** True when the row exists in this country with is_demo = 1.
+ *  No listing id at all (a call with no listing context) is not a
+ *  sample; but a named listing whose check cannot run (missing
+ *  DB/country) or whose stored flag is garbage (anything but the
+ *  schema's 0/1) fails CLOSED, exactly like anyDemoListing -- the
+ *  old code returned "not demo" for both, so a broken actor/country
+ *  wiring silently disabled the guard on phone/offer/bid paths.
+ *  A missing row stays false: existence in this country is the
+ *  caller's own 404 job, and a foreign/missing id is not a sample. */
 export async function isDemoListing(
   db: DemoDb, country: string, listingId: string | null | undefined,
 ): Promise<boolean> {
+  if (typeof listingId !== 'string' || !listingId) return false;
   if (!db || typeof db.prepare !== 'function' ||
-      typeof country !== 'string' || !country ||
-      typeof listingId !== 'string' || !listingId) return false;
+      typeof country !== 'string' || !country) return true;
   try {
     const row: unknown = await db.prepare(
       'SELECT is_demo FROM listings WHERE id = ? AND country_code = ?',
     ).bind(listingId, country).first();
-    return isPlainObj(row) && row.is_demo === 1;
+    if (row === null || row === undefined) return false;
+    if (!isPlainObj(row)) return true;
+    return row.is_demo !== 0;
   } catch (err) {
     // pre-0020: no demo marking exists; anything else fails closed.
     return !isMissingDemoColumn(err);
@@ -70,11 +80,14 @@ export async function anyDemoListing(
       typeof country !== 'string' || !country) return true;
   if (ids.length > 1000) return true;
   try {
-    for (let i = 0; i < ids.length; i += 100) {
-      const chunk = ids.slice(i, i + 100);
+    // Chunk 90, not 100: country_code binds too, and D1 caps a
+    // statement at 100 bound parameters (100 ids + country = 101
+    // would fail the whole guard query on a full chunk).
+    for (let i = 0; i < ids.length; i += 90) {
+      const chunk = ids.slice(i, i + 90);
       const marks = chunk.map(() => '?').join(',');
       const found = await db.prepare(
-        'SELECT id FROM listings WHERE country_code = ? AND is_demo = 1 ' +
+        'SELECT id FROM listings WHERE country_code = ? AND is_demo <> 0 ' +
         `AND id IN (${marks}) LIMIT 1`,
       ).bind(country, ...chunk).all<{ id: string }>();
       if (!found || !Array.isArray(found.results)) return true;

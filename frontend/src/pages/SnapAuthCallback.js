@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import api, { tokenStore, plantSessionCookies } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
-import { tr } from "@/contexts/I18nContext";
+import { tr, useI18n } from "@/contexts/I18nContext";
 import { consumeOAuthBinder, consumeOAuthPendingDestination } from "@/lib/oauthPending";
 import { loginUrlFor } from "@/lib/guestGate";
 
@@ -25,6 +25,7 @@ const cleanDestination = (v) => (typeof v === "string" && v.length > 0
 
 export default function SnapAuthCallback() {
     const nav = useNavigate();
+    const { isRTL } = useI18n();
     const [params] = useSearchParams();
     const { refresh, startMfaChallenge } = useAuth();
     const processed = useRef(false);
@@ -109,7 +110,7 @@ export default function SnapAuthCallback() {
     }, [params, nav, refresh, startMfaChallenge]);
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-[var(--bg)]">
+        <div className="min-h-screen flex items-center justify-center bg-[var(--bg)]" dir={isRTL ? "rtl" : "ltr"}>
             <div className="text-center">
                 <div className="w-16 h-16 mx-auto mb-4 rounded-full border-4 border-[var(--warning)] border-t-transparent animate-spin"></div>
                 <p className="font-arabic font-bold text-[var(--text)]">{tr("جاري إتمام تسجيل الدخول بـ Snapchat...")}</p>

@@ -87,7 +87,7 @@ export default function BuyMarketMobile({ navigation }) { const { palette } = us
                     ) : openId === r.id ? (
                         <View>
                             <TextInput placeholderTextColor={palette.textMuted} value={message} onChangeText={setMessage}
-                                placeholder={t("رسالتك للباحث عن المنتج")}
+                                placeholder={t("رسالتك للباحث عن المنتج")} accessibilityLabel={t("رسالتك للباحث عن المنتج")}
                                 multiline maxLength={2000} style={s.input}
                                 testID={`buy-respond-input-${r.id}`} />
                             {myListings.length > 0 && (
@@ -143,7 +143,7 @@ const makeStyles_s = (palette) => StyleSheet.create({
     chipText: { fontSize: 12, color: palette.text },
     row: { flexDirection: "row", gap: 8, marginTop: 10 },
     btn: { minHeight: 44, justifyContent: "center", backgroundColor: palette.primary, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14, marginTop: 10, alignItems: "center" },
-    btnText: { color: palette.onMedia, fontWeight: "800" },
+    btnText: { color: palette.onPrimary, fontWeight: "800" },
     btnGhost: { minHeight: 44, justifyContent: "center", borderWidth: 1, borderColor: palette.border, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14, marginTop: 10 },
     btnGhostText: { color: palette.text, fontWeight: "700" },
 });

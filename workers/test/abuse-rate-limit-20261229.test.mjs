@@ -50,12 +50,17 @@ test('AI and media-upload POSTs are capped', () => {
   }
 });
 
-test('reads, auth, admin and garbage are not capped here', () => {
+test('reads, other auth, admin and garbage are not capped here', () => {
+  // Post-740: OTP/Telegram credential surfaces ARE capped here
+  // (router applies the table before their early dispatch now).
+  assert.deepEqual(abuseRateLimitFor('POST', '/api/auth/otp/request'),
+    { scope: 'auth-otp', limit: 30, windowMs: 60000 });
+  assert.deepEqual(abuseRateLimitFor('POST', '/api/auth/telegram/start'),
+    { scope: 'auth-otp', limit: 30, windowMs: 60000 });
   for (const [m, p] of [
     ['GET', '/api/ai/assistant/history'],
     ['GET', '/api/listings'],
-    ['POST', '/api/auth/otp/request'],
-    ['POST', '/api/auth/telegram/start'],
+    ['POST', '/api/auth/login'],
     ['POST', '/api/admin/media-cleanup/scan'],
     ['POST', '/api/listings'],
     ['GET', '/api/media/storage/status'],
