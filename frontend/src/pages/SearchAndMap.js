@@ -937,7 +937,7 @@ export function MapPage() {
     const safeItems = cleanMapPins(items);
     const safeQuery = safeStr(query, 200);
     const safeMapCategories = cleanCategories(categories).filter((c) => c.key !== "all" && safeId(c.id)
-        && c.name !== "كل الفئات" && c.name_ar !== "كل الفئات");
+        && c.name !== "كل الفئات" && c.name_ar !== "كل الفئات"); // i18n-data: DB label comparison
     const safeMyPos = Array.isArray(myPos) && safeLat(myPos[0]) != null && safeLng(myPos[1]) != null ? [safeLat(myPos[0]), safeLng(myPos[1])] : null;
     const safeLoadError = safeStr(loadError, 300);
     const countryCenterFallback = countryCenter(country);

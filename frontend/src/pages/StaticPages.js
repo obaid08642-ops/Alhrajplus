@@ -328,7 +328,7 @@ export function SettingsPage() {
             )}
 
             <nav data-testid="settings-anchors" className="flex gap-2 flex-wrap mb-4" aria-label={tr("أقسام الإعدادات")}>
-                {[["appearance", "المظهر واللغة والدولة"], ...(user ? [["activity", "نشاطي"], ["account", "الحساب"], ["security", "الخصوصية والأمان"], ["sessions", "الجلسات"], ["notifications", "الإشعارات"]] : []), ["legal", "المساعدة والسياسات"]].map(([id, label]) => (
+                {[["appearance", "المظهر واللغة والدولة"], ...(user ? [["activity", "نشاطي"], ["account", "الحساب"], ["security", "الخصوصية والأمان"], ["sessions", "الجلسات"], ["notifications", "الإشعارات"]] : []), ["legal", "المساعدة والسياسات"]].map(([id, label]) => ( // i18n-data: labels rendered via tr(label)
                     <a key={id} href={`#${id}`} data-testid={`settings-anchor-${id}`} className="min-h-11 inline-flex items-center rounded-full px-3.5 py-1.5 text-xs font-arabic font-bold border bg-[var(--surface)] border-[var(--border)] text-[var(--text)]">{tr(label)}</a>
                 ))}
             </nav>

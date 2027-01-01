@@ -421,7 +421,7 @@ export function EntitiesScreen({ navigation }) {
                 </TouchableOpacity>
             </View>
             <View style={styles.row}>
-                {[["", "كل الأنواع"], ["showroom", null], ["agency", null],
+                {[["", "كل الأنواع"], ["showroom", null], ["agency", null], // i18n-data: label rendered via t(label)
                   ["store", null]].map(([k, label]) => (
                     <TouchableOpacity key={k || "all"}
                         testID={`entities-kind-${k || "all"}`}
@@ -437,8 +437,8 @@ export function EntitiesScreen({ navigation }) {
                 ))}
             </View>
             <View style={styles.row}>
-                {[["newest", "الأحدث"], ["oldest", "الأقدم"],
-                  ["name", "بالاسم"], ["listings", "الأكثر إعلانات"]]
+                {[["newest", "الأحدث"], ["oldest", "الأقدم"], // i18n-data: labels rendered via t(label)
+                  ["name", "بالاسم"], ["listings", "الأكثر إعلانات"]] // i18n-data: labels rendered via t(label)
                     .map(([k, label]) => (
                     <TouchableOpacity key={k} testID={`entities-sort-${k}`}
                         accessibilityRole="button"

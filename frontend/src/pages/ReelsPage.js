@@ -80,12 +80,12 @@ export default function ReelsPage() {
                 if (!alive) return;
                 const rows = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
                 // Dedupe by id AND name, and drop any row that is
-                // itself "كل الفئات": the select prepends that
+                // itself the all-categories label: the select prepends that
                 // option, so such a row duplicated the label.
                 const seenCat = new Set();
                 setCategories(rows.filter((c) => safeId(c?.id) && c?.key !== "all").slice(0, 100)
                     .map((c) => ({ id: safeId(c.id), name: safeStr(c.name_ar || c.name, 100) }))
-                    .filter((c) => c.name && c.name !== "كل الفئات"
+                    .filter((c) => c.name && c.name !== "كل الفئات" // i18n-data: DB label comparison, not UI copy
                         && !seenCat.has(c.id) && !seenCat.has(c.name)
                         && seenCat.add(c.id) && seenCat.add(c.name)));
             }).catch(() => { if (alive) setCategories([]); });
@@ -96,7 +96,7 @@ export default function ReelsPage() {
                 const seenCity = new Set();
                 setCities(rows.filter((c) => safeId(c?.id)).slice(0, 200)
                     .map((c) => ({ id: safeId(c.id), name: safeStr(c.name_ar || c.name, 100) }))
-                    .filter((c) => c.name && c.name !== "كل المدن"
+                    .filter((c) => c.name && c.name !== "كل المدن" // i18n-data: DB label comparison, not UI copy
                         && !seenCity.has(c.id) && !seenCity.has(c.name)
                         && seenCity.add(c.id) && seenCity.add(c.name)));
             }).catch(() => { if (alive) setCities([]); });
