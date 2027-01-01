@@ -296,12 +296,18 @@ export function SearchPage() {
         }
     }, [safeSortBy]);
 
+    // Primitive identity for the search effect: the useAuth wrapper
+    // above rebuilds `user` (cleanUser) on every render, so depending
+    // on the object aborted each in-flight request on the setLoading
+    // re-render and looped signed-in search in permanent loading.
+    const searchUserId = user && user.id != null ? String(user.id) : null;
+    const searchUserCity = safeStr(user && user.city, 100);
     useEffect(() => {
         // Debounce search input by 300ms and cancel any previous in-flight request.
         const ctrl = new AbortController();
+        const seq = ++searchSeqRef.current;
         const timer = setTimeout(async () => {
             setLoading(true);
-            const seq = ++searchSeqRef.current;
             try {
                 // Backend caps /listings at 20/page; asking for the cap
                 // makes a full page recognisable for load-more.
@@ -372,7 +378,7 @@ export function SearchPage() {
                         // Dialect dictionary learning from empty search.
                         api.post("/search/empty", { term: safeQ.trim(), result_count: 0, category: safeCategoryKey || undefined, city: selectionNames(safeLocationFilter).city || undefined }).catch(() => {});
                     }
-                    if (!user) {
+                    if (!searchUserId) {
                         // Guest trending signal (distinct-actor gated
                         // server-side); signed-in users use the
                         // per-user event below instead.
@@ -380,7 +386,7 @@ export function SearchPage() {
                     }
                     api.post("/users/me/search-event", {
                         query: safeQ.trim(),
-                        city: selectionNames(safeLocationFilter).city || safeStr(user && user.city, 100) || "",
+                        city: selectionNames(safeLocationFilter).city || searchUserCity || "",
                         results_count: nextItems.length,
                     }).catch(() => {});
                 }
@@ -395,7 +401,7 @@ export function SearchPage() {
             } finally { if (seq === searchSeqRef.current) setLoading(false); }
         }, 300);
         return () => { clearTimeout(timer); ctrl.abort(); };
-    }, [safeQ, user, safeSortBy, safeDaysValue, safeMinPrice, safeMaxPrice, safeUserLoc, country, safeLocationFilter, safeCategoryKey, safeSubcategoryKey, safeCfFilters, safeSellerType, verifiedOnly, phoneVerifiedOnly, confirmedDealsOnly, safeMinTrust, hasRealPrice, photoOnly, hasVideo, safeMinRating, condition, retryNonce, rememberSearch, tr]);
+    }, [safeQ, searchUserId, searchUserCity, safeSortBy, safeDaysValue, safeMinPrice, safeMaxPrice, safeUserLoc, country, safeLocationFilter, safeCategoryKey, safeSubcategoryKey, safeCfFilters, safeSellerType, verifiedOnly, phoneVerifiedOnly, confirmedDealsOnly, safeMinTrust, hasRealPrice, photoOnly, hasVideo, safeMinRating, condition, retryNonce, rememberSearch, tr]);
 
     const loadMoreResults = async () => {
         if (safeLoading || safeLoadingMore || !safeHasMore || loadMoreInflightRef.current) return;
@@ -860,7 +866,7 @@ export function SearchPage() {
                 <div data-testid="search-error">
                     <ErrorState title={tr("تعذر تحميل النتائج. تحقق من الاتصال وحاول مرة أخرى.")} retryLabel={tr("إعادة المحاولة")} onRetry={() => setRetryNonce((n) => n + 1)} />
                 </div>
-            ) : safeResults.length === 0 && !searchError ? (
+            ) : safeResults.length === 0 && !searchError && hasLoaded ? (
                 <div data-testid="zero-result-recovery" className="bg-[var(--surface)] rounded-[20px] px-5 py-2 pb-6 text-center border border-[var(--border)]"><EmptyState icon="search" title={t("no_results")} style={{ padding: "20px 12px 4px" }} />
                     <p className="mt-2 text-sm text-[var(--text-muted)] font-arabic-body">{tr("جرّب توسيع البحث أو فعّل تنبيهًا ليصلك جديد الإعلانات المطابقة")}</p>
                     <div className="mt-5 flex flex-wrap justify-center gap-2">
@@ -1026,7 +1032,7 @@ export function MapPage() {
         if (typeof navigator === "undefined" || !navigator.geolocation) { toast.error(tr("المتصفح لا يدعم تحديد الموقع")); return; }
         navigator.geolocation.getCurrentPosition(
             (pos) => { const lat = safeLat(pos && pos.coords && pos.coords.latitude), lng = safeLng(pos && pos.coords && pos.coords.longitude); if (lat != null && lng != null) { setMyPos([lat, lng]); if (!radiusKm) setRadiusKm(25); } else toast.error(tr("تعذر الوصول للموقع")); },
-            () => toast.error(tr("تعذر الوصول للموقع")),
+            () => { setRadiusKm(0); toast.error(tr("تعذر الوصول للموقع")); },
             { timeout: 10000 }
         );
     };
@@ -1036,7 +1042,7 @@ export function MapPage() {
         : tr("لا توجد إعلانات بإحداثيات مطابقة في هذه المنطقة");
 
     const selectedItem = safeItems.find((it) => it.id === selectedId) || null;
-    const activeFilterCount = [categoryId, safeQuery, cityId, subcategoryId, minPrice, maxPrice, radiusKm > 0 ? "r" : ""]
+    const activeFilterCount = [categoryId, safeQuery, cityId, subcategoryId, minPrice, maxPrice, radiusKm > 0 && safeMyPos ? "r" : ""]
         .filter(Boolean).length;
     const mapSubcategories = (safeMapCategories
         .find((c) => safeId(c.id) === safeId(categoryId))?.subcategories || [])
@@ -1111,9 +1117,9 @@ export function MapPage() {
                         </button>
                         {safeMapCategories.map((c) => (
                             <button key={c.id} type="button" role="option"
-                                aria-selected={categoryId === c.id}
+                                aria-selected={safeId(categoryId) === safeId(c.id)}
                                 data-testid={`map-category-${c.key}`} onClick={() => { setCategoryId(c.id); setSubcategoryId(""); }}
-                                className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-bold font-arabic shadow-md backdrop-blur border ${categoryId === c.id ? "bg-[var(--brand-black)] text-[var(--on-media)] border-transparent" : "bg-[var(--surface)]/95 text-[var(--text)] border-[var(--border)]"}`}>
+                                className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-bold font-arabic shadow-md backdrop-blur border ${safeId(categoryId) === safeId(c.id) ? "bg-[var(--brand-black)] text-[var(--on-media)] border-transparent" : "bg-[var(--surface)]/95 text-[var(--text)] border-[var(--border)]"}`}>
                                 <PremiumCategoryIcon categoryKey={c.key} size={17} />
                                 {c.name}
                             </button>
@@ -1123,7 +1129,7 @@ export function MapPage() {
 
                 {/* Clean secondary filters sheet */}
                 {filtersOpen && (
-                    <div className="absolute inset-x-3 top-[132px] z-[1001] rounded-[24px] border border-[var(--border)] bg-[var(--surface)]/97 p-4 shadow-2xl backdrop-blur sm:inset-x-auto sm:start-4 sm:w-[380px]"
+                    <div role="dialog" aria-label={tr("الفلاتر")} className="absolute inset-x-3 top-[132px] z-[1001] max-h-[calc(100%-144px)] overflow-y-auto rounded-[24px] border border-[var(--border)] bg-[var(--surface)]/97 p-4 shadow-2xl backdrop-blur sm:inset-x-auto sm:start-4 sm:w-[380px]"
                         data-testid="map-filters-sheet">
                         <div className="mb-3 flex items-center justify-between">
                             <span className="font-arabic text-[15px] font-black text-[var(--text)]">{tr("الفلاتر")}</span>

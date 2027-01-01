@@ -114,7 +114,7 @@ export default function TopBar() {
     // Pages that own a search field (/search, /map) hide this header
     // field entirely — never two search fields on one screen.
     const barePath = barePathOf(location.pathname).replace(/\/+$/, "") || "/";
-    const ownSearchPage = barePath === "/search" || barePath === "/map";
+    const ownSearchPage = barePath === "/search" || barePath === "/map" || barePath.startsWith("/category/");
 
     // Shrinking title: once scrolled, the brand compacts and the
     // header turns to glass (index.css header[data-scrolled]).

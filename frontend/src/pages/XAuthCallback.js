@@ -107,7 +107,7 @@ export default function XAuthCallback() {
     }, [params, nav, refresh, startMfaChallenge]);
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-[var(--bg)]" dir="rtl">
+        <div className="min-h-screen flex items-center justify-center bg-[var(--bg)]">
             <div className="text-center">
                 <div className="w-16 h-16 mx-auto mb-4 rounded-full border-4 border-[var(--primary)] border-t-transparent animate-spin"></div>
                 <p className="font-arabic font-bold text-[var(--text)]">{tr("جاري إتمام تسجيل الدخول بـ X...")}</p>

@@ -382,7 +382,7 @@ export function SettingsPage() {
                             <div className="font-arabic font-bold text-sm text-[var(--text)]">{it.label}</div>
                             {it.desc && <div className="text-xs text-[var(--text-muted)] font-arabic-body mt-0.5">{it.desc}</div>}
                         </div>
-                        <ChevronLeft className="w-4 h-4 text-[var(--text-muted)] rotate-180" />
+                        <ChevronLeft className="w-4 h-4 text-[var(--text-muted)] ltr:rotate-180" />
                     </Link>
                 ))}
             </div>

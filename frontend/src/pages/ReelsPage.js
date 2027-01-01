@@ -71,13 +71,15 @@ export default function ReelsPage() {
     const viewedRef = useRef(new Set());
 
     useEffect(() => {
+        // Country switch invalidates category/city ids (isolation).
+        setCategoryId(""); setCityId("");
         let alive = true;
         const cc = /^[A-Za-z]{2}$/.test(String(country || "")) ? String(country).toUpperCase() : undefined;
         api.get("/meta/categories", { params: { country_code: cc } })
             .then(({ data }) => {
                 if (!alive) return;
-                const rows = Array.isArray(data?.items) ? data.items : [];
-                setCategories(rows.filter((c) => safeId(c?.id)).slice(0, 100)
+                const rows = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
+                setCategories(rows.filter((c) => safeId(c?.id) && c?.key !== "all").slice(0, 100)
                     .map((c) => ({ id: safeId(c.id), name: safeStr(c.name_ar || c.name, 100) })));
             }).catch(() => { if (alive) setCategories([]); });
         api.get("/locations/children", { params: { country: cc, level: "adm2", limit: 200 } })
@@ -263,16 +265,16 @@ export default function ReelsPage() {
     };
 
     const filterBar = (
-        <div className="flex flex-wrap gap-2 justify-center" data-testid="reels-filters">
+        <div className="flex flex-nowrap gap-2 justify-center max-w-[96vw]" data-testid="reels-filters">
             <select aria-label={tr("الفئة")} data-testid="reels-category-filter" value={categoryId}
                 onChange={(e) => setCategoryId(safeId(e.target.value) || "")}
-                className="min-h-11 bg-[var(--surface)] text-[var(--text)] border border-[var(--border-strong)] rounded-full px-4 py-2 text-sm font-bold font-arabic shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]">
+                className="min-h-11 bg-[var(--surface)] min-w-0 flex-1 max-w-[46vw] truncate text-[var(--text)] border border-[var(--border-strong)] rounded-full px-4 py-2 text-sm font-bold font-arabic shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]">
                 <option value="">{tr("كل الفئات")}</option>
                 {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
             <select aria-label={tr("المدينة")} data-testid="reels-city-filter" value={cityId}
                 onChange={(e) => setCityId(safeId(e.target.value) || "")}
-                className="min-h-11 bg-[var(--surface)] text-[var(--text)] border border-[var(--border-strong)] rounded-full px-4 py-2 text-sm font-bold font-arabic shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]">
+                className="min-h-11 bg-[var(--surface)] min-w-0 flex-1 max-w-[46vw] truncate text-[var(--text)] border border-[var(--border-strong)] rounded-full px-4 py-2 text-sm font-bold font-arabic shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]">
                 <option value="">{tr("كل المدن")}</option>
                 {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
@@ -317,9 +319,9 @@ export default function ReelsPage() {
     if (reels.length === 0) return stateShell(
         <div>
             <Clapperboard className="mx-auto mb-3 h-14 w-14 text-[var(--primary-text)]" strokeWidth={1.7} aria-hidden="true" />
-            <h2 className="mb-2 font-arabic text-2xl font-black text-[var(--text)]">{tr("لا توجد قصص فيديو بعد")}</h2>
+            <h2 className="mb-2 font-arabic text-2xl font-black text-[var(--text)]">{(categoryId || cityId) ? tr("لا توجد فيديوهات مطابقة") : tr("لا توجد قصص فيديو بعد")}</h2>
             <p className="mb-5 font-arabic-body text-sm text-[var(--text-muted)]">{(categoryId || cityId) ? tr("لا توجد فيديوهات مطابقة لهذه الفلاتر") : tr("كن أول من ينشر إعلانًا بفيديو قصير")}</p>
-            <div className="mb-5">{filterBar}</div>
+            <div className="mb-5">{filterBar}{(categoryId || cityId) && <button type="button" data-testid="reels-clear-filters" onClick={() => { setCategoryId(""); setCityId(""); }} className="mt-3 min-h-11 rounded-full border border-[var(--border)] px-5 font-arabic text-sm font-bold text-[var(--text)]">{tr("مسح كل الفلاتر")}</button>}</div>
             <Link to="/post?video=1" data-testid="reels-empty-post-btn" className="inline-flex min-h-11 items-center rounded-full bg-[var(--primary)] px-6 font-arabic text-sm font-bold text-[var(--primary-fg)]">{tr("انشر أول ستوري")}</Link>
         </div>
     );
@@ -352,7 +354,7 @@ export default function ReelsPage() {
                                 : 0;
                             setProgress((p) => ({ ...p, [i]: ratio }));
                         }} onEnded={() => i < reels.length - 1 ? goTo(i + 1) : goTo(0)} onError={() => { setReels((prev) => prev.filter((r) => r.id !== l.id)); toast.error(tr("تعذر تشغيل الفيديو")); }} aria-label={l.title || tr("فيديو")} className="w-full h-full object-cover"><track kind="captions" src={captionTrackSrc(l.captions_url)} srcLang="ar" label={tr("العربية")} default /></video>
-                        <div className="absolute top-[max(4rem,calc(env(safe-area-inset-top)+3.25rem))] inset-x-4 z-20 flex gap-1" aria-label={tr("تقدم الفيديوهات")}>{reels.map((_, bar) => <button type="button" key={bar} onClick={() => goTo(bar)} className="h-1 flex-1 rounded-full bg-[var(--media-overlay)] overflow-hidden" aria-label={`${tr("فيديو")} ${bar + 1}`}><span className="block h-full bg-[var(--surface)]" style={{ width: `${bar < active ? 100 : bar === active ? (progress[active] || 0) * 100 : 0}%` }} /></button>)}</div>
+                        <div className="absolute top-[max(7rem,calc(env(safe-area-inset-top)+6.25rem))] inset-x-4 z-20 flex gap-1" aria-label={tr("تقدم الفيديوهات")}>{reels.map((_, bar) => <button type="button" key={bar} onClick={() => goTo(bar)} className="h-1 flex-1 rounded-full bg-[var(--media-overlay)] overflow-hidden" aria-label={`${tr("فيديو")} ${bar + 1}`}><span className="block h-full bg-[var(--surface)]" style={{ width: `${bar < active ? 100 : bar === active ? (progress[active] || 0) * 100 : 0}%` }} /></button>)}</div>
                         {/* Overlay info */}
                         <div className="absolute inset-x-0 bottom-0 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] bg-[var(--media-overlay)]">
                             <Link to={`/listing/${encodeURIComponent(l.id)}`} className="block text-[var(--on-media)] mb-3">

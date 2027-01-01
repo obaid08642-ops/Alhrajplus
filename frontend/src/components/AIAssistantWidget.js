@@ -52,7 +52,16 @@ function getSessionId() {
 // capsule protruding above it on <1024px; desktop has no bar.
 function fabBottomReserve() {
     const w = typeof window !== "undefined" ? window.innerWidth : 360;
-    return w < 1024 ? 132 : 16;
+    if (w >= 1024) return 16;
+    // Nav top edge is 108px + safe-area; reserve must include the
+    // safe area or the FAB overlaps the bar on notched phones.
+    let safe = 0;
+    try {
+        const v = getComputedStyle(document.documentElement)
+            .getPropertyValue("--safe-bottom");
+        safe = parseFloat(v) || 0;
+    } catch { safe = 0; }
+    return 132 + safe;
 }
 // Read initial FAB position. Defaults to bottom-end corner.
 function loadInitialPos() {
@@ -129,7 +138,11 @@ export default function AIAssistantWidget() {
     // can bring it back. Listen to location changes (the AuthContext etc.).
     const onReels = (() => {
         const p = typeof location?.pathname === "string" ? location.pathname : "";
-        return p.startsWith("/reels");
+        const bare = barePathOf(p);
+        // Own-CTA surfaces: listing sticky bar, post wizard bar, map
+        // controls and reels — the FAB must not cover their actions.
+        return bare.startsWith("/reels") || bare.startsWith("/listing/")
+            || bare === "/post" || bare === "/map";
     })();
     const isProfilePage = (() => {
         const p = typeof location?.pathname === "string" ? location.pathname : "";
@@ -303,7 +316,7 @@ export default function AIAssistantWidget() {
                 type="button"
                 data-testid="ai-fab-restore"
                 onClick={() => setHidden(false)}
-                className="fixed bottom-24 end-4 z-40 min-h-[48px] bg-[var(--primary)] text-[var(--on-primary)] px-4 py-2.5 rounded-full shadow-xl flex items-center gap-2 font-arabic font-bold text-sm hover:scale-105 transition-transform"
+                className="fixed bottom-[calc(124px+env(safe-area-inset-bottom,0px))] end-4 z-40 min-h-[48px] bg-[var(--primary)] text-[var(--on-primary)] px-4 py-2.5 rounded-full shadow-xl flex items-center gap-2 font-arabic font-bold text-sm hover:scale-105 transition-transform"
             >
                 <Sparkles className="w-4 h-4" /> {tr("إظهار المساعد الذكي")}
             </button>

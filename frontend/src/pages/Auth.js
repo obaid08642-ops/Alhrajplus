@@ -142,7 +142,7 @@ function LangButton() {
             document.removeEventListener("mousedown", onDoc);
         };
     }, [safeOpen]);
-    const labels = { auto: "تلقائي (لغة الجهاز)", ar: "🇸🇦 العربية", en: "🇬🇧 English", ur: "🇵🇰 اردو", hi: "🇮🇳 हिन्दी", bn: "🇧🇩 বাংলা", fr: "🇫🇷 Français" }; // i18n-data: language names in their own script
+    const labels = { auto: tr("تلقائي (لغة الجهاز)"), ar: "🇸🇦 العربية", en: "🇬🇧 English", ur: "🇵🇰 اردو", hi: "🇮🇳 हिन्दी", bn: "🇧🇩 বাংলা", fr: "🇫🇷 Français" }; // i18n-data: language names in their own script
     return (
         <div className="relative" ref={langWrapRef}>
             <button
@@ -157,7 +157,7 @@ function LangButton() {
                 <span>{safeIsAuto ? labels.auto : (hasOwn(labels, safeLang) ? labels[safeLang] : safeLang)}</span>
             </button>
             {safeOpen && (
-                <div data-testid="auth-lang-menu" className="absolute top-10 start-0 bg-[var(--surface)] rounded-2xl shadow-2xl border border-[var(--border)] py-1.5 min-w-[150px] z-50">
+                <div data-testid="auth-lang-menu" className="absolute top-10 end-0 bg-[var(--surface)] rounded-2xl shadow-2xl border border-[var(--border)] py-1.5 min-w-[150px] z-50">
                     {safeAvailable.map((l) => (
                         <button
                             key={l}
@@ -426,10 +426,13 @@ export function LoginPage() {
     const submit = async (e) => {
         prevent(e);
         if (submitRef.current) return;
+        const cleanEmail = safeEmail(safeEmailInput);
+        if (!cleanEmail) { setErr(tr("أدخل بريداً إلكترونياً صحيحاً")); return; }
+        if (!safePassword) { setErr(tr("أدخل كلمة المرور")); return; }
         submitRef.current = true;
-        setErr(""); setBusy(true);
+        setErr(""); setShowAppealLink(false); setBusy(true);
         try {
-            const result = await login(safeStr(safeEmailInput, 254).trim(), safePassword);
+            const result = await login(cleanEmail, safePassword);
             if (get(result, "mfaRequired") !== true) nav(postAuthDestination(returnTo, result));
         } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); submitRef.current = false; }
     };
@@ -452,7 +455,8 @@ export function LoginPage() {
     };
     const submitOtp = async (e) => {
         prevent(e);
-        if (submitRef.current || !safeOtpCode) return;
+        if (submitRef.current) return;
+        if (!/^\d{6}$/.test(safeOtpCode)) { setErr(tr("أدخل رمز التحقق المكوّن من 6 أرقام")); return; }
         submitRef.current = true;
         setErr(""); setBusy(true);
         try {
@@ -470,7 +474,8 @@ export function LoginPage() {
     }, [safeOtpCode, safeOtpSent]);
     const submitMfa = async (e) => {
         prevent(e);
-        if (submitRef.current || !safeMfaCode) return;
+        if (submitRef.current) return;
+        if (!safeMfaCode) { setErr(tr("أدخل رمز التحقق")); return; }
         submitRef.current = true;
         setErr(""); setBusy(true);
         try { const signedIn = await verifyMfa(safeMfaCode); nav(postAuthDestination(returnTo, signedIn)); }
@@ -491,16 +496,16 @@ export function LoginPage() {
                 <h1 className="font-arabic font-bold text-xl text-center text-[var(--text)] mb-1">{t("login")}</h1>
                 <p className="text-sm text-center text-[var(--text-muted)] mb-6 font-arabic-body">{tr("مرحباً بعودتك")}</p>
 
-                {(safeErr || callbackError) && <div data-testid="login-error" className="bg-[var(--danger)]/10  text-[var(--danger)] text-sm rounded-xl p-3 mb-4 font-arabic-body">{safeErr || tr(callbackErrorKey(callbackError))}{showAppealLink && <> <Link to="/ban-appeal" data-testid="ban-appeal-link" className="font-bold underline">{tr("استئناف حظر الحساب")}</Link></>}</div>}
+                {(safeErr || callbackError) && <div data-testid="login-error" role="alert" aria-live="polite" className="bg-[var(--danger)]/10  text-[var(--danger)] text-sm rounded-xl p-3 mb-4 font-arabic-body">{safeErr || tr(callbackErrorKey(callbackError))}{showAppealLink && <> <Link to="/ban-appeal" data-testid="ban-appeal-link" className="font-bold underline">{tr("استئناف حظر الحساب")}</Link></>}</div>}
                 <CapabilitiesNotice failed={capFailed} retry={retryCap} />
                 {cap.loaded && !anySignIn(cap) && <div data-testid="no-signin-methods" className="rounded-xl bg-[var(--warning)]/10  border border-[var(--warning)]/40 p-3 text-sm text-[var(--text)] font-arabic-body mb-4">{tr("لا توجد وسيلة دخول مهيأة حالياً. حاول لاحقاً أو تواصل مع الدعم.")}</div>}
 
-                {safeMfaChallenge ? <form onSubmit={submitMfa} className="space-y-3" data-testid="mfa-login-form">
+                {safeMfaChallenge ? <form noValidate onSubmit={submitMfa} className="space-y-3" data-testid="mfa-login-form">
                     <div className="rounded-xl bg-[var(--primary-tint-bg)] border border-[var(--border)] p-3 text-xs text-[var(--text)] font-arabic-body">{tr("أدخل رمز تطبيق المصادقة المكوّن من 6 أرقام أو أحد رموز الاسترداد. ينتهي الطلب خلال 5 دقائق.")}</div>
                     <input aria-label={tr("رمز التحقق أو رمز الاسترداد")} data-testid="mfa-login-code" name="one-time-code" autoComplete="one-time-code" inputMode="numeric" ref={mfaCodeRef} required value={safeMfaCode} onChange={(e) => setMfaCode(safeCode(eventValue(e)))} placeholder={tr("رمز التحقق أو رمز الاسترداد")} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-center tracking-[0.15em] text-sm text-[var(--text)] outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30" />
                     <Button type="submit" data-testid="mfa-login-submit" disabled={safeBusy} style={{ width: "100%" }}>{safeBusy ? t("loading") : tr("تأكيد التحقق")}</Button>
                     <button type="button" onClick={() => { safeClearMfa(); setMfaCode(""); }} className="w-full text-xs text-[var(--text-muted)] font-arabic-body">{tr("العودة إلى تسجيل الدخول")}</button>
-                </form> : <>{!cap.loaded && !capFailed ? <div className="space-y-3" data-testid="providers-loading"><Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={safeEmailInput} onChange={(v) => setEmail(safeStr(v, 254))} testid="otp-email" /><p className="text-xs text-center text-[var(--text-muted)] font-arabic-body">{tr("جارٍ التحقق من وسائل الدخول المتاحة… اكتب بريدك الآن ولن يضيع.")}</p></div> : effectiveOtpMode ? <form onSubmit={safeOtpSent ? submitOtp : requestOtp} className="space-y-3" data-testid="email-otp-form">
+                </form> : <>{!cap.loaded && !capFailed ? <div className="space-y-3" data-testid="providers-loading"><Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={safeEmailInput} onChange={(v) => setEmail(safeStr(v, 254))} testid="otp-email" /><p className="text-xs text-center text-[var(--text-muted)] font-arabic-body">{tr("جارٍ التحقق من وسائل الدخول المتاحة… اكتب بريدك الآن ولن يضيع.")}</p></div> : effectiveOtpMode ? <form noValidate onSubmit={safeOtpSent ? submitOtp : requestOtp} className="space-y-3" data-testid="email-otp-form">
                     <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={safeEmailInput} onChange={(v) => { setEmail(safeStr(v, 254)); setOtpSent(false); setOtpCode(""); }} testid="otp-email" />
                     {otpCountryOpen ? <select aria-label={tr("الدولة")} data-testid="otp-country" value={safeOtpCountry} onChange={(e) => { otpCountryTouchedRef.current = true; setOtpCountry(eventValue(e)); setOtpSent(false); setOtpCode(""); }} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-sm text-[var(--text)] font-arabic-body outline-none focus:border-[var(--focus-ring)] focus:ring-2 focus:ring-[var(--focus-ring)]/30">
                         <option value="EG">{tr("مصر")}</option>
@@ -516,14 +521,14 @@ export function LoginPage() {
                     {safeOtpSent && <p data-testid="otp-sent-to" className="text-xs text-center text-[var(--text-muted)] font-arabic-body">{tr("أُرسل رمز الدخول إلى")} <span dir="ltr">{maskEmail(safeEmailInput)}</span></p>}
                     {safeOtpSent && <button type="button" data-testid="otp-resend" disabled={otpCooldown > 0 || safeBusy} onClick={requestOtp} className="w-full text-xs text-[var(--primary-text)] font-bold font-arabic-body disabled:opacity-50">{otpCooldown > 0 ? `${tr("إعادة إرسال الرمز")} (${otpCooldown})` : tr("إعادة إرسال الرمز")}</button>}
                     <p className="text-xs text-center text-[var(--text-muted)] font-arabic-body">{tr("بدون كلمة مرور: يصلك رمز دخول على بريدك، والحساب الجديد يُنشأ تلقائياً عند أول دخول.")}</p>
-                </form> : showPassword ? <form onSubmit={submit} className="space-y-3">
+                </form> : showPassword ? <form noValidate onSubmit={submit} className="space-y-3">
                     <Field icon={Mail} type="email" autoComplete="email" name="email" placeholder={t("email")} value={safeEmailInput} onChange={(v) => setEmail(safeStr(v, 254))} testid="login-email" />
                     <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                         <Lock className="w-4 h-4 text-[var(--text-muted)]" />
                         <input aria-label={t("password")} data-testid="login-password" name="password" autoComplete="current-password" type={safeShowPw ? "text" : "password"} required value={safePassword} onChange={(e) => { const v = eventValue(e); setPassword(v); }} placeholder={t("password")} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
                         <button type="button" onClick={() => setShowPw(!safeShowPw)} aria-label={tr(safeShowPw ? "إخفاء كلمة المرور" : "إظهار كلمة المرور")} aria-pressed={safeShowPw} className="text-[var(--text-muted)] p-2 -m-1">{safeShowPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
                     </div>
-                    {cap.passwordReset && <div className="flex justify-end"><Link to="/forgot-password" data-testid="forgot-password-link" className="text-xs text-[var(--primary-text)] font-bold font-arabic-body">{t("forgot_password")}</Link></div>}
+                    {cap.passwordReset && <div className="flex justify-end"><Link to={returnTo !== "/" ? `/forgot-password?returnTo=${encodeURIComponent(returnTo)}` : "/forgot-password"} data-testid="forgot-password-link" className="text-xs text-[var(--primary-text)] font-bold font-arabic-body">{t("forgot_password")}</Link></div>}
                     <Button type="submit" data-testid="login-submit" disabled={safeBusy} style={{ width: "100%" }}>{safeBusy ? t("loading") : t("login")}</Button>
                 </form> : null}
                 {showOtp && showPassword && <button type="button" data-testid="auth-mode-toggle" onClick={() => { setOtpMode(!effectiveOtpMode); setErr(""); }} className="w-full mt-3 text-xs text-[var(--primary-text)] font-bold font-arabic-body">{effectiveOtpMode ? tr("الدخول بكلمة المرور بدلاً من ذلك") : tr("الدخول برمز يصلك على البريد بدلاً من ذلك")}</button>}
@@ -761,6 +766,9 @@ export function RegisterPage() {
 
 export function ForgotPasswordPage() {
     const { t, tr } = useI18n();
+    const [searchParams] = useSafeSearchParams();
+    const returnTo = sanitizeReturnTo(searchParams.get("returnTo")) || "/";
+    const loginHref = returnTo !== "/" ? `/login?returnTo=${encodeURIComponent(returnTo)}` : "/login";
     const { cap, failed: capFailed, retry: retryCap } = useCapabilities();
     const [email, setEmail] = useState("");
     const [sent, setSent] = useState(false);
@@ -790,7 +798,7 @@ export function ForgotPasswordPage() {
         <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-[14px] py-10" style={{ paddingBottom: "calc(40px + var(--safe-bottom))" }}>
             <div className="w-full max-w-md bg-[var(--surface)] rounded-[20px] border border-[var(--border)] p-6 sm:p-8 shadow-2xl">
                 <div className="flex items-center justify-between mb-3">
-                    <Link to="/login" className="text-sm text-[var(--text-muted)] hover:text-[var(--primary-text)] font-arabic-body inline-flex items-center gap-1"><ArrowLeft className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />{tr(" العودة")}</Link>
+                    <Link to={loginHref} className="text-sm text-[var(--text-muted)] hover:text-[var(--primary-text)] font-arabic-body inline-flex items-center gap-1"><ArrowLeft className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />{tr(" العودة")}</Link>
                     <LangButton />
                 </div>
                 <h1 className="font-arabic font-black text-2xl text-center text-[var(--text)] mb-1">{t("forgot_password")}</h1>
@@ -800,7 +808,7 @@ export function ForgotPasswordPage() {
                 {cap.loaded && !cap.passwordReset ? (
                     <div data-testid="forgot-unavailable" className="rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] p-4 text-sm text-[var(--text)] font-arabic-body space-y-3">
                         <p>{tr("استعادة كلمة المرور غير مفعّلة حالياً. ادخل برمز يصلك على بريدك بدلاً من ذلك.")}</p>
-                        <Link to="/login" data-testid="forgot-otp-cta" className="block text-center bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm font-arabic">{tr("الدخول برمز البريد")}</Link>
+                        <Link to={loginHref} data-testid="forgot-otp-cta" className="block text-center bg-[var(--primary)] text-[var(--on-primary)] min-h-[48px] py-3 rounded-full font-bold text-sm font-arabic">{tr("الدخول برمز البريد")}</Link>
                     </div>
                 ) : safeSent ? (
                     <div className="space-y-3">
@@ -863,6 +871,8 @@ export function ResetPasswordPage() {
     const nav = useSafeNavigate();
     const [params] = useSafeSearchParams();
     const token = safeToken(params.get("token"));
+    const returnTo = sanitizeReturnTo(params.get("returnTo")) || "/";
+    const loginHref = returnTo !== "/" ? `/login?returnTo=${encodeURIComponent(returnTo)}` : "/login";
     const [passwordState, setPassword] = useState("");
     const [confirmState, setConfirmPw] = useState("");
     const [busy, setBusy] = useState(false);
@@ -888,7 +898,7 @@ export function ResetPasswordPage() {
         try {
             await api.post("/auth/reset-password", { token, new_password: password });
             setSuccess(true); setPassword(""); setConfirmPw("");
-            try { setTimeout(() => nav("/login"), 2000); } catch (_) {}
+            try { setTimeout(() => nav(loginHref), 2000); } catch (_) {}
         } catch (e) {
             setErr(errMsg(e) || tr("حدث خطأ، حاول لاحقاً"));
         } finally { setBusy(false); submitRef.current = false; }
@@ -897,7 +907,7 @@ export function ResetPasswordPage() {
         <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-[14px] py-10" style={{ paddingBottom: "calc(40px + var(--safe-bottom))" }}>
             <div className="w-full max-w-md bg-[var(--surface)] rounded-[20px] border border-[var(--border)] p-6 sm:p-8 shadow-2xl">
                 <div className="flex items-center justify-between mb-2">
-                    <Link to="/login" data-testid="reset-back-login" className="inline-flex min-h-11 items-center gap-1 text-sm text-[var(--text-muted)] hover:text-[var(--primary-text)] font-arabic-body"><ArrowLeft className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />{tr("العودة")}</Link>
+                    <Link to={loginHref} data-testid="reset-back-login" className="inline-flex min-h-11 items-center gap-1 text-sm text-[var(--text-muted)] hover:text-[var(--primary-text)] font-arabic-body"><ArrowLeft className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />{tr("العودة")}</Link>
                     <LangButton />
                 </div>
                 <h1 className="font-arabic font-black text-2xl text-center text-[var(--text)] mb-2">{t("reset_password")}</h1>
