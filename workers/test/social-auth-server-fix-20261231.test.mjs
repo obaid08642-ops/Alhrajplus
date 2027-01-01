@@ -23,7 +23,7 @@ const env = {
   X_REDIRECT_URI: 'https://app.example.com/api/auth/x/callback',
   SNAPCHAT_CLIENT_ID: 'snap-client-id',
   SNAPCHAT_CLIENT_SECRET: 'snap-secret',
-  SNAPCHAT_REDIRECT_URI: 'https://app.example.com/api/auth/snapchat/callback',
+  SNAPCHAT_REDIRECT_URI: 'https://api.shaary.net/api/auth/snapchat/callback',
   PUBLIC_SITE_URL: 'https://app.example.com',
 };
 const jsonRes = (body, status = 200) => new Response(JSON.stringify(body), {

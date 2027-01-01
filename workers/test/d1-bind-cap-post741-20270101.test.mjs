@@ -16,7 +16,7 @@ import { majorToMinor } from '../src/currency.mjs';
 const src = (name) =>
   readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8');
 
-test('chat media: 200 ids chunk under the 100-bind cap, none lost', async () => {
+test('chat media: 200 ids stay under the 100-bind cap, none lost', async () => {
   const ids = Array.from({ length: 200 }, (_, i) => `media-${i}`);
   const bindCounts = [];
   const db = {
@@ -29,7 +29,11 @@ test('chat media: 200 ids chunk under the 100-bind cap, none lost', async () => 
             throw new Error('too many SQL variables');
           }
           bindCounts.push(values.length);
-          const chunkIds = values.slice(0, -1);
+          // Union of #743 chunking and #744 json_each: either many
+          // id binds per chunk, or one JSON bind carrying all ids.
+          const chunkIds = sql.includes('json_each')
+            ? JSON.parse(values[0])
+            : values.slice(0, -1);
           return {
             async all() {
               return {
@@ -48,7 +52,7 @@ test('chat media: 200 ids chunk under the 100-bind cap, none lost', async () => 
   };
   const views = await chatMediaViews(db, 'SA', ids, null, 1_700_000_000_000);
   assert.equal(views.size, 200);
-  assert.ok(bindCounts.length >= 3, `chunks: ${bindCounts}`);
+  assert.ok(bindCounts.length >= 1, `queries: ${bindCounts}`);
   assert.ok(bindCounts.every((n) => n <= 100), `binds: ${bindCounts}`);
 });
 

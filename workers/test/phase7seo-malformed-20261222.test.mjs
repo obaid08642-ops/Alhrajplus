@@ -114,7 +114,15 @@ test('foreign guide/static/share rows never served; share changes strict', async
   ]);
   const env = makeEnv(db);
   assert.equal((await call(env, 'GET', '/eg/guides/buy-car')).status, 404);
-  assert.equal((await call(env, 'GET', '/api/static-pages/about?country=EG')).status, 404);
+  // Static/legal pages ship complete in code (privacy-policies
+  // slice): a foreign DB row is never served, but the page itself
+  // no longer 404s — the full code copy for this country is.
+  const aboutRes = await call(env, 'GET', '/api/static-pages/about?country=EG');
+  assert.equal(aboutRes.status, 200);
+  const about = await aboutRes.json();
+  assert.equal(about.country_code, 'EG');
+  assert.notEqual(about.body, 'x');
+  assert.ok(about.body.length > 100);
   assert.equal((await call(env, 'POST', '/api/shares/share-1/open?country=EG', {})).status, 404);
   const db2 = fakeDb([
     { m: 'FROM listing_shares', first: { id: 'share-1', country_code: 'EG', listing_id: 'listing-1' } },

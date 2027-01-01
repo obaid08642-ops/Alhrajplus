@@ -91,7 +91,7 @@ const fullEnv = {
   X_REDIRECT_URI: 'https://app.example.com/api/auth/x/callback',
   SNAPCHAT_CLIENT_ID: 'snap-client-id',
   SNAPCHAT_CLIENT_SECRET: 'snap-secret',
-  SNAPCHAT_REDIRECT_URI: 'https://app.example.com/api/auth/snapchat/callback',
+  SNAPCHAT_REDIRECT_URI: 'https://api.shaary.net/api/auth/snapchat/callback',
 };
 
 function jsonRes(body, status = 200) {
