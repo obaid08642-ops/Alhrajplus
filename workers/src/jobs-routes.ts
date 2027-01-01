@@ -550,14 +550,51 @@ async function employerProfile(
   ).bind(employerId, country).first<EmployerProfileRow>();
   if (profile !== null && profile !== undefined &&
       !profileSane(profile, employerId, country)) return internalError();
-  const jobsResult = await db.prepare(
-    `SELECT ${JOB_LISTING_COLUMNS} FROM listings l ` +
-    'JOIN categories c ON c.id = l.category_id AND c.country_code = l.country_code ' +
+  const rawJobsLimit = Number(url.searchParams.get('limit') ?? 50);
+  const jobsLimit = Number.isInteger(rawJobsLimit) && rawJobsLimit > 0
+    ? Math.min(rawJobsLimit, 50) : 50;
+  const rawJobsOffset = url.searchParams.get('offset');
+  const jobsOffset = rawJobsOffset === null || rawJobsOffset === ''
+    ? 0 : Number(rawJobsOffset);
+  if (!Number.isInteger(jobsOffset) || jobsOffset < 0 ||
+      jobsOffset > 100000) {
+    return errorJson(422, 'pagination_invalid', 'pagination_invalid');
+  }
+  const jobsSort = url.searchParams.get('sort') || 'newest';
+  if (jobsSort !== 'newest' && jobsSort !== 'oldest') {
+    return errorJson(422, 'sort_invalid', 'sort_invalid');
+  }
+  const jobsWhere =
     "WHERE l.seller_id = ? AND l.country_code = ? AND c.slug = 'jobs' " +
     "AND l.status = 'active' AND l.deleted_at IS NULL " +
     'AND (l.expires_at IS NULL OR l.expires_at > ?) ' +
-    'ORDER BY l.created_at DESC, l.id DESC LIMIT 50',
-  ).bind(employerId, country, Date.now()).all<JobListingRow>();
+    // Job-seeker posts are not open jobs (isJobOffer, in SQL so the
+    // count and every page agree).
+    "AND COALESCE(json_extract(l.attrs_json, '$.post_type'), '') " +
+    "NOT IN ('seeker') " +
+    "AND COALESCE(json_extract(l.attrs_json, '$.subcategory'), '') " +
+    "<> 'job_seeker'";
+  const jobsFrom =
+    'FROM listings l ' +
+    'JOIN categories c ON c.id = l.category_id ' +
+    'AND c.country_code = l.country_code ';
+  const jobsNow = Date.now();
+  const jobsTotalRow = await db.prepare(
+    `SELECT COUNT(*) AS n ${jobsFrom}${jobsWhere}`,
+  ).bind(employerId, country, jobsNow).first<{ n: number }>();
+  const jobsTotal = jobsTotalRow && cleanInt(jobsTotalRow.n, 0, 1000000000)
+    ? jobsTotalRow.n : 0;
+  const jobsResult = await db.prepare(
+    `SELECT ${JOB_LISTING_COLUMNS}, city.name_ar AS city_name ` +
+    `${jobsFrom}` +
+    'LEFT JOIN locations city ON city.id = l.city_id ' +
+    'AND city.country_code = l.country_code ' +
+    jobsWhere +
+    (jobsSort === 'oldest'
+      ? ' ORDER BY l.created_at ASC, l.id ASC LIMIT ? OFFSET ?'
+      : ' ORDER BY l.created_at DESC, l.id DESC LIMIT ? OFFSET ?'),
+  ).bind(employerId, country, jobsNow, jobsLimit, jobsOffset)
+    .all<JobListingRow>();
   const results = rowsOf<JobListingRow>(jobsResult);
   if (results === null) return internalError();
   const seenJobIds = new Set<string>();
@@ -567,7 +604,18 @@ async function employerProfile(
       (job.expires_at === null || job.expires_at > Date.now()) &&
       !seenJobIds.has(job.id) && (seenJobIds.add(job.id), true))
     .filter((job) => isJobOffer(job));
-  return json(employerProfileBody({ user, profile: profile ?? null, jobs }), 200, {
+  const profileCity = profile?.city_id
+    ? await db.prepare(
+      'SELECT name_ar FROM locations WHERE id = ? AND country_code = ?',
+    ).bind(profile.city_id, country).first<{ name_ar: string }>()
+    : null;
+  return json(employerProfileBody({
+    user, profile: profile ?? null, jobs,
+    jobs_total: jobsTotal, jobs_limit: jobsLimit,
+    jobs_offset: jobsOffset,
+    jobs_has_more: jobsOffset + jobs.length < jobsTotal,
+    city_name: profileCity?.name_ar ?? null,
+  }), 200, {
     'cache-control': explicit
       ? 'public, max-age=60, s-maxage=60, stale-while-revalidate=300, stale-if-error=3600' : 'private, max-age=60',
     'x-country-code': country,
@@ -937,6 +985,22 @@ async function applicationPage(
   let sql =
     `SELECT ${APPLICATION_COLUMNS} FROM job_applications ` +
     `WHERE country_code = ? AND ${where}`;
+  const rawStatus = url.searchParams.get('status');
+  if (rawStatus !== null && rawStatus !== '') {
+    const status = parseApplicationStatus(rawStatus);
+    if (!status) {
+      return { error: errorJson(422, 'status_invalid', 'status_invalid') };
+    }
+    const legacy = { viewed: 'reviewing', hired: 'accepted',
+      shortlisted: 'interview' }[status];
+    if (legacy) {
+      sql += ' AND status IN (?, ?)';
+      allBinds.push(status, legacy);
+    } else {
+      sql += ' AND status = ?';
+      allBinds.push(status);
+    }
+  }
   if (page.cursor && typeof page.cursor === 'object') {
     sql += ' AND (created_at < ? OR (created_at = ? AND id < ?))';
     allBinds.push(page.cursor.created_at, page.cursor.created_at, page.cursor.id);
@@ -984,23 +1048,15 @@ async function listingSummaries(
   const ids = [...new Set(rows.map((r) => r.listing_id))];
   const out = new Map<string, { title: string; city_id: string; status: string; attrs_json: string }>();
   if (!ids.length) return out;
-  // Chunked under D1's 100-bind cap: an applications page holds up
-  // to 500 rows, so ids + country threw on production D1.
-  const results: Record<string, unknown>[] = [];
-  for (let i = 0; i < ids.length; i += 90) {
-    const chunk = ids.slice(i, i + 90);
-    const placeholders = chunk.map(() => '?').join(', ');
-    const summaryResult = await db.prepare(
-      'SELECT id, title, city_id, status, attrs_json, country_code FROM listings ' +
-      `WHERE country_code = ? AND id IN (${placeholders})`,
-    ).bind(country, ...chunk).all<{
-      id: string; title: string; city_id: string; status: string;
-      attrs_json: string; country_code: string;
-    }>();
-    const chunkRows = rowsOf<Record<string, unknown>>(summaryResult);
-    if (chunkRows === null) throw new Error('summary_rows_malformed');
-    results.push(...chunkRows);
-  }
+  const summaryResult = await db.prepare(
+    'SELECT id, title, city_id, status, attrs_json, country_code FROM listings ' +
+    'WHERE country_code = ? AND id IN (SELECT value FROM json_each(?))',
+  ).bind(country, JSON.stringify(ids)).all<{
+    id: string; title: string; city_id: string; status: string;
+    attrs_json: string; country_code: string;
+  }>();
+  const results = rowsOf<Record<string, unknown>>(summaryResult);
+  if (results === null) throw new Error('summary_rows_malformed');
   for (const row of results) {
     if (!isRow(row) || !cleanId(row.id) || !ids.includes(row.id) ||
         row.country_code !== country || !cleanText(row.title, 500) ||
@@ -1062,24 +1118,17 @@ async function applicantCards(
   const ids = [...new Set(rows.map((r) => r.applicant_id))];
   const users = new Map<string, Record<string, unknown>>();
   if (ids.length) {
-    // Chunked under D1's 100-bind cap (500-applicant page + country).
-    const results: Record<string, unknown>[] = [];
-    for (let i = 0; i < ids.length; i += 90) {
-      const chunk = ids.slice(i, i + 90);
-      const placeholders = chunk.map(() => '?').join(', ');
-      const usersResult = await actor.db.prepare(
-        'SELECT id, display_name, status, email_verified_at, ' +
-        'phone_verified_at, country_code FROM users ' +
-        `WHERE country_code = ? AND id IN (${placeholders})`,
-      ).bind(country, ...chunk).all<{
-        id: string; display_name: string; status: string;
-        email_verified_at: number | null; phone_verified_at: number | null;
-        country_code: string;
-      }>();
-      const chunkRows = rowsOf<Record<string, unknown>>(usersResult);
-      if (chunkRows === null) throw new Error('applicant_rows_malformed');
-      results.push(...chunkRows);
-    }
+    const usersResult = await actor.db.prepare(
+      'SELECT id, display_name, status, email_verified_at, ' +
+      'phone_verified_at, country_code FROM users ' +
+      'WHERE country_code = ? AND id IN (SELECT value FROM json_each(?))',
+    ).bind(country, JSON.stringify(ids)).all<{
+      id: string; display_name: string; status: string;
+      email_verified_at: number | null; phone_verified_at: number | null;
+      country_code: string;
+    }>();
+    const results = rowsOf<Record<string, unknown>>(usersResult);
+    if (results === null) throw new Error('applicant_rows_malformed');
     for (const u of results) {
       if (!isRow(u) || !cleanId(u.id) || !ids.includes(u.id) ||
           u.country_code !== country || !cleanText(u.display_name, 500) ||

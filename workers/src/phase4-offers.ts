@@ -1190,10 +1190,15 @@ async function acceptOfferAtomic(actor: Actor, offer: OfferRow, body: Body,
       'accepted_amount_minor = ?, decision_message = ?, decision_at = ?, ' +
       'decision_by = ?, client_action_id = ?, history_json = ?, ' +
       'conversation_id = ?, reservation_id = ?, reserve_until = ?, ' +
-      'updated_at = ? WHERE id = ? AND status = ?',
+      'updated_at = ? WHERE id = ? AND status = ? ' +
+      // Listing must still be active at claim time: it was checked
+      // before the batch, but a sale/pause/delete landing between
+      // check and batch must not reserve a gone listing.
+      'AND EXISTS (SELECT 1 FROM listings WHERE id = ? ' +
+      "AND country_code = ? AND status = 'active' AND deleted_at IS NULL)",
     ).bind(offer.amount_minor, message, now, actor.user.id, cid, history,
       conversationId, reservationId, reserveUntil, now, offer.id,
-      offer.status),
+      offer.status, offer.listing_id, actor.country),
   ];
   if (requested && cleanId(requested.id) !== null) {
     statements.push(actor.db.prepare(
@@ -2348,9 +2353,18 @@ async function respondDeal(actor: Actor, dealId: string, body: Body): Promise<Re
     status = 'confirmed';
   } else if (action === 'reject') status = 'rejected';
   const history = pushHistory(row, { action, by: actor.user.id, at: now });
+  // Confirm claim also fences a second confirmed deal on the same
+  // listing (legacy parallel pendings / receipt race): the create
+  // path checks, but only this atomic guard stops two confirms.
   const claim = await actor.db.prepare(
     'UPDATE deal_confirmations SET status = ?, consent_json = ?, history_json = ?, ' +
-    'confirmed_at = ?, updated_at = ? WHERE id = ? AND status = \'pending\'',
+    'confirmed_at = ?, updated_at = ? WHERE id = ? AND status = \'pending\' ' +
+    (action === 'confirm'
+      ? 'AND NOT EXISTS (SELECT 1 FROM deal_confirmations other ' +
+        'WHERE other.listing_id = deal_confirmations.listing_id ' +
+        "AND other.country_code = deal_confirmations.country_code " +
+        "AND other.status = 'confirmed' AND other.id <> deal_confirmations.id)"
+      : ''),
   ).bind(status, JSON.stringify(consent), history,
     action === 'confirm' ? now : row.confirmed_at, now, dealId).run();
   if (changesOf(claim) === 0) return err(409, 'deal_state_changed');
@@ -2857,16 +2871,25 @@ async function confirmReceipt(actor: Actor, receiptId: string, body: Body): Prom
     || condition !== row.condition) return invalid('receipt_terms_mismatch');
   const now = Date.now();
   const isInitiator = row.initiator_id === actor.user.id;
+  let claimVersion = row.version;
   if (!isInitiator) {
     if (row.code_locked === 1) return err(423, 'receipt_code_locked');
+    // Reserve the attempt atomically BEFORE comparing (same rule
+    // as the delivery PIN): comparing first and counting after a
+    // miss let N parallel guesses all pass the <5 gate, and the
+    // version guard then counted only one of them — unlimited
+    // parallel brute force against the receipt code.
+    const reserved = await actor.db.prepare(
+      'UPDATE deal_receipts SET code_attempts = code_attempts + 1, ' +
+      'code_locked = CASE WHEN code_attempts + 1 >= 5 THEN 1 ELSE 0 END, ' +
+      'version = version + 1, updated_at = ? WHERE id = ? ' +
+      "AND status = 'pending' AND version = ? AND code_attempts < 5 " +
+      'AND code_locked = 0',
+    ).bind(now, receiptId, row.version).run();
+    if (changesOf(reserved) === 0) return err(423, 'receipt_code_locked');
+    claimVersion = row.version + 1;
     const actual = await sha256Hex(`deal-receipt:${receiptId}:${code.toUpperCase()}`);
     if (!code || !timingSafeEqual(row.code_hash, actual)) {
-      const attempts = row.code_attempts + 1;
-      await actor.db.prepare(
-        'UPDATE deal_receipts SET code_attempts = ?, code_locked = ?, ' +
-        'version = version + 1, updated_at = ? WHERE id = ? ' +
-        "AND status = 'pending' AND version = ?",
-      ).bind(attempts, attempts >= 5 ? 1 : 0, now, receiptId, row.version).run();
       return invalid('receipt_code_invalid');
     }
   }
@@ -2885,7 +2908,7 @@ async function confirmReceipt(actor: Actor, receiptId: string, body: Body): Prom
     "updated_at = ? WHERE id = ? AND status = 'pending' AND version = ?",
   ).bind(JSON.stringify(confirmations), JSON.stringify(consent), history,
     both ? 'confirmed' : 'pending', both ? now : row.confirmed_at,
-    now, receiptId, row.version).run();
+    now, receiptId, claimVersion).run();
   if (changesOf(claim) === 0) return err(409, 'receipt_state_changed');
   let fresh = mustRow(await actor.db.prepare(
     'SELECT * FROM deal_receipts WHERE id = ?')

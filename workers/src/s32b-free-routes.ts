@@ -40,8 +40,9 @@ import { publicListing, type ListingDbRow } from './listings.mjs';
 import { detectContentFlags } from './content-flags.mjs';
 import { maskContactInfo } from './jobs.mjs';
 import {
-  LISTING_COLUMNS, dbNotConfigured, isActor, publicCacheHeaders,
-  readBody, requireActor, resolveRequestCountry, type Actor,
+  LISTING_COLUMNS, dbNotConfigured, isActor, optionalActor,
+  publicCacheHeaders, readBody, requireActor, resolveRequestCountry,
+  type Actor,
 } from './listings-routes.ts';
 import {
   ENTITY_KINDS, ENTITY_MAX_MEMBERS, ENTITY_MAX_PER_USER,
@@ -242,6 +243,22 @@ async function listEntities(
   const rawLimit = Number(url.searchParams.get('limit'));
   const limit = Number.isInteger(rawLimit) && rawLimit > 0
     ? Math.min(rawLimit, 50) : 20;
+  const rawOffset = url.searchParams.get('offset');
+  const offset = rawOffset === null || rawOffset === '' ? 0
+    : Number(rawOffset);
+  if (!Number.isInteger(offset) || offset < 0 || offset > 100000) {
+    return errorJson(422, 'pagination_invalid', 'pagination_invalid');
+  }
+  const sort = url.searchParams.get('sort') || 'newest';
+  const order = {
+    newest: 'e.created_at DESC, e.id DESC',
+    oldest: 'e.created_at ASC, e.id ASC',
+    name: 'lower(e.name) ASC, e.id ASC',
+    listings: 'listing_count DESC, e.created_at DESC, e.id DESC',
+  }[sort];
+  if (!order) {
+    return errorJson(422, 'sort_invalid', 'sort_invalid');
+  }
   const where = ["e.country_code = ?", "e.status = 'active'",
     "o.status = 'active'", 'o.deleted_at IS NULL'];
   const binds: unknown[] = [Date.now(), scope.country];
@@ -251,15 +268,25 @@ async function listEntities(
     where.push('instr(lower(e.name), lower(?)) > 0');
     binds.push(q);
   }
+  const totalRow = await scope.db.prepare(
+    'SELECT COUNT(*) AS n FROM seller_entities e ' +
+    'JOIN users o ON o.id = e.owner_id WHERE ' +
+    where.join(' AND '),
+  ).bind(...binds.slice(1)).first<Row>() as Row | null;
+  const total = isObj(totalRow) && typeof totalRow.n === 'number'
+    ? totalRow.n : 0;
   const found: unknown = await scope.db.prepare(
     ENTITY_SELECT + 'JOIN users o ON o.id = e.owner_id WHERE ' +
-    where.join(' AND ') + ' ORDER BY e.created_at DESC, e.id DESC LIMIT ?',
-  ).bind(...binds, limit).all();
+    where.join(' AND ') + ` ORDER BY ${order} LIMIT ? OFFSET ?`,
+  ).bind(...binds, limit, offset).all();
   const items = rowsOf(found)
     .filter((r) => r.country_code === scope.country)
     .map(entityView);
-  return json({ items, country_code: scope.country, free: true }, 200,
-    publicCacheHeaders(scope.country, scope.explicit));
+  return json({
+    items, total, limit, offset,
+    has_more: offset + items.length < total,
+    country_code: scope.country, free: true,
+  }, 200, publicCacheHeaders(scope.country, scope.explicit));
 }
 
 async function myEntities(
@@ -272,6 +299,16 @@ async function myEntities(
   if (guard) return guard;
   const country = actor.user.country_code;
   const now = Date.now();
+  const rawJoinedLimit = Number(url.searchParams.get('joined_limit'));
+  const joinedLimit = Number.isInteger(rawJoinedLimit) && rawJoinedLimit > 0
+    ? Math.min(rawJoinedLimit, 50) : 50;
+  const rawJoinedOffset = url.searchParams.get('joined_offset');
+  const joinedOffset = rawJoinedOffset === null || rawJoinedOffset === ''
+    ? 0 : Number(rawJoinedOffset);
+  if (!Number.isInteger(joinedOffset) || joinedOffset < 0
+      || joinedOffset > 100000) {
+    return errorJson(422, 'pagination_invalid', 'pagination_invalid');
+  }
   const ownedRes: unknown = await actor.db.prepare(
     ENTITY_SELECT +
     "WHERE e.owner_id = ? AND e.country_code = ? AND e.status <> 'deleted' " +
@@ -282,8 +319,14 @@ async function myEntities(
     'JOIN seller_entity_members mm ON mm.entity_id = e.id ' +
     "AND mm.user_id = ? AND mm.status IN ('active', 'invited') " +
     "WHERE e.country_code = ? AND e.status <> 'deleted' " +
-    'ORDER BY e.created_at DESC LIMIT 50',
-  ).bind(now, actor.user.id, country).all();
+    'ORDER BY e.created_at DESC LIMIT ? OFFSET ?',
+  ).bind(now, actor.user.id, country, joinedLimit, joinedOffset).all();
+  const joinedTotalRes = await actor.db.prepare(
+    'SELECT COUNT(*) AS n FROM seller_entities e ' +
+    'JOIN seller_entity_members mm ON mm.entity_id = e.id ' +
+    "AND mm.user_id = ? AND mm.status IN ('active', 'invited') " +
+    "WHERE e.country_code = ? AND e.status <> 'deleted'",
+  ).bind(actor.user.id, country).first<{ n: number }>();
   const joinedRows = rowsOf(joinedRes);
   // my_role/my_status ride a second bounded read keyed by entity id.
   const mine = new Map<string, Row>();
@@ -305,6 +348,11 @@ async function myEntities(
       my_role: mine.get(String(r.id))?.role ?? null,
       my_status: mine.get(String(r.id))?.status ?? null,
     })),
+    joined_total: joinedTotalRes?.n ?? joinedRows.length,
+    joined_limit: joinedLimit,
+    joined_offset: joinedOffset,
+    joined_has_more: joinedOffset + joinedRows.length
+      < (joinedTotalRes?.n ?? joinedRows.length),
     country_code: country,
     free: true,
   });
@@ -423,9 +471,36 @@ async function entityPage(
 ): Promise<Response> {
   const scope = publicScope(request, env, url);
   if ('error' in scope) return scope.error;
-  const entity = await loadEntity(scope.db, scope.country, idOrSlug,
+  // A paused entity leaves the public directory, but its owner and
+  // active members must still open it — otherwise pausing is a
+  // one-way lockout (the resume button lives on this very page).
+  // Everyone else keeps the indistinguishable public 404.
+  let entity = await loadEntity(scope.db, scope.country, idOrSlug,
     { publicOnly: true });
+  let memberView = false;
+  if (!entity) {
+    const candidate = await loadEntity(scope.db, scope.country, idOrSlug);
+    if (candidate && candidate.status === 'paused') {
+      const viewer = await optionalActor(request, env).catch(() => null);
+      if (viewer && viewer.user.country_code === scope.country &&
+          await entityRole(scope.db, candidate, viewer.user.id)) {
+        entity = candidate;
+        memberView = true;
+      }
+    }
+  }
   if (!entity) return entityNotFound();
+  const rawListingsLimit = Number(
+    url.searchParams.get('listings_limit') ?? 20);
+  const listingsLimit = Number.isInteger(rawListingsLimit) &&
+      rawListingsLimit > 0 ? Math.min(rawListingsLimit, 50) : 20;
+  const rawListingsOffset = url.searchParams.get('listings_offset');
+  const listingsOffset = rawListingsOffset === null ||
+      rawListingsOffset === '' ? 0 : Number(rawListingsOffset);
+  if (!Number.isInteger(listingsOffset) || listingsOffset < 0 ||
+      listingsOffset > 100000) {
+    return errorJson(422, 'pagination_invalid', 'pagination_invalid');
+  }
   const now = Date.now();
   const memberRes: unknown = await scope.db.prepare(
     'SELECT m.user_id, m.role, m.joined_at, u.display_name AS name ' +
@@ -451,14 +526,26 @@ async function entityPage(
   const listingRes: unknown = await scope.db.prepare(
     CARD_SELECT + 'WHERE ' + PUBLIC_LISTING + ' AND l.entity_id = ? ' +
     'ORDER BY (l.boosted_until IS NOT NULL AND l.boosted_until > ?) DESC, ' +
-    'l.created_at DESC, l.id DESC LIMIT 20',
-  ).bind(scope.country, now, entity.id, now).all();
+    'l.created_at DESC, l.id DESC LIMIT ? OFFSET ?',
+  ).bind(scope.country, now, entity.id, now,
+    listingsLimit, listingsOffset).all();
   const listings = rowsOf(listingRes)
     .filter((r) => r.country_code === scope.country)
     .map((r) => cardView(r, now));
-  return json({
-    ...entityView(entity), members, listings,
-  }, 200, publicCacheHeaders(scope.country, scope.explicit));
+  const view = entityView(entity);
+  const listingsTotal = typeof view.listing_count === 'number'
+    ? view.listing_count : listings.length;
+  const body = {
+    ...view, members, listings,
+    listings_total: listingsTotal,
+    listings_limit: listingsLimit,
+    listings_offset: listingsOffset,
+    listings_has_more: listingsOffset + listings.length < listingsTotal,
+  };
+  // Member view of a paused entity is private: never public-cache it.
+  return memberView ? jsonNoStore(body)
+    : json(body, 200,
+      publicCacheHeaders(scope.country, scope.explicit));
 }
 
 // --- entities: patch + audit read --------------------------------------
@@ -585,11 +672,22 @@ async function entityAudit(
   const rawLimit = Number(url.searchParams.get('limit'));
   const limit = Number.isInteger(rawLimit) && rawLimit > 0
     ? Math.min(rawLimit, 100) : 100;
+  const rawOffset = url.searchParams.get('offset');
+  const offset = rawOffset === null || rawOffset === '' ? 0
+    : Number(rawOffset);
+  if (!Number.isInteger(offset) || offset < 0 || offset > 100000) {
+    return errorJson(422, 'pagination_invalid', 'pagination_invalid');
+  }
+  const totalRow = await actor.db.prepare(
+    'SELECT COUNT(*) AS n FROM seller_entity_audit WHERE entity_id = ?',
+  ).bind(entity.id).first<Row>() as Row | null;
+  const total = isObj(totalRow) && typeof totalRow.n === 'number'
+    ? totalRow.n : 0;
   const found: unknown = await actor.db.prepare(
     'SELECT id, entity_id, actor_id, action, meta_json, created_at ' +
     'FROM seller_entity_audit WHERE entity_id = ? ' +
-    'ORDER BY created_at DESC, rowid DESC LIMIT ?',
-  ).bind(entity.id, limit).all();
+    'ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?',
+  ).bind(entity.id, limit, offset).all();
   const items = rowsOf(found).map((r) => {
     let meta: unknown = {};
     try {
@@ -602,7 +700,9 @@ async function entityAudit(
     };
   });
   return jsonNoStore({
-    items, entity_id: entity.id, country_code: country, free: true,
+    items, total, limit, offset,
+    has_more: offset + items.length < total,
+    entity_id: entity.id, country_code: country, free: true,
   });
 }
 

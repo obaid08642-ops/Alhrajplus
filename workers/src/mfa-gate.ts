@@ -24,6 +24,7 @@ import {
   type RecoveryCodeRecord,
 } from './mfa.mjs';
 import { createD1Store, issueSession } from './session-account.mjs';
+import { isDbUnavailableError, serviceBusyResponse } from './service-busy.mjs';
 
 const BAD_TEXT = /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/;
 const MAX_BODY_BYTES = 65536;
@@ -79,7 +80,10 @@ export async function mfaEnabledFor(db: D1Database, userId: string): Promise<boo
       .prepare('SELECT enabled_at FROM user_mfa WHERE user_id = ?')
       .bind(userId)
       .first<{ enabled_at: number | null }>();
-  } catch {
+  } catch (err) {
+    // A D1 outage must surface as busy, not as a phantom MFA
+    // enrollment that then fails as mfa_not_configured.
+    if (isDbUnavailableError(err)) throw err;
     return true;
   }
   if (row === null) return false;
@@ -97,7 +101,14 @@ export async function mfaGateResponse(
   if (!isValidId(userId) || !dbUsable(db)) {
     return errorJson(503, 'mfa_not_configured', 'mfa_not_configured');
   }
-  if (!(await mfaEnabledFor(db, userId))) return null;
+  let mfaEnabled: boolean;
+  try {
+    mfaEnabled = await mfaEnabledFor(db, userId);
+  } catch (err) {
+    if (isDbUnavailableError(err)) return serviceBusyResponse();
+    return errorJson(503, 'mfa_not_configured', 'mfa_not_configured');
+  }
+  if (!mfaEnabled) return null;
   if (!mfaConfigured(env)) {
     // MFA is on but cannot be verified: fail closed, never bypass.
     return errorJson(503, 'mfa_not_configured', 'mfa_not_configured');
@@ -139,7 +150,8 @@ export async function mfaGateResponse(
       challenge_token: token,
       expires_in: MFA_CHALLENGE_TTL_SECONDS,
     }, 401);
-  } catch {
+  } catch (err) {
+    if (isDbUnavailableError(err)) return serviceBusyResponse();
     return errorJson(503, 'mfa_not_configured', 'mfa_not_configured');
   }
 }
@@ -213,6 +225,12 @@ export async function handleMfaLoginVerify(request: Request, env: Env): Promise<
     return errorJson(503, 'provider_not_configured', 'provider_not_configured');
   }
   const signingKey = own(env, 'SESSION_SIGNING_KEY') as string;
+  // Outage restore bookkeeping: a D1 failure after any single-use
+  // burn (recovery code, challenge) restores it in the catch below
+  // so the user can retry the same code once the service recovers.
+  let restoreJtiHash: string | null = null;
+  let restoreRecoveryId: string | number | null = null;
+  let restoreUserId: string | null = null;
   try {
     let body: Record<string, unknown> | null = null;
     try {
@@ -341,6 +359,8 @@ export async function handleMfaLoginVerify(request: Request, env: Env): Promise<
       if (own(own(used, 'meta'), 'changes') !== 1) {
         return errorJson(401, 'code_replayed', 'code_replayed');
       }
+      restoreRecoveryId = recoveryRecordId as string | number;
+      restoreUserId = userId;
       await db
         .prepare(
           'UPDATE user_mfa SET failed_attempts = 0, locked_until = NULL, updated_at = ? WHERE user_id = ?',
@@ -363,6 +383,7 @@ export async function handleMfaLoginVerify(request: Request, env: Env): Promise<
     if (own(own(consumed, 'meta'), 'changes') !== 1) {
       return errorJson(401, 'invalid_challenge', 'invalid_challenge');
     }
+    restoreJtiHash = jtiHash;
     const issued: unknown = await issueSession(
       { store, signingKey },
       { user: user as never, nowMs: now, mfaVerifiedAt: now },
@@ -384,7 +405,25 @@ export async function handleMfaLoginVerify(request: Request, env: Env): Promise<
         mfa_enabled: true, mfa_session_verified: true,
       },
     });
-  } catch {
+  } catch (err) {
+    if (isDbUnavailableError(err)) {
+      // Restore single-use burns this attempt made; the TOTP
+      // counter stays advanced (replay guard) -- the next window's
+      // code works, and no session was minted on a sick DB.
+      try {
+        if (restoreJtiHash) {
+          await db.prepare(
+            'UPDATE mfa_challenges SET consumed_at = NULL WHERE jti_hash = ?',
+          ).bind(restoreJtiHash).run();
+        }
+        if (restoreRecoveryId !== null && restoreUserId) {
+          await db.prepare(
+            'UPDATE mfa_recovery_codes SET used_at = NULL WHERE id = ? AND user_id = ?',
+          ).bind(restoreRecoveryId, restoreUserId).run();
+        }
+      } catch { /* best effort on a sick DB */ }
+      return serviceBusyResponse();
+    }
     return errorJson(503, 'provider_not_configured', 'provider_not_configured');
   }
 }

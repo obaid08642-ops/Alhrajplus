@@ -1413,6 +1413,27 @@ export function optionSetKeysForCatalog(name, brand, model) {
     ? [name] : [];
 }
 
+/** parent_value the D1 query must filter on for one catalog request,
+ *  or null when the set is not parent-scoped (generic catalogs keep
+ *  every row, grouped by subcategory in the payload). Cars/phones
+ *  cascades are parent-scoped in the payload builder below
+ *  (entriesOf filters parent_value in JS); pushing the same exact
+ *  predicate into SQL is what stops one brand click from reading
+ *  the whole model/trim/variant set (cars.model 1,654 rows,
+ *  cars.trim 3,006, phones.storage+color 11,355 against a 5,000-row
+ *  LIMIT that silently truncated variants) to keep a few dozen.
+ *  Brand/model pass through catalogKey exactly as
+ *  catalogPayloadFromRows normalizes them, so the SQL predicate
+ *  names the same parent the JS filter would have kept. */
+export function catalogParentValue(name, brand, model) {
+  if (name !== 'cars' && name !== 'phones') return null;
+  const b = catalogKey(brand) || null;
+  const m = catalogKey(model) || null;
+  if (b && m) return `${b}|${m}`;
+  if (b) return b;
+  return '';
+}
+
 /** Catalog payload shaped from D1 rows, or null when the DB has no
  *  usable rows (caller falls back to the embedded catalog and says
  *  so via source='fallback'). */

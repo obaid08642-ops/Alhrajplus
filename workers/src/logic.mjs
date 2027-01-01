@@ -255,6 +255,18 @@ export function telegramOtpReady(env = {}, usernameOverride) {
     username !== null;
 }
 
+// Snapchat is stricter than the generic shape check below: exactly
+// the canonical Shaary callback (or localhost dev). Keep in sync
+// with SNAPCHAT_CANONICAL_REDIRECT_URI in src/social-auth.mjs; a
+// regression test cross-checks both. A foreign/legacy redirect must
+// read not-configured so the button hides instead of dead-ending at
+// Snapchat with redirect_uri_mismatch.
+function canonicalSnapchatRedirect(raw) {
+  if (!present(raw) || typeof raw !== 'string' || raw.length > 2048) return false;
+  const t = raw.trim();
+  return t === 'https://api.shaary.net/api/auth/snapchat/callback' ||
+    /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?\/api\/auth\/snapchat\/callback$/.test(t);
+}
 // A redirect URI only counts when the official callback can actually
 // land on it: https (http only for localhost dev), no credentials, and
 // the path is that provider's own callback route. A planted typo'd or
@@ -305,7 +317,7 @@ export function providerFlags(env = {}) {
       /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(get('APPLE_BUNDLE_ID').trim()),
     apple: present(get('APPLE_CLIENT_ID')) && present(get('APPLE_TEAM_ID')) && present(get('APPLE_KEY_ID')) && present(get('APPLE_PRIVATE_KEY')) && officialRedirect(get('APPLE_REDIRECT_URI'), 'apple'),
     x: present(get('X_CLIENT_ID')) && present(get('X_CLIENT_SECRET')) && officialRedirect(get('X_REDIRECT_URI'), 'x'),
-    snapchat: present(get('SNAPCHAT_CLIENT_ID')) && present(get('SNAPCHAT_CLIENT_SECRET')) && officialRedirect(get('SNAPCHAT_REDIRECT_URI'), 'snapchat'),
+    snapchat: present(get('SNAPCHAT_CLIENT_ID')) && present(get('SNAPCHAT_CLIENT_SECRET')) && canonicalSnapchatRedirect(get('SNAPCHAT_REDIRECT_URI')),
     email_otp: emailReady,
     // Sync/planted view only: index.ts may upgrade this after deriving
     // the username from getMe when TELEGRAM_BOT_USERNAME is not planted.

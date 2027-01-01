@@ -151,7 +151,7 @@ async function sellerLeads(
   const owner = scope.ownerId;
   const lf = listingId ? ' AND l.id = ?' : '';
   const lb: unknown[] = listingId ? [listingId] : [];
-  const fetchCap = Math.min(300, offsetRaw + limitRaw + 100);
+  const fetchCap = Math.min(2000, offsetRaw + limitRaw + 1000);
   let batches: Row[][];
   try {
     const q = (sql: string, binds: unknown[]) =>
@@ -247,7 +247,8 @@ async function sellerLeads(
       unread: intOf(r.unread),
       created_at: r.created_at as number,
     }));
-  let merged = mergeLeads(raw as unknown as Row[], 500) as unknown as typeof raw;
+  let merged = mergeLeads(raw as unknown as Row[],
+    offsetRaw + limitRaw + 1000) as unknown as typeof raw;
   // Seller triage state (pre-0065: every lead is honestly 'new').
   const states = new Map<string, Row>();
   try {
@@ -349,13 +350,23 @@ async function funnelCounts(
       return isObj(row) ? intOf(row.n) : 0;
     } catch { return 0; }
   };
-  const [impressions, legacyImp, views, favorites, reveals, chats,
-    offers, deals] = await Promise.all([
+  // Aggregate impression counter (migration 0083) sums with the
+  // legacy per-viewer rows; day-granular at the window edges.
+  const fromDay = new Date(from).toISOString().slice(0, 10);
+  const toDay = new Date(Math.max(from, to - 1)).toISOString().slice(0, 10);
+  const [impressions, counterImp, legacyImp, views, favorites, reveals,
+    chats, offers, deals] = await Promise.all([
     one(
       'SELECT COUNT(*) AS n FROM listing_impressions i ' +
       'JOIN listings l ON l.id = i.listing_id AND l.country_code = i.country_code ' +
       `WHERE i.country_code = ? AND i.seller_id = ? AND i.created_at >= ? AND i.created_at < ?${lf}`,
       [country, owner, from, to, ...lb]),
+    one(
+      'SELECT COALESCE(SUM(i.impressions), 0) AS n ' +
+      'FROM listing_impression_daily i ' +
+      'JOIN listings l ON l.id = i.listing_id AND l.country_code = i.country_code ' +
+      `WHERE i.country_code = ? AND i.seller_id = ? AND i.day >= ? AND i.day <= ?${lf}`,
+      [country, owner, fromDay, toDay, ...lb]),
     one(
       'SELECT COALESCE(SUM(count), 0) AS n FROM seller_events ' +
       "WHERE country_code = ? AND seller_id = ? AND kind = 'impressions' " +
@@ -396,7 +407,7 @@ async function funnelCounts(
       [country, owner, from, to, ...lb]),
   ]);
   return {
-    impressions: impressions + legacyImp, views, favorites,
+    impressions: impressions + counterImp + legacyImp, views, favorites,
     contacts: reveals + chats, offers, deals,
   };
 }
@@ -502,9 +513,27 @@ async function peerFunnel(
   const mk = (table: string, alias: string, extra = '') =>
     `SELECT COUNT(*) AS n FROM ${table} ${alias} ` +
     join.replaceAll('%s', alias) + extra;
-  const [impressions, views, favorites, reveals, offers, deals] =
+  const fromDay = new Date(from).toISOString().slice(0, 10);
+  const toDay = new Date(Math.max(from, to - 1)).toISOString().slice(0, 10);
+  const counterImp = async (): Promise<number> => {
+    try {
+      const row = await db.prepare(
+        'SELECT COALESCE(SUM(i.impressions), 0) AS n ' +
+        'FROM listing_impression_daily i ' +
+        'JOIN listings l ON l.id = i.listing_id ' +
+        'AND l.country_code = i.country_code ' +
+        'WHERE i.country_code = ? AND l.category_id = ? ' +
+        'AND l.seller_id <> ? AND i.day >= ? AND i.day <= ?',
+      ).bind(country, categoryId, excludeSeller, fromDay, toDay)
+        .first<Row>() as Row | null;
+      return isObj(row) ? intOf(row.n) : 0;
+    } catch { return 0; }
+  };
+  const [impressions, counterImpressions, views, favorites, reveals,
+    offers, deals] =
     await Promise.all([
       one(mk('listing_impressions', 'i')),
+      counterImp(),
       one(mk('listing_counter_events', 'e', " AND e.kind = 'view'")),
       one(mk('favorites', 'f')),
       one(mk('listing_contact_reveals', 'r')),
@@ -516,7 +545,8 @@ async function peerFunnel(
         "AND d.status = 'confirmed' AND COALESCE(d.confirmed_at, d.created_at) >= ? " +
         'AND COALESCE(d.confirmed_at, d.created_at) < ?'),
     ]);
-  return { impressions, views, favorites, contacts: reveals, offers, deals };
+  return { impressions: impressions + counterImpressions, views,
+    favorites, contacts: reveals, offers, deals };
 }
 
 // --- Listing quality ------------------------------------------------------
