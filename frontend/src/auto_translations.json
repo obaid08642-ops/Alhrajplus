@@ -32849,5 +32849,61 @@
     "hi": "Shaary — हम विक्रेता को खरीदार के करीब लाते हैं। सऊदी अरब, UAE, कुवैत, कतर, बहरीन, ओमान और मिस्र में डिजिटल क्लासीफाइड बाज़ार: गाड़ियाँ, संपत्ति, इलेक्ट्रॉनिक्स, नौकरियाँ और सेवाएँ।",
     "bn": "Shaary — আমরা বিক্রেতাকে ক্রেতার কাছাকাছি আনি। সৌদি আরব, সংযুক্ত আরব আমিরাত, কুয়েত, কাতার, বাহরাইন, ওমান ও মিশরে ডিজিটাল শ্রেণিবদ্ধ বাজার: গাড়ি, সম্পত্তি, ইলেকট্রনিক্স, চাকরি ও সেবা।",
     "fr": "Shaary — nous rapprochons le vendeur de l'acheteur. Un marché numérique de petites annonces en Arabie saoudite, aux Émirats arabes unis, au Koweït, au Qatar, à Bahreïn, à Oman et en Égypte : voitures, immobilier, électronique, emplois et services."
+  },
+  "مستوى البانر": {
+    "en": "Banner level",
+    "ur": "بینر کی سطح",
+    "hi": "बैनर स्तर",
+    "bn": "ব্যানারের স্তর",
+    "fr": "Niveau de la bannière"
+  },
+  "معلومة": {
+    "en": "Info",
+    "ur": "معلومات",
+    "hi": "जानकारी",
+    "bn": "তথ্য",
+    "fr": "Info"
+  },
+  "نجاح": {
+    "en": "Success",
+    "ur": "کامیابی",
+    "hi": "सफलता",
+    "bn": "সফলতা",
+    "fr": "Succès"
+  },
+  "خطر": {
+    "en": "Danger",
+    "ur": "خطرہ",
+    "hi": "खतरा",
+    "bn": "বিপদ",
+    "fr": "Danger"
+  },
+  "بداية البانر (اختياري)": {
+    "en": "Banner start (optional)",
+    "ur": "بینر کا آغاز (اختیاری)",
+    "hi": "बैनर शुरुआत (वैकल्पिक)",
+    "bn": "ব্যানার শুরু (ঐচ্ছিক)",
+    "fr": "Début de la bannière (optionnel)"
+  },
+  "نهاية البانر (اختياري)": {
+    "en": "Banner end (optional)",
+    "ur": "بینر کا اختتام (اختیاری)",
+    "hi": "बैनर समाप्ति (वैकल्पिक)",
+    "bn": "ব্যানার শেষ (ঐচ্ছিক)",
+    "fr": "Fin de la bannière (optionnel)"
+  },
+  "نهاية البانر بعد بدايته": {
+    "en": "Banner end must be after its start",
+    "ur": "بینر کا اختتام اس کے آغاز کے بعد ہونا چاہیے",
+    "hi": "बैनर समाप्ति उसकी शुरुआत के बाद होनी चाहिए",
+    "bn": "ব্যানারের শেষ তার শুরুর পরে হতে হবে",
+    "fr": "La fin de la bannière doit être après son début"
+  },
+  "دول الرقم المقنّع": {
+    "en": "Masked-number countries",
+    "ur": "ماسک شدہ نمبر کے ممالک",
+    "hi": "मास्क किए गए नंबर के देश",
+    "bn": "মাস্ক করা নম্বরের দেশ",
+    "fr": "Pays du numéro masqué"
   }
 }
