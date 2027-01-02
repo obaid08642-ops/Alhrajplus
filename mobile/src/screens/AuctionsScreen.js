@@ -429,11 +429,17 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
     let alive = true;
     let seq = 0;
     let timer = null;
+    let failures = 0;
+    let skipTicks = 0;
     const loadBids = () => {
       // No 4s poll while backgrounded (AuctionPanelMobile parity).
       if (AppState.currentState !== "active") return;
+      // Failure backoff: a down/rate-limited bids endpoint is
+      // retried at most every 32s instead of every 4s tick.
+      if (skipTicks > 0) { skipTicks -= 1; return; }
       const mine = ++seq;
-      api.get(`/auctions/${encodeURIComponent(listingId)}/bids`).then((response) => {
+      api.get(`/auctions/${encodeURIComponent(listingId)}/bids`, { retry: false }).then((response) => {
+        failures = 0;
         if (!alive || mine !== seq) return;
         const data = field(response, "data");
         setBids(bidsOf(data));
@@ -446,7 +452,10 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
           || ["ended", "sold", "cancelled", "canceled"].includes(status)) {
           if (timer) { clearInterval(timer); timer = null; }
         }
-      }).catch(() => {});
+      }).catch(() => {
+        failures += 1;
+        skipTicks = Math.min(2 ** failures, 8);
+      });
     };
     loadBids();
     timer = setInterval(loadBids, live.connected ? 30000 : 4000);
