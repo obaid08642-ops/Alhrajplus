@@ -64,7 +64,9 @@ import { handleGroupBRoute } from './groupb-routes.ts';
 import { handleGroupCRoute } from './groupc-routes.ts';
 import { handleMediaRoute } from './media-routes.ts';
 import { handlePhase4Route } from './chat-routes.ts';
-import { handlePhase4OffersRoute, sweepOfferExpiry } from './phase4-offers.ts';
+import {
+  handlePhase4OffersRoute, sweepOfferExpiry, sweepViewingExpiry,
+} from './phase4-offers.ts';
 import { handlePhase4TradeRoute } from './phase4-trade.ts';
 import { handlePhase4AssistRoute } from './phase4-assist.ts';
 import { handlePhase5CoinsRoute } from './phase5-coins.ts';
@@ -2436,6 +2438,19 @@ export async function handleScheduled(
         }
       } catch {
         logCron({ event: 'cron.offer_expiry_sweep_failed' });
+      }
+      // Viewing-proposal expiry: hourly, bounded 200 per DB inside
+      // the sweep; an unanswered proposal past its time expires and
+      // both parties are notified once, instead of staying
+      // 'proposed' forever and blocking a fresh proposal.
+      if (hourlyWork) try {
+        const viewingSwept = await sweepViewingExpiry(
+          envWithDb(meteredEnv, db), db, now);
+        if (viewingSwept.expired) {
+          logCron({ event: 'cron.viewing_expiry_sweep', ...viewingSwept });
+        }
+      } catch {
+        logCron({ event: 'cron.viewing_expiry_sweep_failed' });
       }
       try {
         const phase5: unknown = await runPhase5Cron(envWithDb(meteredEnv, db), now,
