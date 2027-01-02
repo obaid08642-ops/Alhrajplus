@@ -249,7 +249,7 @@ export default function HomePage() {
     return (
         <div className="space-y-5 sm:space-y-8 pb-6">
             <PageSEO title={tr("بيع، اشترِ، استأجر، وظّف")}
-                description={tr("شاري - سوق رقمي للإعلانات المبوبة في السعودية، الإمارات، الكويت، قطر، البحرين، عُمان ومصر. سيارات، عقارات، إلكترونيات، وظائف وخدمات.")}
+                description={tr("شاري — بنقرب البايع بالشاري. سوق رقمي للإعلانات المبوبة في السعودية، الإمارات، الكويت، قطر، البحرين، عُمان ومصر: سيارات، عقارات، إلكترونيات، وظائف وخدمات.")}
                 path={homeCc ? `/${homeCc}` : "/"}
                 alternates={[...["sa", "ae", "kw", "qa", "bh", "om", "eg"].map((c) => ({ lang: `ar-${c.toUpperCase()}`, path: `/${c}` })), { lang: "x-default", path: "/" }]} />
             <h1 className="sr-only">{tr("بيع، اشترِ، استأجر، وظّف")}</h1>

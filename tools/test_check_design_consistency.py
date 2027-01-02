@@ -74,14 +74,17 @@ def test_media_overlay_shadow_flagged(tmp_path):
 def test_metrics_count_handrolled(tmp_path):
     root = _tree(tmp_path)
     (root / "frontend/src/Page.js").write_text(
-        '<button className="text-xs rounded-xl font-black">x</button>'
-        '<button className="hover:opacity-90">y</button>')
+        '<button className="text-[13px] rounded-[14px] font-black">x</button>'
+        '<button className="hover:opacity-90">y</button>'
+        # Arrow attribute before className: the '>' in => must not
+        # truncate the opening tag before its hover: class.
+        '<button onClick={() => go()} className="hover:opacity-90">z</button>')
     (root / "mobile/src/Screen.js").write_text(
-        "<TouchableOpacity><Text style={{ fontSize: 12, "
+        "<TouchableOpacity><Text style={{ fontSize: 13, "
         'fontWeight: "900", borderRadius: 14 }} /></TouchableOpacity>')
     m = guard.metrics(root)
     assert m["web_buttons_no_hover"] == 1
-    assert m["web_text_default_scale"] == 1
+    assert m["web_text_offscale"] == 1
     assert m["web_rounded_offtoken"] == 1
     assert m["web_font_black"] == 1
     assert m["mob_touchable_opacity"] == 1

@@ -93,7 +93,7 @@ const COUNTRY_CODES = ["sa", "ae", "kw", "qa", "bh", "om", "eg"];
 
 const HOME_TITLE = "شاري | بيع، اشترِ، استأجر، وظّف";
 const HOME_DESCRIPTION =
-  "شاري - سوق رقمي للإعلانات المبوبة في السعودية، الإمارات، الكويت، قطر، البحرين، عُمان ومصر. سيارات، عقارات، إلكترونيات، وظائف وخدمات.";
+  "شاري — بنقرب البايع بالشاري. سوق رقمي للإعلانات المبوبة في السعودية، الإمارات، الكويت، قطر، البحرين، عُمان ومصر: سيارات، عقارات، إلكترونيات، وظائف وخدمات.";
 const INDEX_ROBOTS = "index, follow, max-image-preview:large, max-snippet:-1";
 const NOINDEX_ROBOTS = "noindex, follow";
 
@@ -303,7 +303,7 @@ function seoMetaBare(pathname) {
     return {
       status: 200,
       title: `إعلانات مبوبة في ${name} | ${BRAND}`,
-      description: `شاري - سوق رقمي للإعلانات المبوبة في ${name}. سيارات، عقارات، إلكترونيات، وظائف وخدمات.`,
+      description: `شاري — بنقرب البايع بالشاري. سوق رقمي للإعلانات المبوبة في ${name}: سيارات، عقارات، إلكترونيات، وظائف وخدمات.`,
       canonicalPath: `/${cc}`,
       robots: INDEX_ROBOTS,
       locale: `ar_${cc.toUpperCase()}`,

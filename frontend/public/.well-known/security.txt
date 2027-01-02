@@ -1,0 +1,7 @@
+# Shaary security contact (RFC 9116). Report vulnerabilities via the
+# contact page; please do not test against other users' accounts or
+# data, and do not run load tests against production.
+Contact: https://www.shaary.net/contact
+Preferred-Languages: ar, en
+Canonical: https://www.shaary.net/.well-known/security.txt
+Expires: 2028-01-01T00:00:00.000Z

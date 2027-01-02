@@ -168,5 +168,19 @@ describe("S06 no-payments exposure (web, earned-only coins)", () => {
       path.join(FRONTEND, "public/_headers"), "utf8");
     expect(headers).toContain("frame-src 'self';");
     expect(headers).not.toContain("trip.com");
+    // Vercel topology must mirror the Pages CSP exactly and enforce
+    // it: it previously kept report-only with bare https:/wss: and
+    // the removed trip.com affiliate frame allowance.
+    const vercel = JSON.parse(fs.readFileSync(
+      path.join(FRONTEND, "..", "vercel.json"), "utf8"));
+    const csp = vercel.headers.flatMap((h) => h.headers)
+      .filter((h) => h.key.startsWith("Content-Security-Policy"));
+    expect(csp).toHaveLength(1);
+    expect(csp[0].key).toBe("Content-Security-Policy");
+    const pagesCsp = headers.split("\n")
+      .find((l) => l.includes("Content-Security-Policy:"))
+      .split("Content-Security-Policy:")[1].trim();
+    expect(csp[0].value).toBe(pagesCsp);
+    expect(csp[0].value).not.toContain("trip.com");
   });
 });

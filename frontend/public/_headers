@@ -89,3 +89,6 @@
 # versioned by content change, revalidate so a plugin fix propagates.
 /mapbox-gl-rtl-text.min.js
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/.well-known/security.txt
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

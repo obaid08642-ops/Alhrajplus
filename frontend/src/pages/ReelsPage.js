@@ -343,12 +343,12 @@ export default function ReelsPage() {
     return (
         <div data-testid="reels-viewer" className="fixed inset-0 z-[70] h-[100dvh] w-full overflow-hidden bg-[var(--brand-black)] text-[var(--on-media)]" aria-label={tr("فيديوهات الإعلانات")}>
             {/* The viewer intentionally covers the app chrome. Controls use the device safe-area so they are never hidden behind a notch or browser UI. */}
-            <button type="button" data-testid="reels-back-btn" onClick={goBack} aria-label={tr("رجوع")} style={{ top: "max(0.75rem, env(safe-area-inset-top))" }} className="absolute start-3 z-30 flex h-11 items-center gap-1 rounded-full bg-[var(--brand-black)] px-3.5 text-[var(--on-media)] shadow-lg focus:outline-none focus:ring-2 focus:ring-[var(--border)]"><span className="font-arabic text-[13px] font-bold">{tr("رجوع")}</span>
+            <button type="button" data-testid="reels-back-btn" onClick={goBack} aria-label={tr("رجوع")} style={{ top: "max(0.75rem, env(safe-area-inset-top))" }} className="absolute start-3 z-30 flex h-11 items-center gap-1 rounded-full bg-[var(--brand-black)] px-3.5 text-[var(--on-media)] shadow-lg focus:outline-none focus:ring-2 focus:ring-[var(--border)]"><span className="font-arabic text-sm font-bold">{tr("رجوع")}</span>
                 <ArrowLeft className="w-5 h-5 rtl:rotate-180" aria-hidden="true" />
             </button>
             <Link to="/post?video=1" data-testid="reels-upload-btn" aria-label={tr("ارفع ستوري فيديو")} style={{ top: "max(0.75rem, env(safe-area-inset-top))" }} className="absolute end-3 z-30 flex min-h-11 items-center gap-1.5 whitespace-nowrap bg-[var(--primary)] text-[var(--primary-fg)] px-4 rounded-full shadow-lg focus:outline-none focus:ring-2 focus:ring-[var(--border)]">
                 <Plus className="w-4 h-4" strokeWidth={2.8} />
-                <span className="text-[13px] font-arabic font-bold">{tr("ارفع ستوري")}</span>
+                <span className="text-sm font-arabic font-bold">{tr("ارفع ستوري")}</span>
             </Link>
 
             <div className="absolute top-[max(3.5rem,calc(env(safe-area-inset-top)+3rem))] inset-x-0 z-30 px-3 pointer-events-none">
