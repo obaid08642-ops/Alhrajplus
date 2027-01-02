@@ -1882,6 +1882,82 @@ async function refundAllStakes(actor: Actor, row: ViewingRow): Promise<void> {
   ).bind(Date.now(), row.id).run();
 }
 
+/** Expire one unanswered viewing proposal whose time has passed and
+ *  notify BOTH parties exactly once. The claim UPDATE (still
+ *  'proposed' + proposed_at in the past) is the dedupe: a racing
+ *  read/sweep/transition that loses the claim sends nothing. Until
+ *  this existed, 'expired' was a schema/client status with no
+ *  writer: accept/decline/cancel all answered already_passed, so a
+ *  proposal the seller ignored stayed 'proposed' forever and the
+ *  one-pending unique index blocked the buyer from ever proposing
+ *  another viewing for that listing. */
+async function expireViewingClaimed(
+  actor: Actor, row: ViewingRow, now: number,
+): Promise<boolean> {
+  if (row.status !== 'proposed' || row.proposed_at > now) return false;
+  const history = pushHistory(row, { action: 'expire', by: 'system', at: now });
+  const claim = await actor.db.prepare(
+    "UPDATE viewing_appointments SET status = 'expired', " +
+    'history_json = ?, updated_at = ? WHERE id = ? ' +
+    "AND status = 'proposed' AND proposed_at <= ?",
+  ).bind(history, now, row.id, now).run();
+  if (changesOf(claim) === 0) return false;
+  // Legacy stakes (S06) refund on expiry exactly like decline/cancel.
+  try { await refundAllStakes(actor, row); } catch { /* read settles */ }
+  for (const userId of [row.buyer_id, row.seller_id]) {
+    const other = userId === row.buyer_id ? row.seller_id : row.buyer_id;
+    await notify(
+      { ...actor, user: { id: other } as UserRow, country: row.country_code },
+      userId, 'viewing', `/viewings/${row.id}`,
+      `viewing:${row.id}:expired:${userId}`,
+      { viewing_id: row.id, listing_id: row.listing_id, action: 'expire' });
+  }
+  return true;
+}
+async function lazyExpireViewing(
+  actor: Actor, row: ViewingRow, now: number,
+): Promise<ViewingRow> {
+  if (row.status === 'proposed' && row.proposed_at <= now
+      && await expireViewingClaimed(actor, row, now)) {
+    return { ...row, status: 'expired', updated_at: now };
+  }
+  return row;
+}
+
+/** Viewing-proposal expiry sweep (hourly cron): expire unanswered
+ *  proposals past their proposed time and notify both parties once
+ *  each. Bounded 200 per DB; the partial one-pending index holds
+ *  only 'proposed' rows, so the probe is proportional to open
+ *  proposals, not viewing history. A missing table (partial
+ *  deploy) reports zeros instead of failing the tick. */
+export async function sweepViewingExpiry(
+  env: Env, db: D1Database, now: number,
+): Promise<{ expired: number; notified: number }> {
+  let rows: ViewingRow[] = [];
+  try {
+    const { results } = await db.prepare(
+      'SELECT * FROM viewing_appointments ' +
+      "WHERE status = 'proposed' AND proposed_at <= ? " +
+      'ORDER BY proposed_at ASC LIMIT 200',
+    ).bind(now).all<ViewingRow>();
+    rows = safeResults<ViewingRow>(results, 200);
+  } catch {
+    return { expired: 0, notified: 0 };
+  }
+  let expired = 0;
+  for (const row of rows) {
+    if (!viewingRowSane(row)) continue;
+    const actor: Actor = {
+      user: { id: row.seller_id } as UserRow, db,
+      country: row.country_code, env,
+    };
+    try {
+      if (await expireViewingClaimed(actor, row, now)) expired += 1;
+    } catch { /* one bad row never blocks the rest */ }
+  }
+  return { expired, notified: expired * 2 };
+}
+
 async function proposeViewing(actor: Actor, body: Body): Promise<Response> {
   const listingId = str(body.listing_id);
   const placeName = cleanText(body.place_name);
@@ -1958,6 +2034,18 @@ async function proposeViewing(actor: Actor, body: Body): Promise<Response> {
     'AND country_code = ? AND created_at >= ?',
   ).bind(actor.user.id, actor.country, now - DAY).first<{ n: number }>();
   if (countOf(recent) >= 10) return err(429, 'viewing_daily_cap');
+  // An unanswered proposal past its time must not block a fresh
+  // proposal forever via the one-pending unique index: expire it
+  // (with the one-time expiry notification) before inserting, even
+  // if the hourly sweep has not run yet.
+  const staleRaw = await actor.db.prepare(
+    'SELECT * FROM viewing_appointments WHERE listing_id = ? ' +
+    "AND buyer_id = ? AND status = 'proposed'",
+  ).bind(listingId, actor.user.id).first<ViewingRow>();
+  if (staleRaw && viewingRowSane(staleRaw)
+      && staleRaw.country_code === actor.country) {
+    await lazyExpireViewing(actor, staleRaw, now);
+  }
   const id = crypto.randomUUID();
   try {
     await actor.db.prepare(
@@ -2008,7 +2096,12 @@ async function myViewings(actor: Actor, url: URL): Promise<Response> {
           raw.seller_id !== actor.user.id)) continue;
     const other = raw.seller_id === actor.user.id ? raw.buyer_id : raw.seller_id;
     if (blocked.has(other)) continue;
-    items.push(await viewingView(actor, await settleStakes(actor, raw)));
+    // Lazy expiry beside the hourly sweep: a past unanswered
+    // proposal reads as 'expired' (انتهى دون رد), never as a
+    // still-answerable 'proposed' the transitions would reject.
+    const fresh = await lazyExpireViewing(actor, raw, Date.now());
+    if (status && fresh.status !== status) continue;
+    items.push(await viewingView(actor, await settleStakes(actor, fresh)));
   }
   return jsonNoStore({ items, country_code: actor.country });
 }
@@ -2018,6 +2111,12 @@ async function transitionViewing(actor: Actor, viewingId: string,
   const row = await loadViewing(actor, viewingId, action === 'cancel');
   if (!row) return notFound('viewing');
   const now = Date.now();
+  // A past unanswered proposal expires here instead of answering
+  // already_passed forever while staying 'proposed'.
+  if (row.status === 'proposed' && now >= row.proposed_at) {
+    await expireViewingClaimed(actor, row, now);
+    return err(409, 'viewing_already_passed');
+  }
   const isProposer = row.proposer_id === actor.user.id;
   let newStatus: string | null = null;
   let error: string | null = null;
