@@ -3443,5 +3443,7 @@ module.exports = {
     "دخول حساب الاختبار": "Se connecter au compte de test",
     "أدخل رمز دخول حساب الاختبار": "Saisissez le code de connexion du compte de test",
     "بنقرب البايع بالشاري": "Nous rapprochons le vendeur de l'acheteur",
-    "عندنا هتلاقي": "Vous le trouverez chez nous",
+    "عندنا البايع والشاري": "Chez nous, vous trouverez le vendeur et l'acheteur",
+    "هتلاقي البايع والشاري": "Vous trouverez le vendeur et l'acheteur",
+    "العودة إلى المحادثة": "Retour à la conversation",
 };
