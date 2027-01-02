@@ -283,12 +283,19 @@ interface TextCacheOpts {
 function cacheHead(
   c: Ctx, etag: string, opts?: TextCacheOpts,
 ): Record<string, string> {
-  return {
+  const headers: Record<string, string> = {
     ...publicCacheHeaders(
       c.country, c.explicit || opts?.forcePublic === true,
       opts?.tier ?? 'listings'),
     etag: `"${etag}"`,
   };
+  // A forcePublic body is country-independent and shared-cacheable:
+  // stamping the IP/default-resolved country on it would let a
+  // shared cache serve one country's x-country-code to another.
+  if (opts?.forcePublic === true && !c.explicit) {
+    delete headers['x-country-code'];
+  }
+  return headers;
 }
 async function htmlResponse(request: Request, c: Ctx, body: string): Promise<Response> {
   const etag = await sha256(body);
@@ -2024,6 +2031,17 @@ export async function submitListingIndexNow(
 // (upsert re-arms a previously submitted URL), then immediate
 // submission in bounded chunks. Never throws; failures stay
 // queued/failed for the cron/queue drain.
+// Run statements as one D1 batch when the binding supports it
+// (mass transitions previously paid 2 sequential round-trips per
+// URL: up to 2,000 statements for a 1,000-URL expiry sweep).
+async function runStatementBatch(
+  db: D1Database, stmts: D1PreparedStatement[],
+): Promise<void> {
+  if (!stmts.length) return;
+  if (typeof db.batch === 'function') { await db.batch(stmts); return; }
+  for (const s of stmts) await s.run();
+}
+
 async function submitUrlsIndexNow(
   env: Env, db: D1Database, country: string, base: string, urls: string[],
 ): Promise<{ configured: boolean; queued: number; submitted: number }> {
@@ -2031,12 +2049,14 @@ async function submitUrlsIndexNow(
   try {
     const keyRaw = envStr(env.INDEXNOW_KEY).trim();
     const key = /^[A-Za-z0-9-]{8,128}$/.test(keyRaw) ? keyRaw : '';
+    const queueStmts: D1PreparedStatement[] = [];
     for (const u of urls) {
-      await db.prepare('INSERT INTO indexnow_submissions (id, country_code, url, url_hash, status, created_at) VALUES (?,?,?,?,?,?) ' +
+      queueStmts.push(db.prepare('INSERT INTO indexnow_submissions (id, country_code, url, url_hash, status, created_at) VALUES (?,?,?,?,?,?) ' +
         'ON CONFLICT(country_code, url_hash) DO UPDATE SET status = excluded.status')
         .bind(crypto.randomUUID(), country, u, await sha256(u),
-          key ? 'queued' : 'unconfigured', Date.now()).run();
+          key ? 'queued' : 'unconfigured', Date.now()));
     }
+    await runStatementBatch(db, queueStmts);
     if (!key) return { configured: false, queued: urls.length, submitted: 0 };
     let submitted = 0; let lastError: string | null = null;
     for (let i = 0; i < urls.length; i += 1000) {
@@ -2053,12 +2073,14 @@ async function submitUrlsIndexNow(
         if (!ok) lastError = `http_${res.status}`;
       } catch { lastError = 'network_error'; }
       if (ok) submitted += chunk.length;
+      const markStmts: D1PreparedStatement[] = [];
       for (const u of chunk) {
-        await db.prepare('UPDATE indexnow_submissions SET status = ?, attempts = attempts + 1, ' +
+        markStmts.push(db.prepare('UPDATE indexnow_submissions SET status = ?, attempts = attempts + 1, ' +
           'last_error = ?, submitted_at = ? WHERE country_code = ? AND url_hash = ?')
           .bind(ok ? 'submitted' : 'failed', ok ? null : lastError,
-            ok ? Date.now() : null, country, await sha256(u)).run();
+            ok ? Date.now() : null, country, await sha256(u)));
       }
+      await runStatementBatch(db, markStmts);
     }
     if (submitted < urls.length) {
       await enqueueJobWake(env, 'indexnow_drain', country,
@@ -2098,11 +2120,33 @@ export async function submitListingsIndexNowBulk(
       urls.push(`${base}/${cc}/listing/${encodeURIComponent(ref)}`);
       if (urls.length >= 1000) break;
     }
-    const live: string[] = [];
-    for (const u of urls) {
-      const ref = decodeURIComponent(u.split('/listing/')[1] ?? '');
-      if (!(await isLiveDemoRef(db, country, ref))) live.push(u);
+    // One demo-check query for the whole batch (was one probe per
+    // URL). Fail-closed like isLiveDemoRef: a read error that is
+    // not the pre-0020 missing column drops every URL.
+    const refs = urls.map((u) =>
+      decodeURIComponent(u.split('/listing/')[1] ?? ''));
+    const liveDemoRefs = new Set<string>();
+    try {
+      const demoRows = rowsOf(await db.prepare(
+        'SELECT id, slug, is_demo, status, deleted_at, expires_at ' +
+        'FROM listings WHERE country_code = ? AND is_demo = 1 AND ' +
+        '(id IN (SELECT value FROM json_each(?)) ' +
+        'OR slug IN (SELECT value FROM json_each(?)))',
+      ).bind(country, JSON.stringify(refs), JSON.stringify(refs)).all<Row>());
+      for (const row of demoRows) {
+        const liveDemo = row.status === 'active'
+          && row.deleted_at === null
+          && (row.expires_at === null
+            || (typeof row.expires_at === 'number'
+              && row.expires_at > Date.now()));
+        if (!liveDemo) continue;
+        if (typeof row.id === 'string') liveDemoRefs.add(row.id);
+        if (typeof row.slug === 'string') liveDemoRefs.add(row.slug);
+      }
+    } catch (err) {
+      if (!isMissingDemoColumn(err)) return none;
     }
+    const live = urls.filter((_u, i) => !liveDemoRefs.has(refs[i] ?? ''));
     if (!live.length) return none;
     return await submitUrlsIndexNow(env, db, country, base, live);
   } catch {
@@ -2139,11 +2183,13 @@ export async function drainIndexNowQueue(
     if (res.ok || res.status === 202) submitted = urls.length;
   } catch { /* stays queued for the next cron tick */ }
   if (submitted) {
+    const markStmts: D1PreparedStatement[] = [];
     for (const u of urls) {
-      await db.prepare("UPDATE indexnow_submissions SET status = 'submitted', " +
+      markStmts.push(db.prepare("UPDATE indexnow_submissions SET status = 'submitted', " +
         'attempts = attempts + 1, submitted_at = ? WHERE country_code = ? AND url_hash = ?')
-        .bind(Date.now(), country, await sha256(u)).run();
+        .bind(Date.now(), country, await sha256(u)));
     }
+    await runStatementBatch(db, markStmts);
   }
   return { configured: true, submitted };
 }
@@ -2158,6 +2204,29 @@ export async function generateSnapshots(env: Env, country: string, base: string,
   if (!db || !env.MEDIA) return { generated: 0, configured: false };
   const c: Ctx = { country, explicit: true, db, base: cleanBase, lang: 'ar' };
   const rows = await listingCards(db, c, '', [], Math.max(1, lim));
+  // Etag skip (usage audit 2027-01-02): every run used to R2-put +
+  // D1-upsert every snapshot even when the body was byte-identical
+  // (at 200/country hourly that is ~33,600 R2 Class-A writes and
+  // the same D1 row-writes per day -- a third of the D1 write cap
+  // -- for zero change). One bounded read of the stored etags for
+  // exactly these paths; unchanged bodies write nothing. A failed
+  // etag read degrades to the old always-write behavior.
+  const paths = rows.slice(0, lim).map((r) =>
+    `/listing/${encodeURIComponent(String(r.slug ?? r.id))}`);
+  const knownEtags = new Map<string, string>();
+  if (paths.length) {
+    try {
+      const existing = rowsOf(await db.prepare(
+        'SELECT path, etag FROM seo_snapshots WHERE country_code = ? ' +
+        'AND path IN (SELECT value FROM json_each(?))',
+      ).bind(country, JSON.stringify(paths)).all<Row>());
+      for (const e of existing) {
+        if (typeof e.path === 'string' && typeof e.etag === 'string') {
+          knownEtags.set(e.path, e.etag);
+        }
+      }
+    } catch { /* pre-snapshot schema: write as before */ }
+  }
   let generated = 0;
   for (const r of rows.slice(0, lim)) {
     try {
@@ -2166,6 +2235,7 @@ export async function generateSnapshots(env: Env, country: string, base: string,
         `<h1>${esc(r.title)}</h1><p class="price">${esc(priceText(r))}</p><p>${esc(r.description)}</p>`);
       const key = `snapshots/${country.toLowerCase()}${path}.html`;
       const etag = await sha256(body);
+      if (knownEtags.get(path) === etag) continue;
       await env.MEDIA.put(key, body, { httpMetadata: { contentType: 'text/html; charset=utf-8', cacheControl: 'public, max-age=300, stale-while-revalidate=3600' } });
       const out = await db.prepare('INSERT INTO seo_snapshots (country_code, path, r2_key, etag, bytes, generated_at) VALUES (?,?,?,?,?,?) ' +
         'ON CONFLICT(country_code, path) DO UPDATE SET r2_key = excluded.r2_key, etag = excluded.etag, bytes = excluded.bytes, generated_at = excluded.generated_at')
@@ -2179,13 +2249,21 @@ export interface Phase7CronSummary {
   configured: boolean;
   countries: Record<string, { generated: number; configured: boolean; error?: string }>;
 }
-export async function runPhase7Cron(env: Env): Promise<Phase7CronSummary> {
+export async function runPhase7Cron(
+  env: Env, opts: { snapshots?: boolean } = {},
+): Promise<Phase7CronSummary> {
   const base = validBase(env.PUBLIC_SITE_URL) ?? '';
   const summary: Phase7CronSummary = { configured: base !== '', countries: {} };
   if (!summary.configured) return summary; // no public origin yet: honest no-op
   for (const cc of SUPPORTED_COUNTRIES) {
     try {
-      summary.countries[cc] = await generateSnapshots(env, cc, base, 200);
+      // Snapshot regeneration is daily work (publish already pings
+      // IndexNow + purges sitemap tags immediately; the R2 snapshot
+      // is a crawl fallback). Hourly ticks pass snapshots:false and
+      // only drain IndexNow retries.
+      summary.countries[cc] = opts.snapshots === false
+        ? { generated: 0, configured: true }
+        : await generateSnapshots(env, cc, base, 200);
       await drainIndexNowQueue(env, cc, 100).catch(() => undefined);
     } catch {
       // Per-country isolation of failures, but never silent or leaking.
