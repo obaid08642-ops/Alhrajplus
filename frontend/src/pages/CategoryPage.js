@@ -525,7 +525,7 @@ export default function CategoryPage() {
                                 <span data-testid="category-location-chip" className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary)]/10 border border-[var(--primary)]/30 px-3 py-1 text-[12px] font-arabic font-bold text-[var(--text)]">
                                     {selectionPathLabel(safeLocationFilter, lang)}
                                 </span>
-                                <button type="button" data-testid="clear-category-location" onClick={() => updateLocationFilter({})} className="inline-flex min-h-11 items-center px-2 text-[13px] font-arabic font-bold text-[var(--danger)] hover:underline">
+                                <button type="button" data-testid="clear-category-location" onClick={() => updateLocationFilter({})} className="inline-flex min-h-11 items-center px-2 text-sm font-arabic font-bold text-[var(--danger)] hover:underline">
                                     {tr("مسح فلتر الموقع")}
                                 </button>
                             </div>

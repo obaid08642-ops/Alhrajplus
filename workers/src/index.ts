@@ -1118,7 +1118,8 @@ async function handleRequestChecked(
                 let cursor: string | undefined;
                 for (let page = 0; page < 10; page += 1) {
                   const listed: unknown = await kv.list(
-                    { prefix, limit: 1000, cursor });
+                    { prefix, limit: 1000,
+                      ...(cursor ? { cursor } : {}) });
                   const keys = isRecord(listed)
                     && Array.isArray(safeGet(listed, 'keys'))
                     ? safeGet(listed, 'keys') as unknown[] : [];

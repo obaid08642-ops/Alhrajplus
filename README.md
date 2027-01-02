@@ -1,5 +1,7 @@
 # Shaary — شاري موبايل
 
+**بنقرب البايع بالشاري** — we bring the seller closer to the buyer.
+
 Classified-ads platform for SA/AE/KW/QA/BH/OM/EG with total country
 isolation. **No payments, no wallet, no escrow, no paid boosts or
 subscriptions — every feature is free.** Earned-only referral coins

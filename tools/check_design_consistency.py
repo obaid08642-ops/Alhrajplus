@@ -41,7 +41,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Baselines measured on origin/main f0bcf198 (#726) + the systemic
 # fixes in this slice. Ratchet only: never raise these.
 BASELINES = {
-    "web_buttons_no_hover": 780,      # of ~850 <button> (was 783; -1 guard fix 2026-12-31)
+    "web_buttons_no_hover": 691,      # JSX-aware scan 2027-01-02: naive regex said 817 (tag truncated at =>); true count 691/912, baseline ratcheted down from 780
     # 2026-12-31 rebind: tailwind.config.js maps xs/sm/base/lg/xl/2xl
     # to the owner scale 12/14/16/20/20/26 (2027-01-01 bigger type) and the rounded scale to
     # the identity radius set, so the old class-name counts (2189 /
@@ -79,12 +79,53 @@ def _load(root: Path, base: str) -> dict[Path, str]:
     return out
 
 
+def _button_opening_tags(text: str) -> list[str]:
+    """Full <button ...> opening tags, JSX-aware.
+
+    A naive <button[^>]*> regex truncates the tag at the first '>'
+    inside an attribute expression -- onClick={() => ...} is the
+    common case -- so a hover: class later in the same tag was
+    invisible and the no-hover count was inflated by ~127 (817
+    reported vs 690 real on the post-#755 tree). Scan instead with
+    brace depth and quote tracking; a '>' only ends the tag at
+    depth 0 outside quotes. Template literals are treated as
+    quotes, so ${...} inside className cannot end the tag either.
+    """
+    tags: list[str] = []
+    i = 0
+    while True:
+        m = re.search(r"<button\b", text[i:])
+        if not m:
+            return tags
+        start = i + m.start()
+        j = start + len("<button")
+        depth = 0
+        quote = ""
+        while j < len(text):
+            c = text[j]
+            if quote:
+                if c == quote and text[j - 1] != "\\":
+                    quote = ""
+            elif c in "\"'`":
+                quote = c
+            elif c == "{":
+                depth += 1
+            elif c == "}":
+                depth -= 1
+            elif c == ">" and depth == 0:
+                break
+            j += 1
+        tags.append(text[start:j + 1])
+        i = j + 1
+
+
 def metrics(root: Path = ROOT) -> dict[str, int]:
     web = _load(root, "frontend/src")
     mob = _load(root, "mobile/src")
     wt = "\n".join(web.values())
     mt = "\n".join(mob.values())
-    buttons = re.findall(r"<button\b[^>]*>", wt, re.S)
+    buttons = [tag for t in web.values()
+               for tag in _button_opening_tags(t)]
     return {
         "web_buttons_no_hover":
             sum(1 for b in buttons if "hover:" not in b),

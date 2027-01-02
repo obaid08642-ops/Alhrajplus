@@ -10,4 +10,4 @@
 // frontend/public/og-image.png, and a frontend test
 // (post753Audit.test.js) fails if the image changes without this
 // constant being updated with it.
-export const OG_IMAGE_PATH = '/og-image.png?v=c9134145cadb';
+export const OG_IMAGE_PATH = '/og-image.png?v=ea1650452220';

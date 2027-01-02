@@ -1209,6 +1209,7 @@ function deepLinkStatus(env: Env): Row {
 function llmsBody(c: Ctx, full: boolean): string {
   const lines = [
     '# Shaary', '',
+    '> Shaary (شاري) — بنقرب البايع بالشاري: we bring the seller closer to the buyer.',
     '> Direct classifieds for SA/AE/KW/QA/BH/OM/EG. Total country isolation: every URL is scoped to one country.',
     '> No payments, escrow, shipping or guarantee; buyers and sellers deal directly.', '',
     '## Countries',

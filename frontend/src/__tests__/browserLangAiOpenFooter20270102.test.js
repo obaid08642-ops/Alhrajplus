@@ -56,6 +56,6 @@ describe("footer on mobile, no overflow anywhere", () => {
     });
     test("layout mounts it on mobile except own-CTA frames", () => {
         expect(app).toContain(
-            "!/^\\/(map|post|chat|reels|listing\\//.test(bare)");
+            "!/^\\/(map|post|chat|reels|listing\\/)/.test(bare)");
     });
 });

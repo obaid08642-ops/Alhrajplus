@@ -840,7 +840,7 @@ export function SearchPage() {
                                 <span data-testid="location-filter-chip" className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary)]/10 border border-[var(--primary)]/30 px-3 py-1 text-[12px] font-arabic font-bold text-[var(--text)]">
                                     {selectionPathLabel(safeLocationFilter, lang)}
                                 </span>
-                                <button type="button" data-testid="clear-location-filter" onClick={() => setLocationFilter({})} className="inline-flex min-h-11 items-center px-2 text-[13px] font-arabic font-bold text-[var(--danger)] hover:underline">
+                                <button type="button" data-testid="clear-location-filter" onClick={() => setLocationFilter({})} className="inline-flex min-h-11 items-center px-2 text-sm font-arabic font-bold text-[var(--danger)] hover:underline">
                                     {tr("مسح فلتر الموقع")}
                                 </button>
                             </div>
@@ -1099,7 +1099,7 @@ export function MapPage() {
                         <input aria-label={tr("بحث في الخريطة...")} data-testid="map-search-input" value={safeQuery}
                             onChange={(e) => setQuery(safeStr(e.target.value, 200))}
                             placeholder={tr("بحث في الخريطة...")}
-                            className="min-w-0 flex-1 bg-transparent text-[15px] font-arabic text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]" />
+                            className="min-w-0 flex-1 bg-transparent text-base font-arabic text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]" />
                         {safeQuery && (
                             <button type="button" aria-label={tr("مسح")} data-testid="map-search-clear"
                                 onClick={() => setQuery("")}
@@ -1124,14 +1124,14 @@ export function MapPage() {
                         role="listbox" aria-label={tr("الفئة")} data-testid="map-category-chips">
                         <button type="button" role="option" aria-selected={!categoryId}
                             data-testid="map-category-all" onClick={() => { setCategoryId(""); setSubcategoryId(""); }}
-                            className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-[13px] font-bold font-arabic shadow-md backdrop-blur border ${!categoryId ? "bg-[var(--brand-black)] text-[var(--on-media)] border-transparent" : "bg-[var(--surface)]/95 text-[var(--text)] border-[var(--border)]"}`}>
+                            className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-bold font-arabic shadow-md backdrop-blur border ${!categoryId ? "bg-[var(--brand-black)] text-[var(--on-media)] border-transparent" : "bg-[var(--surface)]/95 text-[var(--text)] border-[var(--border)]"}`}>
                             {tr("كل الفئات")}
                         </button>
                         {safeMapCategories.map((c) => (
                             <button key={c.id} type="button" role="option"
                                 aria-selected={safeId(categoryId) === safeId(c.id)}
                                 data-testid={`map-category-${c.key}`} onClick={() => { setCategoryId(c.id); setSubcategoryId(""); }}
-                                className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-bold font-arabic shadow-md backdrop-blur border ${safeId(categoryId) === safeId(c.id) ? "bg-[var(--brand-black)] text-[var(--on-media)] border-transparent" : "bg-[var(--surface)]/95 text-[var(--text)] border-[var(--border)]"}`}>
+                                className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-bold font-arabic shadow-md backdrop-blur border ${safeId(categoryId) === safeId(c.id) ? "bg-[var(--brand-black)] text-[var(--on-media)] border-transparent" : "bg-[var(--surface)]/95 text-[var(--text)] border-[var(--border)]"}`}>
                                 <PremiumCategoryIcon categoryKey={c.key} size={17} />
                                 {c.name}
                             </button>
@@ -1144,11 +1144,11 @@ export function MapPage() {
                     <div role="dialog" aria-label={tr("الفلاتر")} className="absolute inset-x-3 top-[132px] z-[1001] flex max-h-[calc(100%-144px)] flex-col overflow-hidden rounded-[24px] border border-[var(--border)] bg-[var(--surface)]/97 shadow-2xl backdrop-blur sm:inset-x-auto sm:start-4 sm:w-[380px]"
                         data-testid="map-filters-sheet">
                         <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-2">
-                            <span className="font-arabic text-[15px] font-black text-[var(--text)]">{tr("الفلاتر")}</span>
+                            <span className="font-arabic text-base font-black text-[var(--text)]">{tr("الفلاتر")}</span>
                             <span className="flex items-center">
                             <button type="button" data-testid="map-filters-clear"
                                 onClick={() => { setCityId(""); setCategoryId(""); setSubcategoryId(""); setQuery(""); setMinPrice(""); setMaxPrice(""); setRadiusKm(0); }}
-                                className="min-h-11 rounded-full px-3 text-[13px] font-bold font-arabic text-[var(--primary-text)]">
+                                className="min-h-11 rounded-full px-3 text-sm font-bold font-arabic text-[var(--primary-text)]">
                                 {tr("مسح كل الفلاتر")}
                             </button>
                             <button type="button" data-testid="map-filters-close" aria-label={tr("إغلاق")}
@@ -1178,7 +1178,7 @@ export function MapPage() {
                         </div>
                         <div className="shrink-0 border-t border-[var(--border)] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                         <button type="button" data-testid="map-filters-apply" onClick={() => setFiltersOpen(false)}
-                            className="min-h-12 w-full whitespace-nowrap rounded-full bg-[var(--primary)] font-arabic text-[15px] font-black text-[var(--on-primary)]">
+                            className="min-h-12 w-full whitespace-nowrap rounded-full bg-[var(--primary)] font-arabic text-base font-black text-[var(--on-primary)]">
                             {tr("عرض النتائج")} ({safeItems.length})
                         </button>
                         </div>
@@ -1235,7 +1235,7 @@ export function MapPage() {
                                         <span className="w-fit rounded-full bg-[var(--warning)] px-2 py-0.5 text-[12px] font-black font-arabic text-[var(--on-warning)]">{tr("عيّنة للعرض — ليست للبيع")}</span>
                                     ) : null}
                                     <span className="truncate text-[14px] font-bold font-arabic text-[var(--text)]">{it.title}</span>
-                                    <span className="text-[15px] font-black text-[var(--primary-text)]">
+                                    <span className="text-base font-black text-[var(--primary-text)]">
                                         {it.price != null && it.price > 0 ? `${it.price.toLocaleString()} ${it.currency_code}` : tr("السعر عند التواصل")}
                                     </span>
                                     <span className="flex items-center gap-1 truncate text-[12px] font-arabic text-[var(--text-muted)]">

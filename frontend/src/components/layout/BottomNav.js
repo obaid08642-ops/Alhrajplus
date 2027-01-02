@@ -351,7 +351,7 @@ export default function BottomNav() {
                             {shortcuts.map(({ to, icon: Icon, label, key }) => (
                                 <Link key={key} to={to} data-testid={`nav-shortcut-${key}`}
                                     onClick={() => setSheetOpen(false)}
-                                    className="flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-3xl bg-[var(--surface-sunken,var(--bg))] px-2 py-3 text-center font-arabic text-[13px] font-bold text-[var(--text)] transition-transform [transition-duration:120ms] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
+                                    className="flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-3xl bg-[var(--surface-sunken,var(--bg))] px-2 py-3 text-center font-arabic text-sm font-bold text-[var(--text)] transition-transform [transition-duration:120ms] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
                                     <Icon className="h-6 w-6" style={{ color: "var(--nav-active)" }} aria-hidden="true" />
                                     {label}
                                 </Link>

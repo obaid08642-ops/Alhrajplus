@@ -141,9 +141,10 @@ class CensusTest(unittest.TestCase):
                      "/api/discovery/listings"):
             self.assertIn(real, paths, real)
         # Every unwired route is allowlisted with a non-generic reason.
-        # 66 since the legacy /users/me/notifications/settings alias was
-        # allowlisted (mobile migrated to /push/preferences).
-        self.assertEqual(len(unwired), 66)
+        # 68 since post-#747: /api/notifications/unread-count (kept for
+        # already-shipped clients) and /api/seo/public-settings
+        # (Pages middleware consumer) joined the 66.
+        self.assertEqual(len(unwired), 68)
 
 
 if __name__ == "__main__":
