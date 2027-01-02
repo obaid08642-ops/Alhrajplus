@@ -2,7 +2,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { showFeedback } from "../feedbackStore";
 import { toLatinDigits } from "../latinDigits";
-import { bidSummary, confirmWith } from "../bidGuard";
+import { bidSummary, confirmWith, auctionPollMs } from "../bidGuard";
 import { View, Text, ScrollView, TouchableOpacity, Pressable, ActivityIndicator, RefreshControl, StyleSheet, Modal, TextInput, FlatList, Image, KeyboardAvoidingView, Platform, AppState } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
@@ -458,7 +458,7 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
       });
     };
     loadBids();
-    timer = setInterval(loadBids, live.connected ? 30000 : 4000);
+    timer = setInterval(loadBids, auctionPollMs(live.connected, endValueOf(listing)));
     return () => { alive = false; clearInterval(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listingId, live.connected, live.lastEventAt]);

@@ -125,7 +125,8 @@ test('missed call sweep pushes callee once (inbox + Expo + delivery)', async () 
     assert.equal(rows[0].deep_link, '/chat?convo=conv-eg-1');
     assert.ok(sent.some((s) => s.url.includes('exp.host')
       && String(s.body).includes('token-seller-eg')));
-    assert.ok(deliveryRows(db, rows[0].id).length >= 2);
+    // Quota audit 2027-01-02: transport row only, no inbox row.
+    assert.ok(deliveryRows(db, rows[0].id).length >= 1);
     // Second sweep of the same call never re-notifies.
     await sweepCall(shim, { ...call, state: 'ringing' }, Date.now(), env);
     assert.equal(notifRows(db, 'missed_call').length, 1);
@@ -149,7 +150,8 @@ test('outbid pushes previous winner; bid still lands', async () => {
     assert.equal(rows[0].deep_link, '/listing/lst-eg-1');
     assert.ok(sent.some((s) => s.url.includes('exp.host')
       && String(s.body).includes('token-buyer-eg')));
-    assert.ok(deliveryRows(db, rows[0].id).length >= 2);
+    // Quota audit 2027-01-02: transport row only, no inbox row.
+    assert.ok(deliveryRows(db, rows[0].id).length >= 1);
   });
 });
 

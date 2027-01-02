@@ -81,14 +81,19 @@ const isStory = (l) => isRecord(l) && (l.listing_format === "story"
 // session that never scrolls past the carousel/categories used to
 // pay stories+trending+latest (+recommended/recent) requests and
 // their per-card favorite batches. No IntersectionObserver (old
-// browser/test) means load immediately, as before.
+// browser/test) means load immediately, as before; a missing host
+// element also loads immediately rather than never.
 function useNearViewport() {
     const hostRef = useRef(null);
     const [near, setNear] = useState(
         () => typeof IntersectionObserver !== "function");
     useEffect(() => {
-        if (near || !hostRef.current
-            || typeof IntersectionObserver !== "function") return undefined;
+        if (near) return undefined;
+        if (!hostRef.current
+            || typeof IntersectionObserver !== "function") {
+            setNear(true);
+            return undefined;
+        }
         const io = new IntersectionObserver((entries) => {
             if (entries.some((e) => e.isIntersecting)) {
                 setNear(true);

@@ -21,6 +21,10 @@ describe("cookie-session responses clear the stale memory bearer", () => {
     beforeEach(() => {
         calls = [];
         tokenStore.clear();
+        // Unknown-session starting point: clear() now also writes
+        // the proven-guest hint, which would (correctly, in prod)
+        // suppress the refresh these tests exercise.
+        localStorage.clear();
         api.defaults.adapter = async (config) => {
             calls.push(config);
             return handler(config, calls.length);

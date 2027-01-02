@@ -167,9 +167,10 @@ test('buyer offer pushes the seller (inbox + Expo, category offer)', async () =>
     'SELECT channel, status FROM notification_deliveries ' +
     "WHERE user_id = 'seller-eg' ORDER BY channel",
   ).all().map((r) => ({ ...r }));
+  // Quota audit 2027-01-02: inbox delivery row removed
+  // (write-only); transport rows remain the delivery ledger.
   assert.deepEqual(deliveries, [
     { channel: 'expo_push', status: 'sent' },
-    { channel: 'inbox', status: 'sent' },
   ]);
 });
 

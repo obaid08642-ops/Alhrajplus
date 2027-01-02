@@ -235,7 +235,11 @@ export default function ReelsScreen() { const { palette } = useThemeMode(); cons
   useEffect(() => {
     const reel = items[activeIndex];
     const id = idOf(field(reel, "id"));
-    if (!id || viewedRef.current.has(id)) return;
+    if (!id || viewedRef.current.has(id)) return undefined;
+    // Dwell gate (web parity): a reel scrolled past in <1.5s is
+    // not a view and spends no POST/D1 write.
+    const dwell = setTimeout(() => {
+    if (viewedRef.current.has(id)) return;
     viewedRef.current.add(id);
     (async () => {
       let deviceId = "";
@@ -258,6 +262,8 @@ export default function ReelsScreen() { const { palette } = useThemeMode(); cons
         }
       } catch (_) {}
     })();
+    }, 1500);
+    return () => clearTimeout(dwell);
   }, [activeIndex, items]);
 
   // Horizontal-swipe-to-exit gesture (YouTube Shorts / FB Reels style).

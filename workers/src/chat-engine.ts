@@ -1180,9 +1180,12 @@ async function sendMessageImpl(
       'last_read_seq = MAX(last_read_seq, ?), archived_at = NULL ' +
       'WHERE conversation_id = ? AND user_id = ?',
     ).bind(seq, seq, ctx.conversationId, ctx.actorId),
+    // Guarded: un-archiving rewrote the other participant row
+    // (row + indexes) on every message even when not archived.
     ctx.db.prepare(
       'UPDATE conversation_participants SET archived_at = NULL ' +
-      'WHERE conversation_id = ? AND user_id <> ?',
+      'WHERE conversation_id = ? AND user_id <> ? ' +
+      'AND archived_at IS NOT NULL',
     ).bind(ctx.conversationId, ctx.actorId),
     // Phase 6 hook: durable inbox notification for the other participant
     // (dedupe per message, columns pre-0021 compatible; ChatDO then calls
@@ -2725,10 +2728,13 @@ async function roomPresenceImpl(ctx: AuctionCtx): Promise<EngineResult> {
   if (verdictCtx === 'internal') return internalError();
   const auction = await loadAuction(ctx);
   if (!auction) return notFound('auction');
+  // Throttled: online window is 30s, so a heartbeat inside 10s
+  // of the stored stamp needs no rewrite.
   await ctx.db.prepare(
     'INSERT INTO auction_room_presence (auction_id, user_id, country_code, last_seen_at) ' +
     'VALUES (?, ?, ?, ?) ON CONFLICT(auction_id, user_id) DO UPDATE SET ' +
-    'last_seen_at = excluded.last_seen_at',
+    'last_seen_at = excluded.last_seen_at ' +
+    'WHERE auction_room_presence.last_seen_at < excluded.last_seen_at - 10000',
   ).bind(auction.id, ctx.actorId, ctx.country, ctx.now).run();
   const row = await ctx.db.prepare(
     'SELECT COUNT(*) AS n FROM auction_room_presence ' +

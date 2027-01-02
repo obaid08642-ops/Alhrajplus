@@ -896,7 +896,7 @@ export function AuctionRoomPanelMobile(props) { const { palette } = useThemeMode
         aliveRef.current = true;
         if (!listingId) return () => { aliveRef.current = false; };
         load();
-        const poll = callOf(setInterval, load, 15000);
+        const poll = callOf(setInterval, load, 30000); // web parity 30s room poll
         let beat = null;
         if (user) {
             const ping = () => {
@@ -906,7 +906,7 @@ export function AuctionRoomPanelMobile(props) { const { palette } = useThemeMode
                     .catch(() => {});
             };
             ping();
-            beat = callOf(setInterval, ping, 30000);
+            beat = callOf(setInterval, ping, 45000); // web parity 45s presence
         }
         return () => {
             aliveRef.current = false;

@@ -455,9 +455,12 @@ const s = makeStyles(palette);
     // that only a manual retry could heal.
     // Backgrounded app issues no polls; foreground refreshes via
     // the badge poller poke + next tick, and focus reloads anyway.
+    // 15s (was 8s = 450 req/h focused): push + the 30s badge
+    // poller are the instant paths; this list refresh only needs
+    // to feel live, at 240 req/h.
     const timer = setInterval(() => {
       if (AppState.currentState === "active") loadConvos();
-    }, 8000);
+    }, 15000);
     return () => clearInterval(timer);
   }, [loadConvos]);
   useFocusEffect(onConvosFocus);
@@ -1045,14 +1048,14 @@ const s = makeStyles(palette);
     // Country+user-scoped queue first, then this account's stamped
     // fallback items only (never legacy unscoped items: unattributable).
     if (screenQueue) { try { await screenQueue.flush(); } catch (_) {} }
-    if (!outboxKey) return;
+    if (!outboxKey) return 0;
     let queued = [];
     try {
       const parsed = safeParse(await AsyncStorage.getItem(outboxKey), []);
       queued = Array.isArray(parsed)
         ? parsed.filter(x => x && typeof x === "object") : [];
     } catch (_) { queued = []; }
-    if (!queued.length) return;
+    if (!queued.length) return 0;
     const remaining = [];
     for (const item of queued) {
       try {
@@ -1068,12 +1071,30 @@ const s = makeStyles(palette);
       } catch (_) { remaining.push(item); }
     }
     try { await AsyncStorage.setItem(outboxKey, JSON.stringify(remaining)); } catch (_) {}
+    return remaining.length;
   }, [outboxKey, screenQueue]);
 
+  const outboxFailRef = useRef(0);
   useEffect(() => {
-    flushOutbox();
-    const retryTimer = setInterval(flushOutbox, 8000);
-    return () => clearInterval(retryTimer);
+    // Bounded retry (quota audit post-757): a queued message that
+    // keeps failing (offline/429) was re-POSTed every 8s for as
+    // long as the thread stayed open. Back off 8s -> 16 -> 32 ->
+    // 64s cap; a successful/empty flush resets the ladder. The
+    // sync engine + foreground flush remain the other paths.
+    let cancelled = false;
+    let timer = null;
+    const run = async () => {
+      const remaining = await flushOutbox();
+      if (cancelled) return;
+      if (remaining > 0) {
+        outboxFailRef.current = Math.min(outboxFailRef.current + 1, 3);
+      } else {
+        outboxFailRef.current = 0;
+      }
+      timer = setTimeout(run, 8000 * 2 ** outboxFailRef.current);
+    };
+    run();
+    return () => { cancelled = true; if (timer) clearTimeout(timer); };
   }, [flushOutbox]);
 
   // Load history
@@ -1166,7 +1187,9 @@ const s = makeStyles(palette);
       api.post("/chat/presence", {}).catch(() => {});
     };
     beat();
-    const timer = setInterval(beat, 30000);
+    // 45s beat inside the 60s server online window (web parity):
+    // 80 beats/h instead of 120, each beat = 2 D1 writes.
+    const timer = setInterval(beat, 45000);
     return () => clearInterval(timer);
   }, []);
   // Block status for this participant (GET /blocks/{id}/status) so the
@@ -2510,6 +2533,8 @@ function MessageBubble({
     if (!Number.isNaN(expiresMs) && expiresMs <= Date.now()) return undefined;
     let cancelled = false;
     let ticking = false;
+    let lastSentAt = 0;
+    let lastSentCoords = null;
     const stop = () => { if (!cancelled) setShareStopped(true); };
     const tick = async () => {
       // Backgrounded: no receiver poll, no GPS read, no PATCH. The
@@ -2525,7 +2550,21 @@ function MessageBubble({
           const loc = await Location.getCurrentPositionAsync({});
           if (cancelled) return;
           const coords = { lat: loc.coords.latitude, lng: loc.coords.longitude };
+          // Stationary sender (web parity): skip the PATCH while
+          // moved <25m and the last send is <60s old.
+          const nowMs = Date.now();
+          if (lastSentCoords && nowMs - lastSentAt < 60000) {
+            const dLat = (coords.lat - lastSentCoords.lat) * 111320;
+            const dLng = (coords.lng - lastSentCoords.lng) * 111320
+              * Math.cos(coords.lat * Math.PI / 180);
+            if (dLat * dLat + dLng * dLng < 25 * 25) {
+              if (!cancelled) setLiveCoords(coords);
+              return;
+            }
+          }
           await api.patch(`/chat/location-share/${encId(liveShareId)}`, coords);
+          lastSentAt = nowMs;
+          lastSentCoords = coords;
           if (!cancelled) setLiveCoords(coords);
         } else {
           const { data } = await api.get(`/chat/location-share/${encId(liveShareId)}`, { retry: false });
@@ -2542,7 +2581,7 @@ function MessageBubble({
       }
     };
     tick();
-    const interval = setInterval(tick, isMine ? 15000 : 10000);
+    const interval = setInterval(tick, 15000); // receiver 15s = web parity (was 10s)
     const expiryTimer = Number.isNaN(expiresMs)
       ? null
       : setTimeout(stop, Math.max(0, expiresMs - Date.now()));

@@ -683,6 +683,11 @@ async function profileExists(pathname) {
     const res = await fetch(new URL(apiPath, API_ORIGIN), {
       method: "GET",
       headers: { accept: "application/json" },
+      // Existence is stable for minutes (quota audit post-757):
+      // edge-cache the check instead of one Worker request per
+      // seller/company/store page view. A brand-new profile URL
+      // probed before creation may 404 for up to the TTL.
+      cf: { cacheTtl: 300, cacheEverything: true },
       signal: typeof AbortSignal !== "undefined" &&
         typeof AbortSignal.timeout === "function"
         ? AbortSignal.timeout(2500)
@@ -715,8 +720,14 @@ export { proxyPath, seoMetaFor, rewriteShell, profileExists, mergeSnapshotIntoSh
 // misleading header this replaces. private+no-cache still lets the
 // browser keep a copy it must revalidate before reuse.
 function shellCacheControl(meta) {
+  // Indexable shells (quota audit post-757): browsers still
+  // revalidate (max-age=0, a new deploy wins at once for humans),
+  // but the shared edge may serve the rewritten shell for 60s
+  // (+5 min stale-while-revalidate) instead of invoking this
+  // Pages Function -- and, on country homes, the SEO-settings
+  // fetch -- for every single navigation/crawl hit.
   return meta.status === 200 && !meta.robots.startsWith("noindex")
-    ? "public, max-age=0, must-revalidate"
+    ? "public, max-age=0, must-revalidate, s-maxage=60, stale-while-revalidate=300"
     : "private, no-cache";
 }
 

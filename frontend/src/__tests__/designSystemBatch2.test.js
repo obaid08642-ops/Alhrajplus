@@ -71,8 +71,8 @@ describe("shaary identity batch 2", () => {
 
     test("web home: honest carousel, chips, categories, empty copy", () => {
         const home = read("frontend/src/pages/HomePage.js");
-        expect(home).toContain('api.get("/deals/today"');
-        expect(home).toContain('api.get("/auctions/active"');
+        // Probes via shared 10-min homeProbes cache (post-757).
+        expect(home).toContain("fetchHomeProbes(api");
         expect(home).toContain("4000");
         expect(home).toContain("prefers-reduced-motion");
         expect(home).toContain("onTouchStart");
@@ -108,8 +108,8 @@ describe("shaary identity batch 2", () => {
         const home = read("mobile/src/screens/HomeScreen.js");
         expect(home).toContain("ShaaryMark");
         expect(home).toContain('testID="home-login-btn"');
-        expect(home).toContain('api.get("/deals/today"');
-        expect(home).toContain('api.get("/auctions/active"');
+        // Probes via shared 10-min homeProbes cache (post-757).
+        expect(home).toContain("fetchHomeProbes(api");
         expect(home).toContain("isReduceMotionEnabled");
         expect(home).toContain("كن أول من يعلن في مدينتك"); // i18n-data: dictionary key under test
         expect(home).not.toContain("أكبر سوق رقمي"); // i18n-data: removed claim under test

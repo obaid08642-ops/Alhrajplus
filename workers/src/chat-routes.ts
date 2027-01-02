@@ -1652,19 +1652,28 @@ async function handlePresenceHeartbeat(request: Request, env: Env): Promise<Resp
   const actor = await requireActor(request, env, 'message', '/api/chat/presence');
   if (!isActor(actor)) return actor.error;
   const now = Date.now();
+  // Throttled writes (quota audit 2027-01-02): heartbeats land
+  // every ~25s but the online window is 60s, so rewriting both
+  // rows each beat paid 2 row writes (+ indexes) for no fresher
+  // state. Write only when the stored window is inside 30s of
+  // expiry / last_seen is 30s stale; 0 changes is success here
+  // (actor existence was already proven by requireActor).
   const results: unknown = await actor.db.batch([
     actor.db.prepare(
       'INSERT INTO user_presence (user_id, country_code, online_until, last_seen_at, updated_at) ' +
       'VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET ' +
       'country_code = excluded.country_code, online_until = excluded.online_until, ' +
-      'last_seen_at = excluded.last_seen_at, updated_at = excluded.updated_at',
+      'last_seen_at = excluded.last_seen_at, updated_at = excluded.updated_at ' +
+      'WHERE user_presence.online_until <= excluded.online_until - 30000',
     ).bind(actor.user.id, actor.user.country_code, now + 60_000, now, now),
-    actor.db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ? AND country_code = ?')
-      .bind(now, actor.user.id, actor.user.country_code),
+    actor.db.prepare(
+      'UPDATE users SET last_seen_at = ? WHERE id = ? AND country_code = ? ' +
+      'AND (last_seen_at IS NULL OR last_seen_at <= ? - 30000)',
+    ).bind(now, actor.user.id, actor.user.country_code, now),
   ]);
   if (!Array.isArray(results) || results.length !== 2) fail(500, 'internal_error');
-  expectChanges(results[0], [1]);
-  expectChanges(results[1], [1]);
+  expectChanges(results[0], [0, 1]);
+  expectChanges(results[1], [0, 1]);
   return jsonNoStore({ online: true, online_until: now + 60_000 });
 }
 

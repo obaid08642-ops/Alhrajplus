@@ -7,7 +7,8 @@ import { loginUrlFor } from "@/lib/guestGate";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import { useState, useRef, useEffect, lazy, Suspense } from "react";
 import api from "@/lib/api";
-import { fetchSuggestions } from "@/lib/searchSuggest";
+import { fetchSuggestions, fetchSearchPanel, clearSearchPanelCache } from "@/lib/searchSuggest";
+import { useCountry } from "@/contexts/CountryContext";
 import { magneticOffsetOf } from "@/lib/chromeMotion";
 import { toast } from "sonner";
 // Search-suggestion highlighting only renders inside the open
@@ -91,9 +92,9 @@ export default function TopBar() {
     const voiceRef = useRef(false);
     const historyBusyRef = useRef(new Set());
     const clearBusyRef = useRef(false);
-    const historyCacheRef = useRef(null); // { userKey, at, rows } 60s
     const rtl = isRTL === true;
     const signedIn = isRecord(user);
+    const { country } = useCountry();
     const userKey = signedIn ? safeText(user.id, 128) : "";
 
     // Live autocomplete (debounced) — calls /api/search/suggest
@@ -106,13 +107,13 @@ export default function TopBar() {
             // Abort + prefix session cache + retry:false + 429
             // cooldown live in searchSuggest.js; null keeps the
             // previous list instead of flickering to empty.
-            const data = await fetchSuggestions(api, q, { lang });
+            const data = await fetchSuggestions(api, q, { lang, country });
             if (data != null && seq === suggSeq.current) {
                 setAutoSugg(normAutoSugg(data));
             }
         }, 180);
         return () => { if (suggDebounce.current) clearTimeout(suggDebounce.current); };
-    }, [searchVal, lang]);
+    }, [searchVal, lang, country]);
 
     // Static placeholder (owner report 2027-01-01): rotating hints
     // read as flicker/pulse on the search screen. One stable label.
@@ -167,32 +168,22 @@ export default function TopBar() {
     }, []);
 
     // A different (or signed-out) user must never see the prior history.
-    useEffect(() => { loadSeq.current++; historyCacheRef.current = null; setHistory([]); }, [userKey]);
+    useEffect(() => { loadSeq.current++; clearSearchPanelCache(); setHistory([]); }, [userKey]);
 
-    // Load trending + history when search opens
+    // Load trending + history when search opens. Cached panel
+    // (searchSuggest.js): refocusing within the TTL costs zero
+    // requests instead of two per focus.
     const loadSuggestions = async () => {
         const seq = ++loadSeq.current;
         try {
-            // Trending rides the 30s public-read cache; history is
-            // private, so a 60s per-account memory cache stops every
-            // search-focus from refetching both.
-            const cachedHistory = historyCacheRef.current;
-            const historyFresh = signedIn && cachedHistory
-                && cachedHistory.userKey === userKey
-                && Date.now() - cachedHistory.at < 60000;
-            const [t1, h1] = await Promise.all([
-                api.get("/search/trending", { params: { limit: 8 } }),
-                !signedIn ? Promise.resolve({ data: [] })
-                    : historyFresh ? Promise.resolve({ data: cachedHistory.rows })
-                    : api.get("/search/history", { params: { limit: 8 } }),
-            ]);
+            const panel = await fetchSearchPanel(api, {
+                country, lang, userKey: signedIn ? userKey : "",
+            });
             if (seq !== loadSeq.current) return;
-            setTrending(normTrending(t1.data));
-            const rows = normHistory(h1.data);
-            if (signedIn && !historyFresh) {
-                historyCacheRef.current = { userKey, at: Date.now(), rows };
+            if (panel.trending != null) setTrending(normTrending(panel.trending));
+            if (signedIn && panel.history != null) {
+                setHistory(normHistory(panel.history));
             }
-            setHistory(rows);
         } catch (e) { /* silent */ }
     };
 
@@ -204,7 +195,7 @@ export default function TopBar() {
         // No pre-log here: the search page logs the settled search
         // once (searchLog.js). Logging in both places double-counted
         // every TopBar search.
-        historyCacheRef.current = null;
+        clearSearchPanelCache();
         setShowSugg(false);
         nav(`/search?q=${encodeURIComponent(query)}`);
     };
@@ -227,7 +218,7 @@ export default function TopBar() {
         historyBusyRef.current.add(hid);
         try {
             await api.delete("/search/history", { data: { query: hid } });
-            historyCacheRef.current = null;
+            clearSearchPanelCache();
             setHistory((h) => h.filter((x) => x.id !== hid));
         } catch (err) { toast.error(tr("تعذر تنفيذ الإجراء")); } finally { historyBusyRef.current.delete(hid); }
     };
@@ -237,7 +228,7 @@ export default function TopBar() {
         clearBusyRef.current = true;
         try {
             await api.delete("/search/history", { data: { all: true } });
-            historyCacheRef.current = null;
+            clearSearchPanelCache();
             setHistory([]);
         } catch (err) { toast.error(tr("تعذر تنفيذ الإجراء")); } finally { clearBusyRef.current = false; }
     };

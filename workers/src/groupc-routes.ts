@@ -2746,6 +2746,13 @@ async function searchLog(request: Request, env: Env, url: URL): Promise<Response
   }
 
   if (actor) {
+    // Prune only when a new term landed: the DELETE scanned the
+    // user's history on every logged search (quota audit
+    // 2027-01-02). One PK probe names the new-term case.
+    const existingTerm: unknown = await db.prepare(
+      'SELECT 1 AS x FROM search_history ' +
+      'WHERE user_id = ? AND country_code = ? AND q_norm = ?',
+    ).bind(actor.user.id, country, qNorm).first();
     const historyWritten = await db.prepare(
       'INSERT INTO search_history (id, user_id, country_code, q, q_norm, search_count, last_searched_at, created_at) ' +
       'VALUES (?, ?, ?, ?, ?, 1, ?, ?) ON CONFLICT(user_id, country_code, q_norm) DO UPDATE SET ' +
@@ -2754,12 +2761,14 @@ async function searchLog(request: Request, env: Env, url: URL): Promise<Response
       crypto.randomUUID(), actor.user.id, country, query, qNorm, now, now,
     ).run();
     if (metaChanges(historyWritten) !== 1) return internalError();
-    const pruned = await db.prepare(
-      'DELETE FROM search_history WHERE user_id = ? AND country_code = ? AND id NOT IN (' +
-      'SELECT id FROM search_history WHERE user_id = ? AND country_code = ? ' +
-      'ORDER BY last_searched_at DESC LIMIT 20)',
-    ).bind(actor.user.id, country, actor.user.id, country).run();
-    if (metaChanges(pruned) === null) return internalError();
+    if (!(isRow(existingTerm) && existingTerm.x === 1)) {
+      const pruned = await db.prepare(
+        'DELETE FROM search_history WHERE user_id = ? AND country_code = ? AND id NOT IN (' +
+        'SELECT id FROM search_history WHERE user_id = ? AND country_code = ? ' +
+        'ORDER BY last_searched_at DESC LIMIT 20)',
+      ).bind(actor.user.id, country, actor.user.id, country).run();
+      if (metaChanges(pruned) === null) return internalError();
+    }
   }
   return jsonNoStore({ ok: true, country_code: country });
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState, Fragment, useRef, useCallback, lazy, Suspense } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
+import { fetchHomeProbes } from "@/lib/homeProbes";
 import { useI18n as rawUseI18n, tr as rawTr } from "@/contexts/I18nContext";
 import { useAuth as rawUseAuth } from "@/contexts/AuthContext";
 import { useCountry as rawUseCountry } from "@/contexts/CountryContext";
@@ -302,17 +303,13 @@ function HomeCarousel({ country = "" }) {
     const bumpCycle = () => { cycleRef.current += 1; setCycle(cycleRef.current); };
     useEffect(() => {
         let cancelled = false;
-        const countOf = (data) => {
-            const rows = Array.isArray(data) ? data
-                : (Array.isArray(data?.items) ? data.items : []);
-            return rows.length;
-        };
-        api.get("/deals/today", { params: { limit: 1 } })
-            .then((r) => { if (!cancelled) setHasDeals(countOf(r && r.data) > 0); })
-            .catch(() => {});
-        api.get("/auctions/active", { params: { limit: 1 } })
-            .then((r) => { if (!cancelled) setHasAuctions(countOf(r && r.data) > 0); })
-            .catch(() => {});
+        // Cached probes (homeProbes.js): returning home within
+        // 10 min costs zero requests for the two card booleans.
+        fetchHomeProbes(api, country).then(({ hasDeals, hasAuctions }) => {
+            if (cancelled) return;
+            setHasDeals(hasDeals);
+            setHasAuctions(hasAuctions);
+        }).catch(() => {});
         return () => { cancelled = true; };
     }, [country]);
     useEffect(() => {

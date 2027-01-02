@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from "react";
-import api, { formatApiError, tokenStore } from "@/lib/api";
+import api, { formatApiError, tokenStore, readSessionHint, writeSessionHint } from "@/lib/api";
 import { syncProfileLanguage } from "@/contexts/I18nContext";
 import { classifySessionError, readCachedUser, writeCachedUser, clearCachedUser } from "@/lib/authSession";
 
@@ -155,6 +155,7 @@ export function AuthProvider({ children }) {
             const next = safeUser(data);
             if (fresh()) {
                 if (next) {
+                    writeSessionHint(true);
                     writeCachedUser(sessionStore(), next);
                     applyUser(next, "authenticated");
                 } else {
@@ -166,6 +167,7 @@ export function AuthProvider({ children }) {
             return next;
         } catch (err) {
             if (classifySessionError(err) === "guest") {
+                writeSessionHint(false);
                 clearCachedUser(sessionStore());
                 if (fresh()) applyUser(false, "guest");
                 return false;
@@ -215,6 +217,7 @@ export function AuthProvider({ children }) {
         if (next === false) next = safeUser(await fetchMe());
         if (gen !== genRef.current || !mountedRef.current) return next;
         if (next) {
+            writeSessionHint(true);
             writeCachedUser(sessionStore(), next);
             applyUser(next, "authenticated");
         }
@@ -236,13 +239,26 @@ export function AuthProvider({ children }) {
                 return;
             }
         }
-        fetchMe();
+        // Proven guest (hint "0", no cached profile in this tab):
+        // skip /auth/me entirely -- mobile parity guest fast path.
+        // Absent hint always probes (legacy cookie sessions), and a
+        // cached profile always probes (it may be a live session).
+        if (readSessionHint() === "0" && !readCachedUser(sessionStore())) {
+            applyUser(false, "guest");
+            setLoading(false);
+        } else {
+            fetchMe();
+        }
         // Connectivity returning re-verifies an unknown session
         // without any sign-in detour.
-        const onOnline = () => { fetchMe(); };
+        const onOnline = () => {
+            // A proven guest has nothing to re-verify on reconnect.
+            if (readSessionHint() === "0" && !userRef.current) return;
+            fetchMe();
+        };
         window.addEventListener("online", onOnline);
         return () => window.removeEventListener("online", onOnline);
-    }, [fetchMe]);
+    }, [fetchMe, applyUser]);
 
     const login = useCallback((email, password) => runAuth(async (gen) => {
         const { data } = await api.post("/auth/login", {

@@ -1073,11 +1073,17 @@ async function liveInfra(ctx: Ctx, env: Env): Promise<Response> {
 // no measured p95 here, so metrics.latency_ms stays empty.
 async function indexnowCounts(db: D1Database, country: string): Promise<Row> {
   try {
-    const [pending, failed] = await Promise.all([
-      count(db, "SELECT COUNT(*) n FROM indexnow_submissions WHERE country_code = ? AND status IN ('queued','unconfigured')", country),
-      count(db, "SELECT COUNT(*) n FROM indexnow_submissions WHERE country_code = ? AND status = 'failed'", country),
-    ]);
-    return { pending, failed };
+    const row: unknown = await db.prepare(
+      "SELECT COALESCE(SUM(status IN ('queued','unconfigured')), 0) AS pending, " +
+      "COALESCE(SUM(status = 'failed'), 0) AS failed " +
+      'FROM indexnow_submissions WHERE country_code = ?',
+    ).bind(country).first();
+    const num = (v: unknown): number =>
+      typeof v === 'number' && Number.isFinite(v) && v >= 0
+        ? Math.trunc(v) : 0;
+    return isPlainObj(row)
+      ? { pending: num(row.pending), failed: num(row.failed) }
+      : { pending: 0, failed: 0 };
   } catch {
     return { pending: 0, failed: 0 };
   }
@@ -1122,6 +1128,24 @@ function monitoringLatest(item: Row, indexnow: Row, alert: Row): Row {
 }
 
 async function monitoringSnapshot(db: D1Database, country: string, now: number, id?: string, env?: Env): Promise<Row> {
+  // Cron snapshots are bucketed by hour and INSERT OR IGNOREd, so
+  // a duplicate tick in the same hour (hourly + daily at 03:00
+  // UTC, or a manual rerun) used to pay the full country recount
+  // and then discard it. Probe the bucket first; explicit-id
+  // admin runs always recount.
+  if (id === undefined) {
+    const snapId = `mon:${country}:${Math.floor(now / 3_600_000)}`;
+    const existing: unknown = await db.prepare(
+      'SELECT id, ok, checked_at FROM monitoring_snapshots WHERE id = ?',
+    ).bind(snapId).first().catch(() => null);
+    if (isPlainObj(existing) && existing.id === snapId) {
+      return { id: snapId, country,
+        ok: existing.ok === 1,
+        checked_at: typeof existing.checked_at === 'number'
+          ? existing.checked_at : now,
+        metrics: {}, existing: true };
+    }
+  }
   const metrics = await countryCounts(db, country, now);
   const indexnow = await indexnowCounts(db, country);
   const alert = env ? monitoringAlertStatus(env)
@@ -4678,15 +4702,24 @@ export async function runPhase5Cron(
       }
     } catch { entry.errors.push('listings_expire_failed'); }
     if (hourlyWork) try {
+      // UNION of partial-index probes (0085), same conditions as
+      // the old OR shape (boost_rank is CHECK-constrained to
+      // {0,1}, so <> 0 and = 1 are the same set); the OR shape
+      // scanned the country's whole listings partition hourly.
       const res = await db.prepare(
         'UPDATE listings SET boosted_until = NULL, boost_rank = 0, ' +
         'showcase_until = NULL, boost_kind = NULL, ' +
         'boost_product_id = NULL, boost_strength = 0, updated_at = ? ' +
-        'WHERE country_code = ? AND (showcase_until IS NOT NULL OR ' +
-        '(boosted_until IS NOT NULL AND (boost_kind IS NULL OR ' +
-        'boosted_until <= ?)) OR (boost_rank <> 0 AND ' +
-        '(boosted_until IS NULL OR boosted_until <= ?)))',
-      ).bind(now, country, now, now).run();
+        'WHERE id IN (' +
+        'SELECT id FROM listings WHERE country_code = ? ' +
+        'AND showcase_until IS NOT NULL ' +
+        'UNION SELECT id FROM listings WHERE country_code = ? ' +
+        'AND boosted_until IS NOT NULL AND (boost_kind IS NULL OR ' +
+        'boosted_until <= ?) ' +
+        'UNION SELECT id FROM listings WHERE country_code = ? ' +
+        'AND boost_rank = 1 AND (boosted_until IS NULL OR ' +
+        'boosted_until <= ?))',
+      ).bind(now, country, country, now, country, now).run();
       entry.legacy_boost_markers_cleared = changesOf(res);
     } catch { entry.errors.push('legacy_boost_markers_clear_failed'); }
     try {

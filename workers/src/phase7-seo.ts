@@ -2021,6 +2021,31 @@ export async function submitListingIndexNow(
     if (slugOk(String(listing.citySlug ?? '')) && slugOk(String(listing.categorySlug ?? ''))) {
       urls.push(`${base}/${cc}/city/${encodeURIComponent(String(listing.citySlug))}/${encodeURIComponent(String(listing.categorySlug))}`);
     }
+    // Landing throttle (quota audit 2027-01-02): the listing URL
+    // always pings immediately, but re-pinging its category/city
+    // landings on every publish in that category rewrote two
+    // submission rows + two updates per listing for a page whose
+    // sitemap entry already refreshes. Landings ping at most
+    // hourly; a probe failure keeps the ping (fail toward SEO).
+    if (urls.length > 1) {
+      try {
+        const landingHashes = await Promise.all(
+          urls.slice(1).map((u) => sha256(u)));
+        const recent = rowsOf(await db.prepare(
+          'SELECT url_hash FROM indexnow_submissions ' +
+          "WHERE country_code = ? AND status = 'submitted' " +
+          'AND submitted_at > ? ' +
+          'AND url_hash IN (SELECT value FROM json_each(?))',
+        ).bind(country, Date.now() - 3_600_000,
+          JSON.stringify(landingHashes)).all<Row>());
+        const recentHashes = new Set(recent
+          .map((r) => r.url_hash)
+          .filter((v): v is string => typeof v === 'string'));
+        const kept = urls.filter((_, i) =>
+          i === 0 || !recentHashes.has(landingHashes[i - 1]!));
+        return await submitUrlsIndexNow(env, db, country, base, kept);
+      } catch { /* fall through to the full submit */ }
+    }
     return await submitUrlsIndexNow(env, db, country, base, urls);
   } catch {
     return none;
@@ -2049,13 +2074,16 @@ async function submitUrlsIndexNow(
   try {
     const keyRaw = envStr(env.INDEXNOW_KEY).trim();
     const key = /^[A-Za-z0-9-]{8,128}$/.test(keyRaw) ? keyRaw : '';
-    const queueStmts: D1PreparedStatement[] = [];
-    for (const u of urls) {
-      queueStmts.push(db.prepare('INSERT INTO indexnow_submissions (id, country_code, url, url_hash, status, created_at) VALUES (?,?,?,?,?,?) ' +
-        'ON CONFLICT(country_code, url_hash) DO UPDATE SET status = excluded.status')
-        .bind(crypto.randomUUID(), country, u, await sha256(u),
-          key ? 'queued' : 'unconfigured', Date.now()));
-    }
+    // Batched queue writes: parallel hashes, one D1 batch, and a
+    // status guard that skips rewriting a row already in the
+    // target state (queued -> queued).
+    const hashes = await Promise.all(urls.map((u) => sha256(u)));
+    const queueStmts = urls.map((u, i) => db.prepare(
+      'INSERT INTO indexnow_submissions (id, country_code, url, url_hash, status, created_at) VALUES (?,?,?,?,?,?) ' +
+      'ON CONFLICT(country_code, url_hash) DO UPDATE SET status = excluded.status ' +
+      'WHERE indexnow_submissions.status <> excluded.status',
+    ).bind(crypto.randomUUID(), country, u, hashes[i],
+      key ? 'queued' : 'unconfigured', Date.now()));
     await runStatementBatch(db, queueStmts);
     if (!key) return { configured: false, queued: urls.length, submitted: 0 };
     let submitted = 0; let lastError: string | null = null;
@@ -2073,14 +2101,14 @@ async function submitUrlsIndexNow(
         if (!ok) lastError = `http_${res.status}`;
       } catch { lastError = 'network_error'; }
       if (ok) submitted += chunk.length;
-      const markStmts: D1PreparedStatement[] = [];
-      for (const u of chunk) {
-        markStmts.push(db.prepare('UPDATE indexnow_submissions SET status = ?, attempts = attempts + 1, ' +
-          'last_error = ?, submitted_at = ? WHERE country_code = ? AND url_hash = ?')
-          .bind(ok ? 'submitted' : 'failed', ok ? null : lastError,
-            ok ? Date.now() : null, country, await sha256(u)));
-      }
-      await runStatementBatch(db, markStmts);
+      const chunkHashes = hashes.slice(i, i + chunk.length);
+      await db.prepare(
+        'UPDATE indexnow_submissions SET status = ?, attempts = attempts + 1, ' +
+        'last_error = ?, submitted_at = ? WHERE country_code = ? ' +
+        'AND url_hash IN (SELECT value FROM json_each(?))',
+      ).bind(ok ? 'submitted' : 'failed', ok ? null : lastError,
+        ok ? Date.now() : null, country,
+        JSON.stringify(chunkHashes)).run();
     }
     if (submitted < urls.length) {
       await enqueueJobWake(env, 'indexnow_drain', country,
@@ -2183,13 +2211,11 @@ export async function drainIndexNowQueue(
     if (res.ok || res.status === 202) submitted = urls.length;
   } catch { /* stays queued for the next cron tick */ }
   if (submitted) {
-    const markStmts: D1PreparedStatement[] = [];
-    for (const u of urls) {
-      markStmts.push(db.prepare("UPDATE indexnow_submissions SET status = 'submitted', " +
-        'attempts = attempts + 1, submitted_at = ? WHERE country_code = ? AND url_hash = ?')
-        .bind(Date.now(), country, await sha256(u)));
-    }
-    await runStatementBatch(db, markStmts);
+    const hashes = await Promise.all(urls.map((u) => sha256(u)));
+    await db.prepare("UPDATE indexnow_submissions SET status = 'submitted', " +
+      'attempts = attempts + 1, submitted_at = ? WHERE country_code = ? ' +
+      'AND url_hash IN (SELECT value FROM json_each(?))')
+      .bind(Date.now(), country, JSON.stringify(hashes)).run();
   }
   return { configured: true, submitted };
 }
@@ -2228,9 +2254,9 @@ export async function generateSnapshots(env: Env, country: string, base: string,
     } catch { /* pre-snapshot schema: write as before */ }
   }
   let generated = 0;
-  for (const r of rows.slice(0, lim)) {
+  for (const [i, r] of rows.slice(0, lim).entries()) {
     try {
-      const path = `/listing/${encodeURIComponent(String(r.slug ?? r.id))}`;
+      const path = paths[i]!;
       const body = page(c, String(r.title), String(r.description ?? ''), path,
         `<h1>${esc(r.title)}</h1><p class="price">${esc(priceText(r))}</p><p>${esc(r.description)}</p>`);
       const key = `snapshots/${country.toLowerCase()}${path}.html`;

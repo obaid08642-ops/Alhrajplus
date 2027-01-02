@@ -47,3 +47,26 @@ export function confirmWith(showFeedback, t, title, message, confirmLabel) {
         } catch (_) { resolve(false); }
     });
 }
+
+// Fallback bids-poll cadence (quota audit post-757): a guest (no
+// socket) polled every 4s = 900 req/h for the whole viewing, while
+// web guests do not poll at all. Freshness only matters near the
+// end: >10 min left = 30s, 2-10 min = 10s, final 2 min = 4s.
+// Connected socket keeps the 30s safety poll. Unknown end = 15s.
+export function auctionPollMs(connected, endValue, now = Date.now()) {
+  if (connected) return 30000;
+  let end = NaN;
+  if (typeof endValue === "number" && Number.isFinite(endValue) && endValue > 0) {
+    end = endValue < 1e12 ? endValue * 1000 : endValue;
+  } else if (typeof endValue === "string" && endValue.trim()) {
+    const raw = endValue.trim();
+    end = /^\d{10,}$/.test(raw)
+      ? (Number(raw) < 1e12 ? Number(raw) * 1000 : Number(raw))
+      : new Date(raw).getTime();
+  }
+  if (!Number.isFinite(end)) return 15000;
+  const left = end - now;
+  if (left <= 2 * 60 * 1000) return 4000;
+  if (left <= 10 * 60 * 1000) return 10000;
+  return 30000;
+}
