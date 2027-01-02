@@ -22,7 +22,11 @@ const RecentSection = lazy(() => HomeDiscoveryModule().then((m) => ({ default: m
 const LatestSection = lazy(() => HomeDiscoveryModule().then((m) => ({ default: m.LatestSection })));
 import { optimizeImage as rawOptimizeImage, buildSrcSet as rawBuildSrcSet } from "@/lib/imageOptimizer";
 import { LISTINGS_PAGE_LIMIT, listingPageState as rawListingPageState, nextListingPageParams as rawNextListingPageParams, appendUniqueById as rawAppendUniqueById } from "@/lib/cursorPaging";
-import { PageSEO } from "@/components/SEO";
+// Direct PageSEO module, not "@/components/SEO": the latter also
+// carries ListingSEO (lazy listing pages only) and pulling it here
+// put ~15 KB of listing-schema code in the entry chunk, over the
+// 205 KB gzip speed cap (post-762 audit).
+import { PageSEO } from "@/components/PageSEO";
 
 const BIDI_RE = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u{e0000}-\u{e007f}]/gu;
 function safeStr(v, max = 300) { try { if (typeof v !== "string") return ""; return v.replace(BIDI_RE, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "").slice(0, max); } catch (_) { return ""; } }
