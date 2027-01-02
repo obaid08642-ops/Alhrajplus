@@ -2381,6 +2381,64 @@ async function resumeVacation(env: Env, actor: Actor, now: number): Promise<numb
   return changesOf(resumed);
 }
 
+// Vacation auto-resume sweep (post-775 audit): setVacation pauses the
+// seller's listings until ends_at, but the only resume paths were the
+// seller opening GET /users/me/vacation or ending it by hand -- a
+// seller who never revisits that page kept every listing paused
+// forever after the vacation ended. The legacy adjacent sweep
+// (_process_adjacent_sweeps) resumed expired vacations and notified
+// vacation_resumed; that sweep was lost in the Workers port (the
+// template and both clients' notification handling survived).
+// Bounded 100 expired vacations per run; the active=1 -> 0 claim is
+// atomic so a concurrent lazy resume never double-notifies, and the
+// notification lands after the claim so the vacation pause gate
+// (active + unexpired) no longer suppresses it.
+export async function sweepVacationAutoResume(
+  env: Env, db: D1Database, now = Date.now(),
+): Promise<{ resumed: number; listings: number; notified: number }> {
+  const counts = { resumed: 0, listings: 0, notified: 0 };
+  let rows: Array<Record<string, unknown>> = [];
+  try {
+    const found = await db.prepare(
+      'SELECT user_id, country_code, ends_at FROM user_vacation_modes ' +
+      'WHERE active = 1 AND ends_at IS NOT NULL AND ends_at <= ? ' +
+      'ORDER BY ends_at ASC LIMIT 100',
+    ).bind(now).all<Record<string, unknown>>();
+    rows = safeRows(found?.results);
+  } catch { return counts; }
+  if (!rows.length) return counts;
+  const { notifyUser } = await import('./phase6-notifications.ts');
+  for (const row of rows) {
+    const userId = cleanId(row.user_id);
+    const country = typeof row.country_code === 'string' &&
+      COUNTRY_RE.test(row.country_code) ? row.country_code : null;
+    const endsAt = finiteNum(row.ends_at);
+    if (!userId || !country || endsAt === null) continue;
+    try {
+      const claim = await db.prepare(
+        'UPDATE user_vacation_modes SET active = 0, ended_at = ?, ' +
+        'updated_at = ? WHERE user_id = ? AND country_code = ? ' +
+        'AND active = 1 AND ends_at IS NOT NULL AND ends_at <= ?',
+      ).bind(now, now, userId, country, now).run();
+      if (changesOf(claim) === 0) continue;
+      const actor = {
+        user: { id: userId, country_code: country }, db,
+      } as unknown as Actor;
+      counts.listings += await resumeVacation(env, actor, now);
+      counts.resumed += 1;
+      const result: unknown = await notifyUser(env, db, {
+        userId, country, kind: 'vacation_resumed', category: 'vacation',
+        deepLink: '/adjacent',
+        dedupeKey: `vacation_resumed:${userId}:${country}:${endsAt}`,
+      }).catch(() => null);
+      if (isPlainObj(result) && result.status === 'sent') {
+        counts.notified += 1;
+      }
+    } catch { /* one bad row never strands the rest of the sweep */ }
+  }
+  return counts;
+}
+
 async function getVacation(
   request: Request, env: Env, url: URL, pathname: string,
 ): Promise<Response> {
