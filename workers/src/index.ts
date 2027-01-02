@@ -84,6 +84,7 @@ import { runAccountErasureSweep } from './account-erasure.mjs';
 import { handlePhase7Route, runPhase7Cron, submitListingsIndexNowBulk } from './phase7-seo.ts';
 import { handleQueueBatch } from './queue-consumer.ts';
 import { handleGapRoute } from './gap-routes.ts';
+import { sweepScheduledRenews } from './remaining-routes.ts';
 import { abuseRateLimitFor, rateLimitResponse } from './rate-limit.ts';
 import {
   TokenBucketLimiter, bodyTooLarge, cacheableRequest, cacheableResponse,
@@ -2411,6 +2412,19 @@ export async function handleScheduled(
         }
       } catch {
         logCron({ event: 'cron.vacation_resume_sweep_failed' });
+      }
+      // Scheduled renews: hourly, bounded 200 due jobs per DB
+      // inside the sweep. The only executor used to be the legacy
+      // POST /api/cron/scheduled-renews behind CRON_SECRET, which no
+      // Workers-era caller invokes, so due renews never ran.
+      if (hourlyWork) try {
+        const renewSwept = await sweepScheduledRenews(
+          envWithDb(meteredEnv, db), db, now);
+        if (renewSwept.due) {
+          logCron({ event: 'cron.scheduled_renew_sweep', ...renewSwept });
+        }
+      } catch {
+        logCron({ event: 'cron.scheduled_renew_sweep_failed' });
       }
       // Offer expiry (S18): hourly, bounded 500 per DB inside the
       // sweep; both parties notified once per expired offer.

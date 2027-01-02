@@ -740,113 +740,151 @@ function cronAuthorized(request: Request, env: Env): Response | null {
   return diff === 0 ? null : errorJson(401, 'cron_unauthorized', 'cron_unauthorized');
 }
 
+// Scheduled-renew executor. Sellers can create/list/cancel scheduled
+// renews (groupc + s20, web + mobile), but until now the ONLY executor
+// was POST /api/cron/scheduled-renews behind CRON_SECRET -- an external
+// caller that no Workers-era runbook configures, while every other
+// sweep runs from the internal scheduled() cron. Due renews therefore
+// sat in 'scheduled' forever and listings were never renewed.
+// sweepScheduledRenews is the shared executor: index.ts runs it hourly
+// per DB, and the legacy cron endpoint delegates to it (claim-first,
+// so the two paths can never renew the same job twice).
+export async function sweepScheduledRenews(
+  env: Env, db: D1Database, now = Date.now(),
+): Promise<{ due: number; done: number; failed: number;
+  skipped_not_due: number; skipped_risk_held: number }> {
+  const counts = { due: 0, done: 0, failed: 0,
+    skipped_not_due: 0, skipped_risk_held: 0 };
+  const res: unknown = await db.prepare(
+    'SELECT id, user_id, listing_id, country_code FROM scheduled_renews ' +
+    "WHERE status = 'scheduled' AND run_at <= ? " +
+    'ORDER BY run_at ASC LIMIT 200',
+  ).bind(now).all<Row>().catch(() => null);
+  const renewedByCountry =
+    new Map<string, Array<{ id: string; slug?: unknown }>>();
+  for (const job of rowsOf(res)) {
+    const jobId = cleanId(job.id);
+    const listingId = cleanId(job.listing_id);
+    const userId = cleanId(job.user_id);
+    const country = typeof job.country_code === 'string' &&
+      isSupportedCountry(job.country_code) ? job.country_code : null;
+    if (!jobId || !listingId || !userId || !country) {
+      counts.failed += 1;
+      continue;
+    }
+    // Atomic claim BEFORE renewing: whichever executor (internal
+    // hourly sweep or legacy cron endpoint) flips the job out of
+    // 'scheduled' owns it; the other sees 0 changes and skips, so a
+    // listing can never be renewed twice for one schedule. Outcomes
+    // below only rewrite the claimed row's status/error.
+    const claim: unknown = await db.prepare(
+      "UPDATE scheduled_renews SET status = 'done', done_at = ? " +
+      "WHERE id = ? AND status = 'scheduled'",
+    ).bind(now, jobId).run().catch(() => null);
+    if (changesOf(claim) !== 1) continue;
+    counts.due += 1;
+    try {
+      const listing: unknown = await db.prepare(
+        'SELECT id, slug, status, sort_at, expires_at FROM listings ' +
+        'WHERE id = ? AND seller_id = ? ' +
+        'AND country_code = ? AND deleted_at IS NULL',
+      ).bind(listingId, userId, country).first<Row>();
+      const status = isRow(listing) ? listing.status : null;
+      if (status !== 'active' && status !== 'expired' && status !== 'paused') {
+        await db.prepare(
+          "UPDATE scheduled_renews SET status = 'failed', error = ? " +
+          'WHERE id = ?',
+        ).bind('listing_not_renewable', jobId).run();
+        counts.failed += 1;
+        continue;
+      }
+      // Same gates as the owner renew action (2026-12-29): a
+      // risk-held listing must never be reactivated by schedule,
+      // and one free bump per 24h -- scheduling renews minutes
+      // apart (or after a manual renew) is a completed no-op,
+      // never a sort_at restamp. Flags read is optional-column
+      // safe (pre-0042 DBs have no flag store).
+      const flagsRow: unknown = await db.prepare(
+        'SELECT moderation_flags_json FROM listings WHERE id = ? ' +
+        'AND country_code = ? AND deleted_at IS NULL',
+      ).bind(listingId, country).first<Row>().catch(() => null);
+      const riskHeld = hasRiskHoldFlag(
+        isRow(flagsRow) && typeof flagsRow.moderation_flags_json === 'string'
+          ? flagsRow.moderation_flags_json : null);
+      const gate = renewGate({
+        status: status as string,
+        sort_at: isRow(listing) && typeof listing.sort_at === 'number'
+          ? listing.sort_at : null,
+        expires_at: isRow(listing) && typeof listing.expires_at === 'number'
+          ? listing.expires_at : null,
+      }, now);
+      if (riskHeld || !gate.due) {
+        await db.prepare(
+          'UPDATE scheduled_renews SET error = ? WHERE id = ?',
+        ).bind(riskHeld ? 'risk_held' : 'renew_not_due', jobId).run();
+        if (riskHeld) counts.skipped_risk_held += 1;
+        else counts.skipped_not_due += 1;
+        counts.done += 1;
+        continue;
+      }
+      // Free 24h renew, same transition as the owner renew action.
+      const renewed: unknown = await db.prepare(
+        "UPDATE listings SET status = 'active', expires_at = ?, renewed_at = ?, " +
+        'sort_at = ?, renew_count = renew_count + 1, ' +
+        'version = version + 1, updated_at = ? ' +
+        'WHERE id = ? AND seller_id = ? AND country_code = ? AND deleted_at IS NULL',
+      ).bind(nextExpiryMs(now), now, now, now, listingId, userId, country).run();
+      if (changesOf(renewed) !== 1) throw new Error('renew_no_change');
+      await db.prepare(
+        'UPDATE scheduled_renews SET error = NULL WHERE id = ?',
+      ).bind(jobId).run();
+      counts.done += 1;
+      if (status !== 'active') {
+        const rows = renewedByCountry.get(country) ?? [];
+        rows.push({ id: listingId,
+          slug: isRow(listing) ? listing.slug : null });
+        renewedByCountry.set(country, rows);
+      }
+    } catch {
+      counts.failed += 1;
+      await db.prepare(
+        "UPDATE scheduled_renews SET status = 'failed', error = ? " +
+        'WHERE id = ?',
+      ).bind('renew_failed', jobId).run().catch(() => null);
+    }
+  }
+  // Scheduled renew returned listings to public view: one IndexNow
+  // bulk ping per country (fail-open).
+  for (const [country, renewedRows] of renewedByCountry) {
+    try {
+      const { submitListingsIndexNowBulk } =
+        await import('./phase7-seo.ts');
+      await submitListingsIndexNowBulk(env, db, country, renewedRows);
+    } catch { /* queued rows/drain remain the fallback */ }
+  }
+  return counts;
+}
+
 async function cronScheduledRenews(request: Request, env: Env): Promise<Response> {
   const denied = cronAuthorized(request, env);
   if (denied) return denied;
   const now = Date.now();
-  let due = 0;
-  let done = 0;
-  let failed = 0;
-  let skippedNotDue = 0;
-  let skippedRiskHeld = 0;
+  const totals = { due: 0, done: 0, failed: 0,
+    skipped_not_due: 0, skipped_risk_held: 0 };
+  const seen = new Set<D1Database>();
   for (const country of SUPPORTED_COUNTRIES) {
     let db: D1Database | null | undefined = null;
     try { db = dbForCountry(env, country); } catch { db = null; }
-    if (!db || typeof db.prepare !== 'function') continue;
-    const res: unknown = await db.prepare(
-      "SELECT id, user_id, listing_id FROM scheduled_renews " +
-      "WHERE country_code = ? AND status = 'scheduled' AND run_at <= ? " +
-      'ORDER BY run_at ASC LIMIT 200',
-    ).bind(country, now).all<Row>().catch(() => null);
-    const renewedRows: Array<{ id: string; slug?: unknown }> = [];
-    for (const job of rowsOf(res)) {
-      due += 1;
-      const jobId = cleanId(job.id);
-      const listingId = cleanId(job.listing_id);
-      const userId = cleanId(job.user_id);
-      if (!jobId || !listingId || !userId) { failed += 1; continue; }
-      try {
-        const listing: unknown = await db.prepare(
-          'SELECT id, slug, status, sort_at, expires_at FROM listings ' +
-          'WHERE id = ? AND seller_id = ? ' +
-          'AND country_code = ? AND deleted_at IS NULL',
-        ).bind(listingId, userId, country).first<Row>();
-        const status = isRow(listing) ? listing.status : null;
-        if (status !== 'active' && status !== 'expired' && status !== 'paused') {
-          await db.prepare(
-            "UPDATE scheduled_renews SET status = 'failed', error = ?, done_at = ? " +
-            "WHERE id = ? AND status = 'scheduled'",
-          ).bind('listing_not_renewable', now, jobId).run();
-          failed += 1;
-          continue;
-        }
-        // Same gates as the owner renew action (2026-12-29): a
-        // risk-held listing must never be reactivated by schedule,
-        // and one free bump per 24h -- scheduling renews minutes
-        // apart (or after a manual renew) is a completed no-op,
-        // never a sort_at restamp. Flags read is optional-column
-        // safe (pre-0042 DBs have no flag store).
-        const flagsRow: unknown = await db.prepare(
-          'SELECT moderation_flags_json FROM listings WHERE id = ? ' +
-          'AND country_code = ? AND deleted_at IS NULL',
-        ).bind(listingId, country).first<Row>().catch(() => null);
-        const riskHeld = hasRiskHoldFlag(
-          isRow(flagsRow) && typeof flagsRow.moderation_flags_json === 'string'
-            ? flagsRow.moderation_flags_json : null);
-        const gate = renewGate({
-          status: status as string,
-          sort_at: isRow(listing) && typeof listing.sort_at === 'number'
-            ? listing.sort_at : null,
-          expires_at: isRow(listing) && typeof listing.expires_at === 'number'
-            ? listing.expires_at : null,
-        }, now);
-        if (riskHeld || !gate.due) {
-          await db.prepare(
-            "UPDATE scheduled_renews SET status = 'done', error = ?, done_at = ? " +
-            "WHERE id = ? AND status = 'scheduled'",
-          ).bind(riskHeld ? 'risk_held' : 'renew_not_due', now, jobId).run();
-          if (riskHeld) skippedRiskHeld += 1; else skippedNotDue += 1;
-          done += 1;
-          continue;
-        }
-        // Free 24h renew, same transition as the owner renew action.
-        const renewed: unknown = await db.prepare(
-          "UPDATE listings SET status = 'active', expires_at = ?, renewed_at = ?, " +
-          'sort_at = ?, renew_count = renew_count + 1, ' +
-          'version = version + 1, updated_at = ? ' +
-          'WHERE id = ? AND seller_id = ? AND country_code = ? AND deleted_at IS NULL',
-        ).bind(nextExpiryMs(now), now, now, now, listingId, userId, country).run();
-        if (changesOf(renewed) !== 1) throw new Error('renew_no_change');
-        await db.prepare(
-          "UPDATE scheduled_renews SET status = 'done', error = NULL, done_at = ? " +
-          "WHERE id = ? AND status = 'scheduled'",
-        ).bind(now, jobId).run();
-        done += 1;
-        if (status !== 'active') {
-          renewedRows.push({ id: listingId,
-            slug: isRow(listing) ? listing.slug : null });
-        }
-      } catch {
-        failed += 1;
-        await db.prepare(
-          "UPDATE scheduled_renews SET status = 'failed', error = ?, done_at = ? " +
-          "WHERE id = ? AND status = 'scheduled'",
-        ).bind('renew_failed', now, jobId).run().catch(() => null);
-      }
-    }
-    // Scheduled renew returned listings to public view: one
-    // IndexNow bulk ping per country (fail-open).
-    if (renewedRows.length) {
-      try {
-        const { submitListingsIndexNowBulk } =
-          await import('./phase7-seo.ts');
-        await submitListingsIndexNowBulk(env, db, country, renewedRows);
-      } catch { /* queued rows/drain remain the fallback */ }
-    }
+    if (!db || typeof db.prepare !== 'function' || seen.has(db)) continue;
+    seen.add(db);
+    const swept = await sweepScheduledRenews(env, db, now);
+    totals.due += swept.due;
+    totals.done += swept.done;
+    totals.failed += swept.failed;
+    totals.skipped_not_due += swept.skipped_not_due;
+    totals.skipped_risk_held += swept.skipped_risk_held;
   }
-  return jsonNoStore({ due, done, failed,
-    skipped_not_due: skippedNotDue, skipped_risk_held: skippedRiskHeld,
-    ran_at: now });
+  return jsonNoStore({ ...totals, ran_at: now });
 }
 
 // ---------------------------------------------------------------------------
