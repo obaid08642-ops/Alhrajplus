@@ -199,6 +199,17 @@ const NOINDEX_TITLES = {
 
 // Returns the Worker path to proxy to, or null to serve the SPA.
 function proxyPath(pathname) {
+  // /.well-known/security.txt is a static Pages asset
+  // (public/.well-known/security.txt), NOT a Worker document: the
+  // "/.well-known/" prefix below proxied it to api.shaary.net, which
+  // has no such route, so it answered a JSON 404 live post-756 even
+  // though the file was in the deployment. The _routes.json exclude
+  // cannot save it in direct-upload advanced mode (_worker.js),
+  // where _routes.json is ignored and this middleware receives every
+  // request. Exempt the exact path only: every other .well-known
+  // document (apple-app-site-association, assetlinks.json, OAuth /
+  // discovery metadata) is Worker-owned and keeps proxying.
+  if (pathname === "/.well-known/security.txt") return null;
   if (PROXY_EXACT.has(pathname)) return pathname;
   if (PROXY_PREFIXES.some((p) => pathname.startsWith(p))) return pathname;
   // IndexNow key file /<key>.txt (Worker route ^/[A-Za-z0-9-]{8,128}\.txt$):
@@ -830,6 +841,25 @@ export { shellCsp, applySeoSettings };
 
 export async function onRequest(context) {
   const url = new URL(context.request.url);
+  // Static security.txt (see proxyPath): serve the deployed asset
+  // via context.next() (ASSETS in advanced mode) before any proxy
+  // decision, with the content type + cache policy public/_headers
+  // declares -- _headers does not apply to Function responses, and
+  // in advanced mode it may not apply at all, so set them here.
+  if (url.pathname === "/.well-known/security.txt" &&
+      (context.request.method === "GET" ||
+       context.request.method === "HEAD")) {
+    const asset = await context.next();
+    if (asset.status !== 200) return asset;
+    const headers = new Headers(asset.headers);
+    headers.set("content-type", "text/plain; charset=utf-8");
+    headers.set("cache-control",
+      "public, max-age=86400, stale-while-revalidate=604800");
+    headers.set("x-content-type-options", "nosniff");
+    return new Response(
+      context.request.method === "HEAD" ? null : asset.body,
+      { status: 200, headers });
+  }
   const target = proxyPath(url.pathname);
   if (target) {
     const upstream = new URL(target + url.search, API_ORIGIN);
