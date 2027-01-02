@@ -7093,13 +7093,30 @@ async function metaCountries(env: Env): Promise<Response> {
 // options remain, so the form never loses its lists.
 type DbOptionMap = Map<string, Array<Record<string, unknown>>>;
 
+// Raw taxonomy option rows per country, cached in-isolate for the
+// taxonomy fresh window (6h, same as the semi-static edge tier):
+// one origin render scans ~4,494 rows (D1 analytics 2027-01-02,
+// 26 renders = 116,856 rows in 3h across country/lang variants),
+// and every lang variant of the same country re-scanned the same
+// rows. Lang is applied after the cache, so variants share one
+// scan per isolate per country. Admin taxonomy edits surface
+// within the same 6h bound the edge tier already imposes.
+const optionRowsCache = new WeakMap<object,
+  Map<string, { at: number; rows: Record<string, unknown>[] }>>();
+const OPTION_ROWS_TTL_MS = 6 * 3600_000;
+
 async function loadDbOptionMap(
   db: ReturnType<typeof dbForCountry>, country: string, lang: string,
 ): Promise<DbOptionMap> {
   const map: DbOptionMap = new Map();
   if (!db) return map;
   try {
-    const { results } = await db.prepare(
+    const hit = optionRowsCache.get(db as object)?.get(country);
+    let results: Record<string, unknown>[];
+    if (hit && Date.now() - hit.at < OPTION_ROWS_TTL_MS) {
+      results = hit.rows;
+    } else {
+    const res = await db.prepare(
       'SELECT country_code, set_key, subcategory_key, parent_value, ' +
       'value_key, label_ar, label_en, labels_json, sort_order, ' +
       'is_active FROM taxonomy_options ' +
@@ -7107,6 +7124,15 @@ async function loadDbOptionMap(
       "AND kind IN ('select', 'multi', 'year', 'manual') " +
       'ORDER BY sort_order ASC, value_key ASC LIMIT 8000',
     ).bind(country).all<Record<string, unknown>>();
+    results = Array.isArray(res.results) ? res.results : [];
+    // Cache only non-empty: an unseeded table may be seeded a
+    // moment later and must not hide options for 6h.
+    if (results.length) {
+      let perDb = optionRowsCache.get(db as object);
+      if (!perDb) { perDb = new Map(); optionRowsCache.set(db as object, perDb); }
+      perDb.set(country, { at: Date.now(), rows: results });
+    }
+    }
     const bySet = new Map<string, Record<string, unknown>[]>();
     for (const row of Array.isArray(results) ? results : []) {
       const setKey = typeof row.set_key === 'string' ? row.set_key : '';

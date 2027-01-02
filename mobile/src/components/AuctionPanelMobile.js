@@ -1,8 +1,8 @@
 // Auction inside the listing detail screen (Phase 4 slice 4D-4):
 // current bid, countdown, bid history, reserve-met indicator (reserve
 // price itself never leaves the server), buy-now, inline bidding.
-// Mirrors web AuctionPanel logic; mobile polls /auctions/{id}/bids
-// ({auction, bids}) every 4s while active (existing AuctionsScreen pattern).
+// Mirrors web AuctionPanel logic; rides the AuctionDO socket
+// (useAuctionLive) with the 4s bids poll as socket-down fallback.
 import { useEffect, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
 import { toLatinDigits } from "../latinDigits";
@@ -17,6 +17,7 @@ import { useThemeMode } from "../ThemeContext";
 import { AnimatedNumber } from "./ui/motion";
 import { isDemoListing } from "../demoListing";
 import { DemoListingBadgeMobile } from "./DemoListingBadgeMobile";
+import { useAuctionLive } from "../useAuctionLive";
 
 
 const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -312,14 +313,18 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
       .catch(() => {});
   };
 
+  // AuctionDO socket (web parity): while connected, server frames
+  // tick lastEventAt and refresh once per event; the 4s poll is
+  // only the socket-down/guest fallback, slowed to 30s safety.
+  const live = useAuctionLive(listingId, !!user && !ended && !isDemo);
   useEffect(() => {
     if (!listingId) return undefined;
     refresh();
     if (ended) return undefined;
-    const timer = setInterval(refresh, 4000);
+    const timer = setInterval(refresh, live.connected ? 30000 : 4000);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listingId, ended]);
+  }, [listingId, ended, live.connected, live.lastEventAt]);
 
   // Mutation responses may carry the fresh state as {auction} /
   // {auction_state} / a bare state object; apply it when present.
