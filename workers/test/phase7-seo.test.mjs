@@ -148,10 +148,10 @@ test('snapshots to R2 country-prefixed + admin settings', async () => {
   const tok = await adminToken(db);
   const head = { authorization: `Bearer ${tok}`, 'content-type': 'application/json' };
   const saved = await call(env, '/api/admin/seo', { method: 'POST', headers: head,
-    body: JSON.stringify({ settings: { title_suffix: 'مصر' } }) });
+    body: JSON.stringify({ settings: { site_title: 'شاري مصر' } }) });
   assert.equal(saved.status, 200);
   const got = await (await call(env, '/api/admin/seo', { headers: head })).json();
-  assert.equal(got.settings.title_suffix, 'مصر'); assert.equal(got.snapshots.count, 1);
+  assert.equal(got.settings.site_title, 'شاري مصر'); assert.equal(got.snapshots.count, 1);
   assert.equal((await call(env, '/api/admin/seo')).status, 401);
 });
 test('well-known honest unconfigured + openapi + owned-elsewhere null', async () => {

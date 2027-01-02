@@ -77,6 +77,12 @@ const isRow = (v: unknown): v is Row =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
 const cleanId = (v: unknown): string | null =>
   typeof v === 'string' && ID_RE.test(v) ? v : null;
+
+// Malformed percent-encoding in a path id is the same family 404 as
+// a missing id, never a URIError into the containment 500.
+const safeDecodeId = (segment: string): string | null => {
+  try { return cleanId(decodeURIComponent(segment)); } catch { return null; }
+};
 const str = (v: unknown, max: number): string | null =>
   typeof v === 'string' && v.length <= max && !BAD_TEXT.test(v) ? v : null;
 const iso = (v: unknown): string | null =>
@@ -1958,7 +1964,7 @@ export async function handleGapRoute(
     const sellerMatch = path.match(/^\/api\/sellers\/([^/]+)\/seriousness$/);
     if (sellerMatch) {
       if (method !== 'GET') return methodNotAllowed(['GET']);
-      const sellerId = cleanId(decodeURIComponent(sellerMatch[1] ?? ''));
+      const sellerId = safeDecodeId(sellerMatch[1] ?? '');
       if (!sellerId) return err(404, 'seller_not_found', 'Seller not found');
       return await sellerSeriousness(request, env, url, sellerId);
     }
@@ -1975,7 +1981,7 @@ export async function handleGapRoute(
       if (!['POST', 'DELETE'].includes(method)) {
         return methodNotAllowed(['POST', 'DELETE']);
       }
-      const id = cleanId(decodeURIComponent(alertMatch[1] ?? ''));
+      const id = safeDecodeId(alertMatch[1] ?? '');
       if (!id) return err(404, 'listing_not_found', 'Listing not found');
       return await priceAlerts(request, env, url, id);
     }
@@ -1986,7 +1992,7 @@ export async function handleGapRoute(
     const watchMatch = path.match(/^\/api\/watches\/([^/]+)$/);
     if (watchMatch) {
       if (method !== 'DELETE') return methodNotAllowed(['DELETE']);
-      const id = cleanId(decodeURIComponent(watchMatch[1] ?? ''));
+      const id = safeDecodeId(watchMatch[1] ?? '');
       if (!id) return err(422, 'invalid_listing_id', 'معرّف إعلان غير صالح');
       return await watches(request, env, url, id);
     }
@@ -1995,7 +2001,11 @@ export async function handleGapRoute(
     if (adminMatch) {
       const sub = adminMatch[1] ?? '';
       const locId = adminMatch[2]
-        ? cleanId(decodeURIComponent(adminMatch[2])) : null;
+        ? safeDecodeId(adminMatch[2]) : null;
+      // A present-but-malformed node id is a 404, never the list route.
+      if (adminMatch[2] && !locId) {
+        return err(404, 'location_not_found', 'Location not found');
+      }
       if (sub === 'overview' && method !== 'GET') return methodNotAllowed(['GET']);
       if (sub === 'nodes' && !locId && !['GET', 'POST'].includes(method)) {
         return methodNotAllowed(['GET', 'POST']);
