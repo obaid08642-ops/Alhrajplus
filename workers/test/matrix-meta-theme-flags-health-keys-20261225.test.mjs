@@ -83,7 +83,8 @@ test('meta/theme flat defaults + admin/theme merge round-trip', async () => {
   assert.equal(before.json.primary_color, '#FF6A00');
   assert.equal(before.json.font_arabic_body,
     "-apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans Arabic', sans-serif");
-  assert.equal(before.json.tagline_en, 'Buy & Sell | New or Used');
+  assert.equal(before.json.tagline_en, 'We bring the seller closer to the buyer');
+  assert.equal(before.json.tagline_ar, 'بنقرب البايع بالشاري');
   assert.equal(before.json.configured, false);
   assert.equal(before.json.theme.primary_color, '#FF6A00');
 

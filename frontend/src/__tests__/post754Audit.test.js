@@ -82,3 +82,36 @@ describe("mobile i18n dictionaries match the canonical web table", () => {
         });
     }
 });
+
+describe("owner slogans (2027-01-02): main + supporting, literal", () => {
+    const MAIN = "بنقرب البايع بالشاري";
+    const SUB = "عندنا هتلاقي";
+    test("web tagline, splash and footer carry both slogans", () => {
+        expect(read("frontend/src/contexts/I18nContext.js"))
+            .toContain(`tagline: "${MAIN}"`);
+        const splash = read("frontend/src/components/SplashScreen.js");
+        expect(splash).toContain(MAIN);
+        expect(splash).toContain(SUB);
+        expect(splash).not.toContain("بيع واشترِ أي شيء");
+        const footer = read("frontend/src/components/layout/Footer.js");
+        expect(footer).toContain(MAIN);
+        expect(footer).toContain(SUB);
+    });
+    test("mobile home brand stack + server default tagline", () => {
+        const home = read("mobile/src/screens/HomeScreen.js");
+        expect(home).toContain(MAIN);
+        expect(home).toContain(SUB);
+        const admin = read("workers/src/phase5-admin.ts");
+        expect(admin).not.toContain("Buy & Sell | New or Used");
+        expect(admin).toContain(
+            "tagline_en: 'We bring the seller closer to the buyer'");
+    });
+    test("canonical table carries both slogan keys, old key gone", () => {
+        const canonical = JSON.parse(
+            read("frontend/src/auto_translations.json"));
+        expect(canonical[MAIN].en)
+            .toBe("We bring the seller closer to the buyer");
+        expect(canonical[SUB].en).toBe("You'll find it with us");
+        expect(canonical["بيع واشترِ أي شيء"]).toBeUndefined();
+    });
+});

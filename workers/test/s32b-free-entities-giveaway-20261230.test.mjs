@@ -513,8 +513,9 @@ test('giveaway create gate: direct create + draft publish + relist block + edit 
   const db = makeDb(); const env = envWith(db);
   const base = {
     title: 'طاولة مجانية للاستلام', description: 'طاولة نظيفة',
-    category_id: 'cat-eg-furniture', city_id: 'city-cairo',
-    price_type: 'free', price_minor: 0, attrs: {},
+    category_id: 'cat-eg-sofas', city_id: 'city-cairo',
+    price_type: 'free', price_minor: 0,
+    attrs: { furniture_type: 'sofa_majlis', condition: 'used' },
   };
   // No pledge / blocked category / money demand: all 422, no row.
   let res = await send(env, '/api/listings', 'giver-eg', 'EG', {
@@ -569,8 +570,11 @@ test('giveaway create gate: direct create + draft publish + relist block + edit 
     client_draft_id: 'draft-giveaway-1',
     payload: {
       title: 'كرسي مكتب مجاني', description: 'كرسي بحالة جيدة',
-      category: 'furniture', city_id: 'city-cairo', price: 0,
-      currency: 'EGP', custom_fields: { price_mode: 'free' },
+      category: 'furniture', subcategory: 'sofas',
+      city_id: 'city-cairo', price: 0,
+      currency: 'EGP',
+      custom_fields: { price_mode: 'free',
+        furniture_type: 'sofa_majlis', condition: 'used' },
       listing_mode: 'standard',
       giveaway: {
         kind: 'reuse', condition: 'good', pickup_only: true,
@@ -606,8 +610,9 @@ test('giveaway create gate: direct create + draft publish + relist block + edit 
     'giver-eg', 'claimer-eg', 'accepted', 1, null, now, now);
   res = await send(env, '/api/listings', 'claimer-eg', 'EG', {
     title: 'سرير اطفال مجاني', description: 'للبيع بسرعة',
-    category_id: 'cat-eg-furniture', city_id: 'city-cairo',
-    price_type: 'fixed', price_minor: 200000, attrs: {},
+    category_id: 'cat-eg-sofas', city_id: 'city-cairo',
+    price_type: 'fixed', price_minor: 200000,
+    attrs: { furniture_type: 'sofa_majlis', condition: 'used' },
   });
   assert.equal(res.status, 422);
   assert.equal((await jsonOf(res)).code, 'giveaway_relist_blocked');

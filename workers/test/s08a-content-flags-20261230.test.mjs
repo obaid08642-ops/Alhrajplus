@@ -224,7 +224,7 @@ test('direct create: every flag kind holds pending despite clean AI; clean auto-
   const eg = await auth('seller-eg', 'EG');
   await withCleanAi(async () => {
     const base = { category_id: 'cat-eg', city_id: 'city-cairo',
-      price_minor: 100000, attrs: {} };
+      price_minor: 100000, attrs: { furniture_type: 'sofa_majlis', condition: 'used' } };
     const clean = await call(db, '/api/listings', {
       method: 'POST', headers: eg,
       body: { ...base, title: 'كنبة نظيفة للبيع',
@@ -270,7 +270,7 @@ test('country word does not flag another country (live create)', async () => {
     const res = await call(db, '/api/listings', {
       method: 'POST', headers: sa,
       body: { category_id: 'cat-sa', city_id: 'city-riyadh',
-        price_minor: 100000, attrs: {},
+        price_minor: 100000, attrs: { furniture_type: 'sofa_majlis', condition: 'used' },
         title: 'زعفران أصلي للبيع',
         description: 'وصف كامل للإعلان هنا' } });
     assert.equal(res.status, 201, JSON.stringify(res.json));
@@ -287,7 +287,7 @@ test('edit: flagged text holds, fixing the text unflags', async () => {
     const created = await call(db, '/api/listings', {
       method: 'POST', headers: eg,
       body: { category_id: 'cat-eg', city_id: 'city-cairo',
-        price_minor: 100000, attrs: {}, title: 'طاولة خشبية',
+        price_minor: 100000, attrs: { furniture_type: 'sofa_majlis', condition: 'used' }, title: 'طاولة خشبية',
         description: 'حالة ممتازة والمعاينة في القاهرة' } });
     const id = created.json.id;
     assert.equal(rowOf(db, id).status, 'active');
@@ -319,6 +319,7 @@ test('draft-publish: flagged draft lands pending with flag', async () => {
     body: { client_draft_id: 's08a-draft-1', payload: {
       title: 'كنبة للبيع', category_id: 'cat-eg',
       city_id: 'city-cairo', price_minor: 100000,
+      attrs: { furniture_type: 'sofa_majlis', condition: 'used' },
       description: 'الدفع تحويل بنكي قبل الشحن مباشرة',
     } } });
   assert.equal(draft.status, 201, JSON.stringify(draft.json));
@@ -388,7 +389,7 @@ test('comments/questions: seed + country word wait for moderator', async () => {
     const created = await call(db, '/api/listings', {
       method: 'POST', headers: eg,
       body: { category_id: 'cat-eg', city_id: 'city-cairo',
-        price_minor: 100000, attrs: {}, title: 'مكتب خشبي',
+        price_minor: 100000, attrs: { furniture_type: 'sofa_majlis', condition: 'used' }, title: 'مكتب خشبي',
         description: 'حالة ممتازة والمعاينة في القاهرة' } });
     const id = created.json.id;
     assert.equal(rowOf(db, id).status, 'active');
@@ -427,7 +428,7 @@ test('absent banned_words table: auto-approve fail-closed', async () => {
     const res = await call(db, '/api/listings', {
       method: 'POST', headers: eg,
       body: { category_id: 'cat-eg', city_id: 'city-cairo',
-        price_minor: 100000, attrs: {}, title: 'كنبة نظيفة',
+        price_minor: 100000, attrs: { furniture_type: 'sofa_majlis', condition: 'used' }, title: 'كنبة نظيفة',
         description: 'حالة ممتازة والمعاينة في القاهرة' } });
     assert.equal(res.status, 201, JSON.stringify(res.json));
     assert.equal(rowOf(db, res.json.id).status, 'pending_review',
@@ -436,7 +437,7 @@ test('absent banned_words table: auto-approve fail-closed', async () => {
     const flagged = await call(db, '/api/listings', {
       method: 'POST', headers: eg,
       body: { category_id: 'cat-eg', city_id: 'city-cairo',
-        price_minor: 100000, attrs: {}, title: 'حشيش للبيع',
+        price_minor: 100000, attrs: { furniture_type: 'sofa_majlis', condition: 'used' }, title: 'حشيش للبيع',
         description: 'وصف كامل للإعلان هنا' } });
     assert.ok(flagsOf(db, flagged.json.id)
       .includes('banned_word:حشيش'));
