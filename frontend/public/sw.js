@@ -258,21 +258,30 @@ async function semiStaticFetch(event, req) {
     const cachedAt = hit ? Number(hit.headers.get("x-shaary-cached-at")) : NaN;
     const ageMs = Number.isFinite(cachedAt) && cachedAt > 0
         ? Date.now() - cachedAt : Infinity;
-    const network = (async () => {
-        const res = await fetch(req);
-        if (res && res.ok && isStorablePublic(res)) {
-            await cache.put(req, await stampedCopy(res));
-            trimCache(READ_CACHE, READ_CACHE_MAX).catch(() => {});
+    let networkPromise = null;
+    const network = () => {
+        if (!networkPromise) {
+            networkPromise = (async () => {
+                const res = await fetch(req);
+                if (res && res.ok && isStorablePublic(res)) {
+                    await cache.put(req, await stampedCopy(res));
+                    trimCache(READ_CACHE, READ_CACHE_MAX).catch(() => {});
+                }
+                return res;
+            })();
         }
-        return res;
-    })();
+        return networkPromise;
+    };
     if (hit && ageMs < READ_TTL_MS) {
-        // Fresh enough: serve now, revalidate behind the response.
-        event.waitUntil(network.catch(() => {}));
+        // Fresh enough: serve now. Revalidate behind the response
+        // only once the copy is 5+ minutes old -- revalidating on
+        // every hit doubled the app cache's own background refresh
+        // (one network fetch whose result nobody read).
+        if (ageMs >= 5 * 60 * 1000) event.waitUntil(network().catch(() => {}));
         return hit;
     }
     try {
-        return await network;
+        return await network();
     } catch (err) {
         if (hit) return hit; // stamped; UI shows last-updated
         throw err;
@@ -397,8 +406,15 @@ self.addEventListener("fetch", (event) => {
         event.respondWith((async () => {
             const cache = await caches.open(SHELL_CACHE);
             const hit = await cache.match(req);
-            const network = fetch(req).then((res) => {
-                if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
+            const cachedAt = hit ? Number(hit.headers.get("x-shaary-cached-at")) : NaN;
+            const fresh = Number.isFinite(cachedAt) && cachedAt > 0
+                && Date.now() - cachedAt < 60 * 60 * 1000;
+            if (hit && fresh) return hit;
+            const network = fetch(req).then(async (res) => {
+                if (res && res.ok) {
+                    try { await cache.put(req, await stampedCopy(res)); }
+                    catch (_) { cache.put(req, res.clone()).catch(() => {}); }
+                }
                 return res;
             }).catch(() => null);
             return hit || (await network) || Response.error();
