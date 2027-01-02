@@ -835,3 +835,109 @@ header[data-scrolled="true"] {
     a:active .shaary-nav-icon, button:active .shaary-nav-icon { transform: none; }
 }
 
+
+/* Var-opacity utilities (post-761 defect): Tailwind 3.4 generates
+   NO rule for bg-[var(--x)]/NN (opacity modifier on an arbitrary
+   var colour) or shadow-<token>/NN, so 561 call sites in 104 files
+   rendered with no tint/border/ring at all. These explicit
+   color-mix rules restore exactly the written intent; the design
+   guard (tools/check_design_consistency.py) fails if a new
+   var-opacity class appears without a rule here. */
+.bg-\[var\(--accent\)\]\/10 { background-color: color-mix(in srgb, var(--accent) 10%, transparent); }
+.bg-\[var\(--accent\)\]\/15 { background-color: color-mix(in srgb, var(--accent) 15%, transparent); }
+.bg-\[var\(--accent\)\]\/20 { background-color: color-mix(in srgb, var(--accent) 20%, transparent); }
+.bg-\[var\(--accent\)\]\/30 { background-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+.bg-\[var\(--border\)\]\/40 { background-color: color-mix(in srgb, var(--border) 40%, transparent); }
+.bg-\[var\(--danger\)\]\/5 { background-color: color-mix(in srgb, var(--danger) 5%, transparent); }
+.bg-\[var\(--danger\)\]\/10 { background-color: color-mix(in srgb, var(--danger) 10%, transparent); }
+.bg-\[var\(--danger\)\]\/15 { background-color: color-mix(in srgb, var(--danger) 15%, transparent); }
+.bg-\[var\(--danger\)\]\/20 { background-color: color-mix(in srgb, var(--danger) 20%, transparent); }
+.bg-\[var\(--danger\)\]\/95 { background-color: color-mix(in srgb, var(--danger) 95%, transparent); }
+.bg-\[var\(--lime\)\]\/10 { background-color: color-mix(in srgb, var(--lime) 10%, transparent); }
+.bg-\[var\(--lime\)\]\/15 { background-color: color-mix(in srgb, var(--lime) 15%, transparent); }
+.bg-\[var\(--on-media-danger\)\]\/10 { background-color: color-mix(in srgb, var(--on-media-danger) 10%, transparent); }
+.bg-\[var\(--on-media-warning\)\]\/10 { background-color: color-mix(in srgb, var(--on-media-warning) 10%, transparent); }
+.bg-\[var\(--primary\)\]\/5 { background-color: color-mix(in srgb, var(--primary) 5%, transparent); }
+.bg-\[var\(--primary\)\]\/10 { background-color: color-mix(in srgb, var(--primary) 10%, transparent); }
+.bg-\[var\(--primary\)\]\/12 { background-color: color-mix(in srgb, var(--primary) 12%, transparent); }
+.bg-\[var\(--primary\)\]\/15 { background-color: color-mix(in srgb, var(--primary) 15%, transparent); }
+.bg-\[var\(--primary\)\]\/20 { background-color: color-mix(in srgb, var(--primary) 20%, transparent); }
+.bg-\[var\(--primary\)\]\/30 { background-color: color-mix(in srgb, var(--primary) 30%, transparent); }
+.bg-\[var\(--primary\)\]\/40 { background-color: color-mix(in srgb, var(--primary) 40%, transparent); }
+.bg-\[var\(--primary\)\]\/95 { background-color: color-mix(in srgb, var(--primary) 95%, transparent); }
+.bg-\[var\(--secondary\)\]\/10 { background-color: color-mix(in srgb, var(--secondary) 10%, transparent); }
+.bg-\[var\(--secondary\)\]\/85 { background-color: color-mix(in srgb, var(--secondary) 85%, transparent); }
+.bg-\[var\(--secondary\)\]\/95 { background-color: color-mix(in srgb, var(--secondary) 95%, transparent); }
+.bg-\[var\(--success\)\]\/10 { background-color: color-mix(in srgb, var(--success) 10%, transparent); }
+.bg-\[var\(--success\)\]\/15 { background-color: color-mix(in srgb, var(--success) 15%, transparent); }
+.bg-\[var\(--success\)\]\/95 { background-color: color-mix(in srgb, var(--success) 95%, transparent); }
+.bg-\[var\(--surface\)\]\/70 { background-color: color-mix(in srgb, var(--surface) 70%, transparent); }
+.bg-\[var\(--surface\)\]\/80 { background-color: color-mix(in srgb, var(--surface) 80%, transparent); }
+.bg-\[var\(--surface\)\]\/85 { background-color: color-mix(in srgb, var(--surface) 85%, transparent); }
+.bg-\[var\(--surface\)\]\/90 { background-color: color-mix(in srgb, var(--surface) 90%, transparent); }
+.bg-\[var\(--surface\)\]\/95 { background-color: color-mix(in srgb, var(--surface) 95%, transparent); }
+.bg-\[var\(--surface\)\]\/96 { background-color: color-mix(in srgb, var(--surface) 96%, transparent); }
+.bg-\[var\(--surface\)\]\/97 { background-color: color-mix(in srgb, var(--surface) 97%, transparent); }
+.bg-\[var\(--surface-elevated\)\]\/50 { background-color: color-mix(in srgb, var(--surface-elevated) 50%, transparent); }
+.bg-\[var\(--surface-elevated\)\]\/60 { background-color: color-mix(in srgb, var(--surface-elevated) 60%, transparent); }
+.bg-\[var\(--text\)\]\/10 { background-color: color-mix(in srgb, var(--text) 10%, transparent); }
+.bg-\[var\(--text-muted\)\]\/10 { background-color: color-mix(in srgb, var(--text-muted) 10%, transparent); }
+.bg-\[var\(--warning\)\]\/5 { background-color: color-mix(in srgb, var(--warning) 5%, transparent); }
+.bg-\[var\(--warning\)\]\/10 { background-color: color-mix(in srgb, var(--warning) 10%, transparent); }
+.bg-\[var\(--warning\)\]\/15 { background-color: color-mix(in srgb, var(--warning) 15%, transparent); }
+.bg-\[var\(--warning\)\]\/20 { background-color: color-mix(in srgb, var(--warning) 20%, transparent); }
+.bg-\[var\(--warning\)\]\/95 { background-color: color-mix(in srgb, var(--warning) 95%, transparent); }
+.border-\[var\(--accent\)\]\/30 { border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+.border-\[var\(--accent\)\]\/40 { border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.border-\[var\(--accent\)\]\/50 { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.border-\[var\(--border\)\]\/30 { border-color: color-mix(in srgb, var(--border) 30%, transparent); }
+.border-\[var\(--border\)\]\/40 { border-color: color-mix(in srgb, var(--border) 40%, transparent); }
+.border-\[var\(--border\)\]\/50 { border-color: color-mix(in srgb, var(--border) 50%, transparent); }
+.border-\[var\(--brand-black\)\]\/10 { border-color: color-mix(in srgb, var(--brand-black) 10%, transparent); }
+.border-\[var\(--danger\)\]\/20 { border-color: color-mix(in srgb, var(--danger) 20%, transparent); }
+.border-\[var\(--danger\)\]\/30 { border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
+.border-\[var\(--danger\)\]\/40 { border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+.border-\[var\(--danger\)\]\/50 { border-color: color-mix(in srgb, var(--danger) 50%, transparent); }
+.border-\[var\(--danger\)\]\/60 { border-color: color-mix(in srgb, var(--danger) 60%, transparent); }
+.border-\[var\(--on-media-danger\)\]\/40 { border-color: color-mix(in srgb, var(--on-media-danger) 40%, transparent); }
+.border-\[var\(--on-media-warning\)\]\/40 { border-color: color-mix(in srgb, var(--on-media-warning) 40%, transparent); }
+.border-\[var\(--primary\)\]\/20 { border-color: color-mix(in srgb, var(--primary) 20%, transparent); }
+.border-\[var\(--primary\)\]\/30 { border-color: color-mix(in srgb, var(--primary) 30%, transparent); }
+.border-\[var\(--primary\)\]\/40 { border-color: color-mix(in srgb, var(--primary) 40%, transparent); }
+.border-\[var\(--primary\)\]\/50 { border-color: color-mix(in srgb, var(--primary) 50%, transparent); }
+.border-\[var\(--success\)\]\/30 { border-color: color-mix(in srgb, var(--success) 30%, transparent); }
+.border-\[var\(--success\)\]\/35 { border-color: color-mix(in srgb, var(--success) 35%, transparent); }
+.border-\[var\(--success\)\]\/40 { border-color: color-mix(in srgb, var(--success) 40%, transparent); }
+.border-\[var\(--success\)\]\/60 { border-color: color-mix(in srgb, var(--success) 60%, transparent); }
+.border-\[var\(--text-muted\)\]\/40 { border-color: color-mix(in srgb, var(--text-muted) 40%, transparent); }
+.border-\[var\(--warning\)\]\/30 { border-color: color-mix(in srgb, var(--warning) 30%, transparent); }
+.border-\[var\(--warning\)\]\/40 { border-color: color-mix(in srgb, var(--warning) 40%, transparent); }
+.border-\[var\(--warning\)\]\/50 { border-color: color-mix(in srgb, var(--warning) 50%, transparent); }
+.border-\[var\(--warning\)\]\/60 { border-color: color-mix(in srgb, var(--warning) 60%, transparent); }
+.ring-\[var\(--accent\)\]\/60 { --tw-ring-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.ring-\[var\(--border\)\]\/30 { --tw-ring-color: color-mix(in srgb, var(--border) 30%, transparent); }
+.ring-\[var\(--danger\)\]\/40 { --tw-ring-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+.ring-\[var\(--on-media-accent\)\]\/55 { --tw-ring-color: color-mix(in srgb, var(--on-media-accent) 55%, transparent); }
+.ring-\[var\(--primary\)\]\/30 { --tw-ring-color: color-mix(in srgb, var(--primary) 30%, transparent); }
+.ring-\[var\(--primary\)\]\/40 { --tw-ring-color: color-mix(in srgb, var(--primary) 40%, transparent); }
+.text-\[var\(--danger\)\]\/80 { color: color-mix(in srgb, var(--danger) 80%, transparent); }
+.text-\[var\(--on-media\)\]\/70 { color: color-mix(in srgb, var(--on-media) 70%, transparent); }
+.dark .dark\:hover\:bg-\[var\(--danger\)\]\/20:hover { background-color: color-mix(in srgb, var(--danger) 20%, transparent); }
+.focus\:ring-\[var\(--focus-ring\)\]\/30:focus { --tw-ring-color: color-mix(in srgb, var(--focus-ring) 30%, transparent); }
+.hover\:bg-\[var\(--accent\)\]\/20:hover { background-color: color-mix(in srgb, var(--accent) 20%, transparent); }
+.hover\:bg-\[var\(--brand-black\)\]\/90:hover { background-color: color-mix(in srgb, var(--brand-black) 90%, transparent); }
+.hover\:bg-\[var\(--danger\)\]\/10:hover { background-color: color-mix(in srgb, var(--danger) 10%, transparent); }
+.hover\:bg-\[var\(--danger\)\]\/20:hover { background-color: color-mix(in srgb, var(--danger) 20%, transparent); }
+.hover\:bg-\[var\(--primary\)\]\/5:hover { background-color: color-mix(in srgb, var(--primary) 5%, transparent); }
+.hover\:bg-\[var\(--primary\)\]\/10:hover { background-color: color-mix(in srgb, var(--primary) 10%, transparent); }
+.hover\:bg-\[var\(--primary\)\]\/15:hover { background-color: color-mix(in srgb, var(--primary) 15%, transparent); }
+.hover\:bg-\[var\(--primary\)\]\/20:hover { background-color: color-mix(in srgb, var(--primary) 20%, transparent); }
+.hover\:bg-\[var\(--success\)\]\/20:hover { background-color: color-mix(in srgb, var(--success) 20%, transparent); }
+.hover\:bg-\[var\(--surface-elevated\)\]\/50:hover { background-color: color-mix(in srgb, var(--surface-elevated) 50%, transparent); }
+.hover\:bg-\[var\(--text\)\]\/20:hover { background-color: color-mix(in srgb, var(--text) 20%, transparent); }
+.hover\:bg-\[var\(--warning\)\]\/20:hover { background-color: color-mix(in srgb, var(--warning) 20%, transparent); }
+.hover\:bg-\[var\(--warning\)\]\/25:hover { background-color: color-mix(in srgb, var(--warning) 25%, transparent); }
+.hover\:border-\[var\(--primary\)\]\/50:hover { border-color: color-mix(in srgb, var(--primary) 50%, transparent); }
+.hover\:border-\[var\(--primary\)\]\/60:hover { border-color: color-mix(in srgb, var(--primary) 60%, transparent); }
+.hover\:border-\[var\(--success\)\]\/40:hover { border-color: color-mix(in srgb, var(--success) 40%, transparent); }
+.bg-\[var\(--danger\)\]\/90 { background-color: color-mix(in srgb, var(--danger) 90%, transparent); }

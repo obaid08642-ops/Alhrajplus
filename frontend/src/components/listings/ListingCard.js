@@ -174,7 +174,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
 
     return (
         <article
-            className={`${staggerEnter ? "shaary-card-enter shaary-content-handoff " : ""}group relative bg-[var(--surface)] rounded-[20px] overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:shadow-xl hover:shadow-raised/15 transition-all duration-300 flex ${isList ? "flex-row" : "flex-col hover:-translate-y-1"}`}
+            className={`${staggerEnter ? "shaary-card-enter shaary-content-handoff " : ""}group relative bg-[var(--surface)] rounded-[20px] overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:shadow-xl hover:shadow-raised transition-all duration-300 flex ${isList ? "flex-row" : "flex-col hover:-translate-y-1"}`}
         >
             {/* Stretched link: the whole card navigates, but the
                 fav/compare/hide/alert buttons are siblings above it

@@ -770,7 +770,7 @@ function DownloadAppCard() {
                     data-testid={`download-primary-${primary.key}`}
                     onClick={() => open(primary)}
                     disabled={!primary.url}
-                    className={`w-full flex items-center justify-center gap-3 py-3.5 rounded-2xl font-arabic font-bold text-sm mb-3 transition-all ${primary.url ? "bg-[var(--primary)] text-[var(--primary-fg)] hover:scale-[1.02] active:scale-[0.97] shadow-lg shadow-raised/30" : "bg-[var(--surface-elevated)] text-[var(--text-muted)] cursor-not-allowed"}`}
+                    className={`w-full flex items-center justify-center gap-3 py-3.5 rounded-2xl font-arabic font-bold text-sm mb-3 transition-all ${primary.url ? "bg-[var(--primary)] text-[var(--primary-fg)] hover:scale-[1.02] active:scale-[0.97] shadow-lg shadow-raised" : "bg-[var(--surface-elevated)] text-[var(--text-muted)] cursor-not-allowed"}`}
                 >
                     <primary.Icon className="w-5 h-5" />
                     {primary.url ? `${tr("نزّل من")} ${primary.label}` : `${primary.label} — ${tr("قريباً")}`}

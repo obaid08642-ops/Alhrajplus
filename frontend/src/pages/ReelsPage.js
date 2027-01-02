@@ -394,14 +394,14 @@ export default function ReelsPage() {
                                 <Link
                                     to={`/listing/${encodeURIComponent(l.id)}`}
                                     data-testid={`reel-open-${l.id}`}
-                                    className="flex-1 text-center bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-3 rounded-2xl font-arabic font-bold text-sm shadow-lg shadow-raised/30 active:scale-[0.97] transition-all"
+                                    className="flex-1 text-center bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-3 rounded-2xl font-arabic font-bold text-sm shadow-lg shadow-raised active:scale-[0.97] transition-all"
                                 >
                                     {tr("عرض الإعلان")}
                                 </Link>
                                 <button type="button"
                                     onClick={() => messageSeller(l)}
                                     data-testid={`reel-contact-${l.id}`}
-                                    className="flex-1 text-center bg-[var(--accent)] hover:opacity-90 text-[var(--on-lime)] py-3 rounded-2xl font-arabic font-bold text-sm shadow-lg shadow-raised/30 active:scale-[0.97] transition-all"
+                                    className="flex-1 text-center bg-[var(--accent)] hover:opacity-90 text-[var(--on-lime)] py-3 rounded-2xl font-arabic font-bold text-sm shadow-lg shadow-raised active:scale-[0.97] transition-all"
                                 >
                                     {tr("تواصل مع البائع")}
                                 </button>
