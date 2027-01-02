@@ -498,10 +498,17 @@ function envText(env: Env, name: string): string {
 // server.py _resolved_feature_flags: stored value, then FEATURE_FLAG_*
 // env kill switch wins. Only the 5 rollout names are resolved here;
 // the wider Workers flag set stays in feature_flags above.
+// S09 legal lock (legacy ENV_ONLY_FEATURE_FLAGS): KYC stays off
+// until a deployment-environment decision; a stored admin value --
+// including one saved from the panel toggle -- is ignored entirely.
+// Workers had lost this guard, so PUT {kyc_identity_verification:
+// true} was served to every client (post-767 audit).
+const ENV_ONLY_ROLLOUT_FLAGS = new Set(['kyc_identity_verification']);
 function rolloutFlags(env: Env, stored: unknown): Record<string, boolean> {
   const flags = { ...ROLLOUT_FLAG_DEFAULTS };
   for (const name of Object.keys(flags)) {
-    const fromStored = isPlainObj(stored) ? flagBool(stored[name]) : null;
+    const fromStored = ENV_ONLY_ROLLOUT_FLAGS.has(name) ? null
+      : isPlainObj(stored) ? flagBool(stored[name]) : null;
     if (fromStored !== null) flags[name] = fromStored;
     const fromEnv = flagBool(envText(env, `FEATURE_FLAG_${name.toUpperCase()}`));
     if (fromEnv !== null) flags[name] = fromEnv;

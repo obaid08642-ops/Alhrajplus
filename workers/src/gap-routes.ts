@@ -455,6 +455,10 @@ async function updateMe(request: Request, env: Env): Promise<Response> {
 const PREF_KEYS = [
   'messages', 'listing_status', 'deals', 'watchlist', 'broadcasts',
   'comments', 'listing_questions', 'price_alerts', 'category_alerts', 'jobs',
+  // Canonical 11th key (phase6 CANONICAL_NOTIFICATION_PREFS): its
+  // absence here made PUT {stale_listing_alerts} a silent ok:true
+  // no-op and GET never reported it (post-767 audit).
+  'stale_listing_alerts',
 ] as const;
 
 async function notifSettings(
