@@ -3446,4 +3446,5 @@ module.exports = {
     "عندنا البايع والشاري": "Chez nous, vous trouverez le vendeur et l'acheteur",
     "هتلاقي البايع والشاري": "Vous trouverez le vendeur et l'acheteur",
     "العودة إلى المحادثة": "Retour à la conversation",
+    "الملخص اليومي": "Résumé quotidien",
 };
