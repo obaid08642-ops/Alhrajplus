@@ -5,7 +5,13 @@ Source of truth: `src/index.ts` `handleScheduled`, `src/phase5-admin.ts`
 `src/phase7-seo.ts` `runPhase7Cron`, `src/queue-consumer.ts`,
 `src/queue-messages.ts`, `wrangler.toml` `[triggers]`.
 Triggers: `* * * * *` (minute), `0 * * * *` (hourly), `0 3 * * *`
-(daily 03:00 UTC). Any other cron value fails closed: nothing runs,
+(daily 03:00 UTC). Floor = 1,440 + 24 + 1 = 1,465 invocations/day
+= 1.465% of the 100,000/day Workers free cap; staging declares
+`crons = []` explicitly so it adds zero. The daily tick is
+required, not a duplicate: since the 2027-01-02 cadence tiers,
+day-scale jobs run only on it and it does not repeat the hourly
+set (the 03:00 hourly tick runs the time-sensitive set in the
+same minute). Any other cron value fails closed: nothing runs,
 `unknown_cron` is recorded and the monitoring alert fires. Every
 branch below is bounded, idempotent on re-run, and failure-contained:
 one branch throwing logs a named `cron.*_failed` event and never
@@ -29,7 +35,21 @@ substitute until the owner attaches staging triggers.
 | Phase6 deferred pushes | quiet-hours queue due | flush | delivery dedupe rows |
 | Monitoring alert | tick summary | alert/recovery email | KV dedupe + cooldown |
 
-## Hourly + daily ticks (everything below; daily = same set)
+## Hourly + daily ticks (cadence tiers since 2027-01-02)
+
+Day-scale branches below (retention deletes, seller-demand sweep,
+price-drop digest, listing archive/purge, car-document reminders,
+stale nudges, phase5 clawback/coin-expiry/monitoring snapshot,
+phase7 snapshot regeneration) run ONLY on the daily tick; they
+previously ran 25x/day (every hourly tick + daily). Time-sensitive
+branches (expiry flip, erasure, price-drop/saved-search/alert
+sweeps, phase5 expiry/boost/referral-qualify/counter-flush, phase6
+drain, IndexNow drain) run hourly; the daily tick does not repeat
+them (the 03:00 hourly tick runs in the same minute). Digest
+enqueue is gated to each country's local midnight hour with a
+daily force-fallback, and wakes the queue only for inserted jobs.
+Snapshots skip unchanged bodies by etag. Healthy minute ticks
+spend no KV read on monitoring recovery (hourly check instead).
 
 | Branch | Input | Output / bound | Idempotency / failure note |
 |---|---|---|---|
@@ -61,7 +81,9 @@ substitute until the owner attaches staging triggers.
 
 Wake-up signals only (`{kind, country, v:1}`); durable work stays in
 D1, so a lost/duplicated message loses nothing and cron is the
-fallback drain. `max_batch_size=10`, `max_retries=5`.
+fallback drain. `max_batch_size=10`, `max_retries=3` (was 5 until the
+2027-01-02 usage audit; wake-ups are disposable, cron is the
+fallback drain, so the DLQ is reached sooner at no work loss).
 
 | Kind | Drain | Requeue rule | Poison/failure |
 |---|---|---|---|

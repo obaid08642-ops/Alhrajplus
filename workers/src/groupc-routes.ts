@@ -2673,9 +2673,13 @@ async function searchLog(request: Request, env: Env, url: URL): Promise<Response
       country: explicit,
     });
   }
-  const auth = await authenticateRequest(request, env);
+  // One auth pass: requireActor already verifies the session row
+  // (the old shape authenticated twice -- session row read twice
+  // plus the user row -- on every search log). No Authorization
+  // header = guest with zero D1 auth reads; an invalid/banned
+  // session still degrades to a guest log, exactly as before.
   let actor: Actor | null = null;
-  if (auth.state === 'valid') {
+  if (request.headers.get('authorization')) {
     const resolvedActor = await requireActor(request, env, 'personal', '/api/search/log');
     if (isActor(resolvedActor)) actor = resolvedActor;
   }

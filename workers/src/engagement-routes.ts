@@ -469,6 +469,35 @@ async function loadPublicListing(
   return visible ? row : null;
 }
 
+// View/click counter loader: same visibility + sanity contract as
+// loadPublicListing but without the users JOIN (one extra D1 row
+// read per view/click for seller fields the counter never reads).
+// seller_has_phone/seller_status are optional in listingSane.
+async function loadCounterListing(
+  db: D1Database,
+  country: string,
+  id: string,
+): Promise<ListingJoinRow | null> {
+  const row = await db
+    .prepare(
+      'SELECT l.id, l.country_code, l.seller_id, l.category_id, ' +
+      'l.city_id, l.region_id, l.district_id, l.slug, l.title, ' +
+      'l.description, l.price_minor, l.currency_code, l.price_type, ' +
+      'l.condition, l.status, l.attrs_json, l.lat, l.lng, ' +
+      'l.view_count, l.favorite_count, l.comment_count, l.click_count, ' +
+      'l.contact_hidden, l.show_phone, l.sort_at, l.published_at, ' +
+      'l.renewed_at, l.expires_at, l.created_at, l.updated_at, ' +
+      'l.deleted_at, l.version FROM listings l ' +
+      'WHERE l.id = ? AND l.country_code = ? AND l.deleted_at IS NULL',
+    )
+    .bind(id, country)
+    .first<ListingJoinRow>();
+  if (!listingSane(row, country) || row.id !== id) return null;
+  const visible =
+    row.status === 'active' && (row.expires_at === null || row.expires_at > Date.now());
+  return visible ? row : null;
+}
+
 // ---------------------------------------------------------------------------
 // Favorites + hidden listings (same shape, different table)
 // ---------------------------------------------------------------------------
@@ -2912,7 +2941,7 @@ async function countListingEvent(
   const { country } = resolved;
   const db = dbForCountry(env, country);
   if (!db) return dbNotConfigured();
-  const listing = await loadPublicListing(db, country, listingId);
+  const listing = await loadCounterListing(db, country, listingId);
   if (!listing) return listingNotFound();
   // Body is optional here; do not trust content-length (absent on some
   // clients). Empty body = {}, malformed/duplicate-key/oversized-byte
@@ -2940,26 +2969,23 @@ async function countListingEvent(
       ? errorJson(400, 'country_conflict', 'country_conflict') : countryGuard;
   }
   const actor = await optionalActor(request, env);
-  const counts = async (): Promise<{ view_count: number; click_count: number } | null> => {
-    const row = await db
-      .prepare('SELECT view_count, click_count FROM listings WHERE id = ? AND country_code = ?')
-      .bind(listingId, country)
-      .first<{ view_count: number; click_count: number }>();
-    if (row === null || row === undefined) return { view_count: 0, click_count: 0 };
-    if (!isRow(row) || !cleanInt(row.view_count, 0, 1000000000000) ||
-        !cleanInt(row.click_count, 0, 1000000000000)) return null;
-    return { view_count: row.view_count, click_count: row.click_count };
+  // Counts come from the loader row (already sanity-checked);
+  // re-selecting them before/after the increment cost two extra
+  // D1 row reads per view/click. The counted increment is applied
+  // locally below -- a concurrent increment landing in between is
+  // the same race the old re-select only narrowed, not closed.
+  const baseCounts = {
+    view_count: listing.view_count,
+    click_count: listing.click_count ?? 0,
   };
   if (actor && actor.user.id === listing.seller_id) {
     // The seller refreshing their own listing is not an audience view.
-    const own = await counts();
-    if (own === null) return internalError();
     return jsonNoStore({
       listing_id: listingId, country_code: country, kind, counted: false,
       // Backend click/view contract: ok always true on a 2xx,
       // tracked only when the event was accepted/counted.
       ok: true, tracked: false,
-      reason: 'own_listing', ...own,
+      reason: 'own_listing', ...baseCounts,
     });
   }
   let actorKey: string;
@@ -3013,8 +3039,11 @@ async function countListingEvent(
       await recordRecentView(db, actor.user.id, country, listingId);
     } catch { /* history is best-effort beside the counter */ }
   }
-  const finalCounts = await counts();
-  if (finalCounts === null) return internalError();
+  const finalCounts = counted
+    ? { ...baseCounts,
+        [kind === 'view' ? 'view_count' : 'click_count']:
+          baseCounts[kind === 'view' ? 'view_count' : 'click_count'] + 1 }
+    : baseCounts;
   return jsonNoStore({
     listing_id: listingId, country_code: country, kind, counted,
     ok: true, tracked: counted, ...finalCounts,
