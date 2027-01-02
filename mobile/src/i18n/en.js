@@ -3447,4 +3447,5 @@ module.exports = {
     "هتلاقي البايع والشاري": "You'll find the seller and the buyer",
     "العودة إلى المحادثة": "Back to conversation",
     "الملخص اليومي": "Daily digest",
+    "نقل الحساب يغيّر دولة حسابك ويمسح مدينتك المحفوظة، ويوقف إعلاناتك النشطة في الدولة الحالية مؤقتًا، وستحتاج لتسجيل الدخول من جديد. هل أنت متأكد؟": "Moving your account changes your account country, clears your saved city, pauses your active listings in the current country, and you will need to sign in again. Are you sure?",
 };

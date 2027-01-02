@@ -376,9 +376,24 @@ export function CountryProvider(props) {
         if (!supportedCodes.includes(requested)) {
             throw new Error("unsupported_country");
         }
-        await api.put("/users/me", { country_code: requested });
+        // country_code alone is only the BROWSE preference on the
+        // server (gap-routes updateMe): sending it here claimed a
+        // transfer that never happened. The account move needs the
+        // explicit pair, confirmed by the settings warning dialog.
+        const { data } = await api.put("/users/me", {
+            account_country_code: requested,
+            confirm_country_transfer: true,
+        });
+        if (!data || typeof data !== "object"
+            || data.country_code !== requested
+            || data.account_country_transferred !== true) {
+            throw new Error("country_transfer_unconfirmed");
+        }
         await setCountry(requested);
-        return requested;
+        // requires_relogin: the server revoked every session on
+        // transfer; the caller signs out instead of refreshing a
+        // dead session.
+        return data;
     }, [countries, setCountry]);
 
     const cleanList = cleanCountries(countries);

@@ -677,7 +677,7 @@ const COUNTRY_NAMES = {
     BH: "البحرين", OM: "عُمان", EG: "مصر", // i18n-data: Arabic source key, translated via t()/tr() at render
 };
 export function CountriesPanel() {
-    const { user, updateUser } = useAuth();
+    const { user, updateUser, logout } = useAuth();
     const { country: browseCountry, setCountry, COUNTRIES } = useCountry();
     const [target, setTarget] = useState("");
     const [busy, setBusy] = useState(false);
@@ -692,16 +692,34 @@ export function CountriesPanel() {
         let confirmed = false;
         try {
             confirmed = await confirmDialog(tr(
-                "نقل حسابك إلى دولة أخرى يغيّر دولة حسابك، ويمسح مدينتك المحفوظة، وقد تحتاج لإعادة توثيق جوالك. متابعة؟")); // i18n-data: Arabic source key, translated via t()/tr() at render
+                "نقل حسابك إلى دولة أخرى يغيّر دولة حسابك، ويمسح مدينتك المحفوظة، ويوقف إعلاناتك النشطة في الدولة الحالية مؤقتًا، وستحتاج لتسجيل الدخول من جديد. متابعة؟")); // i18n-data: Arabic source key, translated via t()/tr() at render
         } catch (_) { confirmed = false; }
         if (!confirmed) return;
         setBusy(true); setNotice("");
         try {
-            const { data } = await api.put("/users/me", { country_code: target });
-            updateUser(isRecord(data) ? data
-                : { country_code: target, city: null, city_id: null, location_id: null });
+            // country_code alone is only the BROWSE preference on the
+            // server (gap-routes updateMe): sending it here claimed a
+            // transfer that never happened. The account move needs
+            // the explicit pair, confirmed by the dialog above.
+            const { data } = await api.put("/users/me", {
+                account_country_code: target,
+                confirm_country_transfer: true,
+            });
+            if (!isRecord(data) || data.country_code !== target
+                || data.account_country_transferred !== true) {
+                throw new Error("country_transfer_unconfirmed");
+            }
             setTarget("");
             toast.success(tr("تم نقل دولة الحساب"));
+            // The server revokes every session on transfer (stale
+            // country claim): sign out locally and land on login
+            // instead of leaving a dead session behind.
+            if (data.requires_relogin === true) {
+                if (typeof logout === "function") await logout();
+                window.location.href = "/login";
+                return;
+            }
+            updateUser(data);
         } catch (e) { setNotice(errText(e, tr("تعذر نقل دولة الحساب"))); }
         finally { setBusy(false); }
     };
