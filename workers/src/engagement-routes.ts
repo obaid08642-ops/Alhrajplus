@@ -2110,7 +2110,10 @@ async function createSavedSearch(
   const customFields = value.custom_fields ?? {};
   const hasCustom = Object.keys(customFields).length > 0;
   const hasFilters = Object.keys(filters).length > 0;
-  // Atomic per-user cap, same pattern as reveal/comment limits.
+  // Atomic per-user-per-country cap, same pattern as reveal/comment
+  // limits. Country-scoped like the list/delete above: rows saved
+  // before an account country transfer stay in the old country,
+  // invisible here, and must not fill this country's cap.
   const insertSaved = (alertsColumn: boolean, customColumn: boolean,
       filtersColumn: boolean) =>
     actor.db
@@ -2124,7 +2127,8 @@ async function createSavedSearch(
           (alertsColumn ? ', ?' : '') + (customColumn ? ', ?' : '') +
           (filtersColumn ? ', ?' : '') +
           ' WHERE ' +
-          '(SELECT COUNT(*) FROM saved_searches WHERE user_id = ?) < ?',
+          '(SELECT COUNT(*) FROM saved_searches WHERE user_id = ? ' +
+          'AND country_code = ?) < ?',
       )
       .bind(
         id, actor.user.id, country, value.name, value.q, value.q_norm,
@@ -2134,7 +2138,7 @@ async function createSavedSearch(
         ...(alertsColumn ? [alertsEnabled ? 1 : 0] : []),
         ...(customColumn ? [JSON.stringify(customFields)] : []),
         ...(filtersColumn ? [JSON.stringify(filters)] : []),
-        actor.user.id, SAVED_SEARCH_MAX_PER_USER,
+        actor.user.id, country, SAVED_SEARCH_MAX_PER_USER,
       )
       .run();
   // Pre-migration D1 cannot store an opt-out / custom / full filter;

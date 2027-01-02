@@ -1262,10 +1262,15 @@ async function createCollection(request: Request, env: Env, url: URL): Promise<R
   }
   const now = Date.now();
   const id = crypto.randomUUID();
+  // Cap is per owner per country, like the mine list: collections
+  // owned before an account country transfer stay in the old
+  // country, invisible here, and must not fill this country's cap.
   const created: unknown = await actor.db.prepare(
     'INSERT INTO shared_collections (id, country_code, owner_id, title, created_at, updated_at) ' +
-    'SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM shared_collections WHERE owner_id = ?) < 50',
-  ).bind(id, country, actor.user.id, valid.title, now, now, actor.user.id).run();
+    'SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM shared_collections ' +
+    'WHERE owner_id = ? AND country_code = ?) < 50',
+  ).bind(id, country, actor.user.id, valid.title, now, now,
+    actor.user.id, country).run();
   const createdChanges = metaChanges(created);
   if (createdChanges === 0) {
     return errorJson(429, 'collection_limit', 'collection_limit');
