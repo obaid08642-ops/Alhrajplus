@@ -13,6 +13,7 @@ import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import { useI18n } from "../I18nContext";
 import { thumbUrl } from "../imageUrl";
+import { useAuctionLive } from "../useAuctionLive";
 function field(obj, key) {
   try { return obj?.[key]; } catch (_) { return undefined; }
 }
@@ -420,6 +421,9 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
   const [auctionState, setAuctionState] = useState(() => auctionStateOf(listing));
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
+  // AuctionDO socket (web parity): connected = event-driven refresh
+  // + 30s safety poll; socket down/guest keeps the 4s fallback.
+  const live = useAuctionLive(listingId, !!user);
   useEffect(() => {
     if (!listingId) { setBids([]); return undefined; } // empty-id: no fetch
     let alive = true;
@@ -445,9 +449,10 @@ function BidModal(props) { const { palette } = useThemeMode(); const styles = ma
       }).catch(() => {});
     };
     loadBids();
-    timer = setInterval(loadBids, 4000);
+    timer = setInterval(loadBids, live.connected ? 30000 : 4000);
     return () => { alive = false; clearInterval(timer); };
-  }, [listingId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listingId, live.connected, live.lastEventAt]);
   // Highest first: by server sequence when present, else server order.
   const sortedBids = bids.some((b) => Number.isSafeInteger(field(b, "seq")))
     ? [...bids].sort((a, b) => finiteOf(field(b, "seq"), -1) - finiteOf(field(a, "seq"), -1))

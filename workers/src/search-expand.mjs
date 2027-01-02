@@ -211,7 +211,9 @@ export async function loadSynonymMap(db, country, options = {}) {
   const hit = perDb?.get(cacheKey);
   // Return a copy: the cached map is shared across requests, and a
   // caller mutating its result must not poison later searches.
-  if (hit && Date.now() - hit.atMs < 5 * 60 * 1000) {
+  // 30min (was 5): one load scans ~930 synonym rows (D1 analytics
+  // 2027-01-02); synonyms change by seed/admin edit, not per minute.
+  if (hit && Date.now() - hit.atMs < 30 * 60 * 1000) {
     return mergeSynonymMaps(hit.map);
   }
   let rows;

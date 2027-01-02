@@ -358,11 +358,48 @@ async function count(db: D1Database, sql: string, ...binds: unknown[]): Promise<
   }
   return n;
 }
+// Schema probes scan all of sqlite_master (~1,155 rows read per
+// probe on the live schema, measured via D1 analytics 2027-01-02:
+// 139 health probes = 158,599 rows on 2027-01-01). Schema only
+// changes by migration, so cache per DB binding in-isolate: a
+// positive answer for 1h, a negative for 60s (a just-applied
+// migration surfaces within a minute). Counts share the cache.
+const schemaProbeCache = new WeakMap<object,
+  Map<string, { at: number; value: number }>>();
+function schemaProbeGet(db: D1Database, key: string,
+  ttlMs: number): number | null {
+  const hit = schemaProbeCache.get(db as object)?.get(key);
+  return hit && Date.now() - hit.at < ttlMs ? hit.value : null;
+}
+function schemaProbeSet(db: D1Database, key: string, value: number): void {
+  let perDb = schemaProbeCache.get(db as object);
+  if (!perDb) { perDb = new Map(); schemaProbeCache.set(db as object, perDb); }
+  perDb.set(key, { at: Date.now(), value });
+}
 async function tableExists(db: D1Database, name: string): Promise<boolean> {
+  const key = `table:${name}`;
+  const cached = schemaProbeGet(db, key, 3_600_000);
+  if (cached !== null) {
+    if (cached === 1) return true;
+    if (schemaProbeGet(db, key, 60_000) !== null) return false;
+  }
   const row: unknown = await db.prepare(
     "SELECT name FROM sqlite_master WHERE type='table' AND name = ?",
   ).bind(name).first();
-  return isPlainObj(row) && row.name === name;
+  const exists = isPlainObj(row) && row.name === name;
+  schemaProbeSet(db, key, exists ? 1 : 0);
+  return exists;
+}
+async function schemaCount(db: D1Database, kind: 'index' | 'table'):
+  Promise<number> {
+  const key = `count:${kind}`;
+  const cached = schemaProbeGet(db, key, 3_600_000);
+  if (cached !== null) return cached;
+  const n = await count(db,
+    'SELECT COUNT(*) n FROM sqlite_master WHERE type = ? ' +
+    "AND name NOT LIKE 'sqlite_%'", kind);
+  schemaProbeSet(db, key, n);
+  return n;
 }
 async function listRows(
   ctx: Ctx, url: URL, sql: string, binds: unknown[], extra: Row = {},
@@ -642,8 +679,8 @@ async function overview(ctx: Ctx): Promise<Response> {
     count(ctx.db, "SELECT COALESCE(SUM(delta),0) n FROM coins_ledger WHERE country_code = ? AND reason = 'referral' AND delta > 0 AND created_at >= ?", ctx.country, now - 7 * DAY).catch(() => 0),
     count(ctx.db, "SELECT COALESCE(SUM(-delta),0) n FROM coins_ledger WHERE country_code = ? AND reason IN ('boost_spend','feature_spend') AND created_at >= ?", ctx.country, now - 7 * DAY).catch(() => 0),
     count(ctx.db, 'SELECT COALESCE(SUM(click_count),0) n FROM listings WHERE country_code = ? AND deleted_at IS NULL', ctx.country),
-    count(ctx.db, "SELECT COUNT(*) n FROM sqlite_master WHERE type = 'index' AND name NOT LIKE 'sqlite_%'"),
-    count(ctx.db, "SELECT COUNT(*) n FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"),
+    schemaCount(ctx.db, 'index'),
+    schemaCount(ctx.db, 'table'),
   ]);
   const { results: topCats } = await ctx.db.prepare(
     "SELECT category_id AS category, COUNT(*) AS count FROM listings WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL AND COALESCE(is_demo, 0) = 0 " +
@@ -4810,9 +4847,7 @@ async function metrics(ctx: Ctx, env: Env): Promise<Response> {
   } catch { activeBuckets = 0; }
   let securityIndexes: Row | null = null;
   try {
-    const indexes = await count(ctx.db,
-      "SELECT COUNT(*) n FROM sqlite_master WHERE type = 'index' " +
-      "AND name NOT LIKE 'sqlite_%'");
+    const indexes = await schemaCount(ctx.db, 'index');
     securityIndexes = { source: 'd1_sqlite_master', indexes };
   } catch { securityIndexes = null; }
   const dl = [...METRICS.durations_ms].sort((a, b) => a - b);
