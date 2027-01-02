@@ -192,7 +192,7 @@ export function planRetry(err, config, opts = {}) {
     } catch (_) { return null; }
 }
 
-const NO_THROTTLE_RETRY_RE = /(^|\/)(search\/(suggest|trending)|meta\/[^/?]+(\/[^/?]+)?|locations\/(children|get\/[^/?]+|path\/[^/?]+)|site\/banner|voice\/calls\/[^/]+\/signals|notifications|chat\/(conversations|messages|presence)|auctions\/([^/]+\/bids|active)|listings(\/(trending|stories|recent|recommended))?|discovery\/listings|deals\/today)(\/|$|\?)/;
+const NO_THROTTLE_RETRY_RE = /(^|\/)(search\/(suggest|trending)|meta\/[^/?]+(\/[^/?]+)?|locations\/(children|get\/[^/?]+|path\/[^/?]+)|site\/banner|voice\/calls\/[^/]+\/signals|notifications|chat\/(conversations|messages|presence)|auctions\/([^/]+\/bids|active)|listings\/(trending|stories|recent|recommended)|discovery\/listings|deals\/today)(\/|$|\?)/;
 function isNoRetryOnThrottle(config) {
     try {
         return typeof config?.url === "string"

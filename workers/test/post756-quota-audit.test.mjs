@@ -107,6 +107,12 @@ test('mobile auction rides the DO socket, 4s poll is fallback only', () => {
     'mobile/src/screens/AuctionsScreen.js']) {
     const src = read(rel);
     assert.match(src, /useAuctionLive/);
-    assert.match(src, /live\.connected \? 30000 : 4000/);
+    // Poll cadence lives in bidGuard.auctionPollMs (connected 30s,
+    // socket-down fallback by time-to-end); panels must route
+    // through it instead of a hard-coded interval.
+    assert.match(src, /auctionPollMs\(live\.connected,/);
   }
+  const guard = read('mobile/src/bidGuard.js');
+  assert.match(guard, /export function auctionPollMs\(connected,/);
+  assert.match(guard, /if \(connected\) return 30000;/);
 });

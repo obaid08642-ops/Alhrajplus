@@ -99,7 +99,13 @@ async function call(state, path, opts = {}) {
   if (res === null) return { status: null, body: null };
   return { status: res.status, body: await res.json() };
 }
-const listing = (st, patch) => on(st, 'FROM listings l JOIN users u', listingRow(patch));
+// The view/click counter loader dropped the users JOIN (quota audit:
+// one D1 row read saved per counter hit), so its query is matched by
+// its own fragment beside the joined public-listing loader.
+const listing = (st, patch) => {
+  on(st, 'FROM listings l JOIN users u', listingRow(patch));
+  on(st, 'l.deleted_at, l.version FROM listings l', listingRow(patch));
+};
 
 test('containment: DB throw is a generic 500, never a leak', async () => {
   const st = await makeState();

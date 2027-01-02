@@ -80,6 +80,11 @@ function chatDb() {
       blocker_id TEXT NOT NULL, blocked_id TEXT NOT NULL,
       country_code TEXT NOT NULL, reason TEXT, created_at INTEGER NOT NULL,
       PRIMARY KEY (blocker_id, blocked_id));
+    CREATE TABLE user_vacation_modes (
+      user_id TEXT NOT NULL, country_code TEXT NOT NULL,
+      active INTEGER NOT NULL DEFAULT 0, ends_at INTEGER,
+      pause_notifications INTEGER NOT NULL DEFAULT 1,
+      PRIMARY KEY (user_id, country_code));
     CREATE TABLE messages (
       id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL,
       country_code TEXT NOT NULL, sender_id TEXT NOT NULL,
@@ -207,7 +212,8 @@ function coinsDb() {
     CREATE TABLE listings (
       id TEXT PRIMARY KEY, seller_id TEXT NOT NULL,
       country_code TEXT NOT NULL, status TEXT NOT NULL,
-      published_at INTEGER, deleted_at INTEGER);
+      published_at INTEGER, deleted_at INTEGER,
+      is_demo INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE referral_events (
       id TEXT PRIMARY KEY, country_code TEXT NOT NULL,
       referrer_id TEXT NOT NULL, invitee_id TEXT NOT NULL, code TEXT,
@@ -230,6 +236,11 @@ function coinsDb() {
       id TEXT PRIMARY KEY, user_id TEXT NOT NULL, country_code TEXT NOT NULL,
       kind TEXT NOT NULL, title_key TEXT, body_key TEXT, params_json TEXT,
       deep_link TEXT, dedupe_key TEXT UNIQUE, created_at INTEGER NOT NULL);
+    CREATE TABLE user_vacation_modes (
+      user_id TEXT NOT NULL, country_code TEXT NOT NULL,
+      active INTEGER NOT NULL DEFAULT 0, ends_at INTEGER,
+      pause_notifications INTEGER NOT NULL DEFAULT 1,
+      PRIMARY KEY (user_id, country_code));
   `);
   const user = db.prepare(
     'INSERT INTO users (id, country_code, status, email_verified_at,'

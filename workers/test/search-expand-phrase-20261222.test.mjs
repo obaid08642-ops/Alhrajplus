@@ -77,14 +77,24 @@ test('singular query hits a plural synonym term', () => {
   assert.ok(expandToken('سيارة', { synonyms: m }).includes('عربيات'));
 });
 
-test('empty synonym table is not cached (seeding stays visible)', async () => {
+test('empty synonym table caches 60s only (seeding visible within a minute)', async () => {
   let calls = 0;
   const db = { prepare: () => ({ bind: () => ({ all: async () => {
     calls += 1; return { results: [] };
   } }) }) };
-  await loadSynonymMap(db, 'EG');
-  await loadSynonymMap(db, 'EG');
-  assert.equal(calls, 2);
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    await loadSynonymMap(db, 'EG');
+    await loadSynonymMap(db, 'EG');
+    assert.equal(calls, 1); // quota: no D1 probe per search while unseeded
+    now += 61 * 1000;
+    await loadSynonymMap(db, 'EG');
+    assert.equal(calls, 2); // fresh seed visible after the 60s TTL
+  } finally {
+    Date.now = realNow;
+  }
 });
 
 test('mutating a returned synonym map does not poison the cache', async () => {

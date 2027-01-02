@@ -138,14 +138,14 @@ describe("integration via fake adapter", () => {
 
     test("GET 503,503,200 succeeds on the 3rd attempt", async () => {
         handler = (config, n) => (n < 3 ? fail(config, 503, { "retry-after": "0" }) : ok(config));
-        const { data } = await api.get("/listings");
+        const { data } = await api.get("/listings/lst-1");
         expect(data.ok).toBe(true);
         expect(calls).toHaveLength(3);
     });
 
     test("GET persistent 503 stops after 3 attempts and rejects", async () => {
         handler = (config) => fail(config, 503, { "retry-after": "0" });
-        await expect(api.get("/listings")).rejects.toMatchObject({ response: { status: 503 } });
+        await expect(api.get("/listings/lst-1")).rejects.toMatchObject({ response: { status: 503 } });
         expect(calls).toHaveLength(3);
     });
 
@@ -178,7 +178,7 @@ describe("integration via fake adapter", () => {
             }
             return ok(config);
         };
-        const { data } = await api.get("/listings");
+        const { data } = await api.get("/listings/lst-1");
         expect(data.ok).toBe(true);
         expect(calls).toHaveLength(2);
     });
@@ -186,7 +186,7 @@ describe("integration via fake adapter", () => {
     test("abort during Retry-After backoff rejects promptly as canceled", async () => {
         handler = (config) => fail(config, 503, { "retry-after": "5" });
         const ctrl = new AbortController();
-        const promise = api.get("/listings", { signal: ctrl.signal });
+        const promise = api.get("/listings/lst-1", { signal: ctrl.signal });
         setTimeout(() => ctrl.abort(), 30);
         await expect(promise).rejects.toMatchObject({ code: "ERR_CANCELED" });
         // Discriminator is the 5s Retry-After: if abort did not interrupt

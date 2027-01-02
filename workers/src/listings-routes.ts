@@ -6150,13 +6150,15 @@ export async function sweepListingRetention(
     const deadRowIds: string[] = [];
     for (const row of mine) {
       // Reference count: another live listing (a copy) still
-      // referencing this key in attrs keeps the bytes alive.
+      // referencing this key in attrs keeps the bytes alive. The key
+      // is escaped: '_' in an r2_key is a LIKE wildcard otherwise,
+      // and a near-identical key would falsely keep dead bytes alive.
       const refs = await db.prepare(
         'SELECT COUNT(*) AS n FROM listings WHERE id <> ? ' +
         'AND country_code = ? AND deleted_at IS NULL ' +
-        'AND attrs_json LIKE ?',
+        "AND attrs_json LIKE ? ESCAPE '\\'",
       ).bind(listing.id, listing.country_code,
-        `%${row.r2_key}%`).first<{ n: number }>();
+        `%${row.r2_key.replace(/[%_\\]/g, '\\$&')}%`).first<{ n: number }>();
       if ((refs?.n ?? 0) === 0) {
         keysToDelete.push(row.r2_key);
         if (typeof row.thumb_r2_key === 'string' &&

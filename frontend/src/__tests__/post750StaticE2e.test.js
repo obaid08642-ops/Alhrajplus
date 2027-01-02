@@ -24,7 +24,8 @@ describe("Pages _routes excludes exactly the real static assets", () => {
     // /logo-shaary*.png never reached the repo; excluding them made
     // Pages answer the SPA shell (soft-200 HTML) for a dead asset
     // instead of the middleware's true 404.
-    const generated = new Set(["/favicon-maskable-512.png"]);
+    const generated = new Set(["/favicon-maskable-512.png",
+      "/asset-manifest.json"]); // CRA build output, not a public/ file
     for (const entry of exclude) {
       if (entry.endsWith("/*") || generated.has(entry)) continue;
       expect(

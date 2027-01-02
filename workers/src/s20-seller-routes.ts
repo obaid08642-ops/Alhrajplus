@@ -25,6 +25,12 @@ const isObj = (v: unknown): v is Row =>
 const ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 const cleanId = (v: unknown): string | null =>
   typeof v === 'string' && ID_RE.test(v) ? v : null;
+
+// Malformed percent-encoding in a path id is the same family 404 as
+// a missing id, never a URIError into the containment 500.
+const safeDecodeId = (segment: string): string | null => {
+  try { return cleanId(decodeURIComponent(segment)); } catch { return null; }
+};
 const cleanStr = (v: unknown, max: number): string =>
   typeof v === 'string'
     ? v.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
@@ -1172,7 +1178,7 @@ async function dispatch(
   const cancel = pathname.match(/^\/api\/seller\/scheduled-renew\/([^/]+)$/);
   if (cancel) {
     if (method !== 'DELETE') return methodNotAllowed(['DELETE']);
-    const id = cleanId(decodeURIComponent(cancel[1]!));
+    const id = safeDecodeId(cancel[1]!);
     if (!id) {
       return errorJson(404, 'scheduled_renew_not_found',
         'scheduled_renew_not_found');
@@ -1184,14 +1190,14 @@ async function dispatch(
     if (method !== 'PUT' && method !== 'DELETE') {
       return methodNotAllowed(['PUT', 'DELETE']);
     }
-    const id = cleanId(decodeURIComponent(teamMember[1]!));
+    const id = safeDecodeId(teamMember[1]!);
     if (!id) return errorJson(404, 'member_not_found', 'member_not_found');
     return teamUpdate(request, env, id, method);
   }
   const report = pathname.match(/^\/api\/seller\/import-runs\/([^/]+)\/report$/);
   if (report) {
     if (method !== 'GET') return methodNotAllowed(['GET']);
-    const id = cleanId(decodeURIComponent(report[1]!));
+    const id = safeDecodeId(report[1]!);
     if (!id) {
       return errorJson(404, 'import_run_not_found', 'import_run_not_found');
     }

@@ -35,6 +35,12 @@ const cleanId = (v: unknown): string | null =>
   typeof v === 'string' && v.length >= 1 && v.length <= 128 &&
   v !== '.' && v !== '..' && !/[\s/\\]/.test(v) && !BAD_CHARS.test(v)
     ? v : null;
+
+// Malformed percent-encoding in a path id is the same family 404 as
+// a missing id, never a URIError into the containment 500.
+const safeDecodeId = (segment: string): string | null => {
+  try { return cleanId(decodeURIComponent(segment)); } catch { return null; }
+};
 const safeRows = <T,>(v: unknown, cap = 10000): T[] =>
   Array.isArray(v) ? v.slice(0, cap) as T[] : [];
 const changesOf = (res: unknown): number => {
@@ -1233,7 +1239,7 @@ async function dispatchS15Route(
   const recentItem = pathname.match(/^\/api\/listings\/recent\/([^/]+)$/);
   if (recentItem) {
     if (method !== 'DELETE') return methodNotAllowed(['DELETE']);
-    const id = cleanId(decodeURIComponent(recentItem[1]!));
+    const id = safeDecodeId(recentItem[1]!);
     return id === null ? listingNotFound()
       : recentDeleteRoute(request, env, url, id);
   }
@@ -1245,8 +1251,8 @@ async function dispatchS15Route(
   const folderItem = pathname.match(
     /^\/api\/favorites\/folders\/([^/]+)\/items\/([^/]+)$/);
   if (folderItem) {
-    const folderId = cleanId(decodeURIComponent(folderItem[1]!));
-    const listingId = cleanId(decodeURIComponent(folderItem[2]!));
+    const folderId = safeDecodeId(folderItem[1]!);
+    const listingId = safeDecodeId(folderItem[2]!);
     if (folderId === null) return notFound('folder');
     if (listingId === null) return listingNotFound();
     if (method === 'POST') {
@@ -1261,13 +1267,13 @@ async function dispatchS15Route(
     /^\/api\/favorites\/folders\/([^/]+)\/items$/);
   if (folderItems) {
     if (method !== 'GET') return methodNotAllowed(['GET']);
-    const folderId = cleanId(decodeURIComponent(folderItems[1]!));
+    const folderId = safeDecodeId(folderItems[1]!);
     return folderId === null ? notFound('folder')
       : folderItemsRoute(request, env, url, folderId);
   }
   const folder = pathname.match(/^\/api\/favorites\/folders\/([^/]+)$/);
   if (folder) {
-    const folderId = cleanId(decodeURIComponent(folder[1]!));
+    const folderId = safeDecodeId(folder[1]!);
     if (folderId === null) return notFound('folder');
     if (method === 'PUT') return folderRenameRoute(request, env, url, folderId);
     if (method === 'DELETE') return folderDeleteRoute(request, env, url, folderId);

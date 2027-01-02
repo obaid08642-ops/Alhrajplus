@@ -787,7 +787,10 @@ test('search expansion wiring: DB synonym row widens browse, foreign row does no
   assert.deepEqual(r.ids, []);
   db.prepare("INSERT INTO search_synonyms VALUES ('EG', ?, ?, 'test')")
     .run(normalizeArabic('طاولة'), normalizeArabic('ترابيزة'));
-  r = await browseIds(env, `q=${q}`);
+  // The empty-table synonym map caches for 60s (quota audit), so a
+  // fresh seed is visible within a minute / on isolate recycle; a
+  // new env handle models that recycle instead of waiting out TTL.
+  r = await browseIds(await envWith(db), `q=${q}`);
   assert.deepEqual(r.ids, ['syn-1']);
 });
 

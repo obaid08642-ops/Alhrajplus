@@ -15,7 +15,7 @@ assert.strictEqual(sb.normalizeSiteBanner([], "ar"), null);
 assert.strictEqual(sb.normalizeSiteBanner({ text_ar: "  " }, "ar"), null);
 let b = sb.normalizeSiteBanner(
   { text_ar: "صيانة الليلة", text_en: "Maintenance tonight", level: "warning", url: "/safety" }, "ar");
-assert.deepStrictEqual(b, { text: "صيانة الليلة", warning: true, url: "/safety" });
+assert.deepStrictEqual(b, { text: "صيانة الليلة", level: "warning", warning: true, url: "/safety" });
 b = sb.normalizeSiteBanner({ text_ar: "صيانة", text_en: "Maintenance" }, "en");
 assert.strictEqual(b.text, "Maintenance");
 assert.strictEqual(b.warning, false);
