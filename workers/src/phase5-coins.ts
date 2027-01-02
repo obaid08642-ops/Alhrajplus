@@ -555,17 +555,24 @@ function notifyStmt(
     gateLedgerId?: string;
   },
 ): D1PreparedStatement {
+  // Vacation pause (post-770 audit): coins kinds are non-essential,
+  // so this direct insert honors pause_notifications like
+  // notifyUser does instead of landing during vacation.
   const sql =
     'INSERT OR IGNORE INTO notifications (id, user_id, country_code, kind, ' +
     'title_key, body_key, params_json, deep_link, dedupe_key, created_at) ' +
+    'SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (' +
+    'SELECT 1 FROM user_vacation_modes v WHERE v.user_id = ? ' +
+    'AND v.country_code = ? AND v.active = 1 ' +
+    'AND v.pause_notifications = 1 AND v.ends_at > ?)' +
     (opts.gateLedgerId
-      ? 'SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS ' +
-        '(SELECT 1 FROM coins_ledger WHERE id = ?)'
-      : 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+      ? ' AND EXISTS (SELECT 1 FROM coins_ledger WHERE id = ?)'
+      : '');
   const values: unknown[] = [
     newId(), opts.userId, opts.country, opts.kind,
     `notifications.${opts.kind}.title`, `notifications.${opts.kind}.body`,
     JSON.stringify(opts.params), opts.deepLink, opts.dedupeKey, opts.now,
+    opts.userId, opts.country, opts.now,
   ];
   if (opts.gateLedgerId) values.push(opts.gateLedgerId);
   return db.prepare(sql).bind(...values);

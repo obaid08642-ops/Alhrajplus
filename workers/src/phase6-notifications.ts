@@ -852,6 +852,36 @@ async function isMuted(db: D1Database, userId: string, kind: string, params: Row
   ).bind(userId, ...unique.flat()).first<Row>();
   return isPlainObject(row) && row.x === 1;
 }
+// Vacation pause (post-770 audit): the web+mobile vacation checkbox
+// ("pause non-essential notifications while away") stored
+// user_vacation_modes.pause_notifications and echoed it back, but no
+// delivery path ever read it -- every notification still landed.
+// Legacy semantics (backend/adjacent_features.py vacation_suppresses):
+// while vacation is active in the recipient's country and the toggle
+// is on, non-essential kinds are suppressed entirely (no inbox, no
+// push, no email); account-security/moderation kinds always pass.
+// Fail-open: a gate read error never loses a notification.
+export const VACATION_ESSENTIAL_MARKERS = [
+  'security', 'mfa', 'password', 'moderation', 'appeal',
+  'admin', 'account_', 'verification_expired',
+] as const;
+export function vacationEssentialKind(kind: unknown): boolean {
+  if (typeof kind !== 'string') return false;
+  const k = kind.toLowerCase();
+  return VACATION_ESSENTIAL_MARKERS.some((marker) => k.includes(marker));
+}
+export async function vacationPausesNotifications(
+  db: D1Database, userId: string, country: string, now: number,
+): Promise<boolean> {
+  try {
+    const row: unknown = await db.prepare(
+      'SELECT 1 AS x FROM user_vacation_modes WHERE user_id = ? ' +
+      'AND country_code = ? AND active = 1 AND pause_notifications = 1 ' +
+      'AND ends_at > ? LIMIT 1',
+    ).bind(userId, country, now).first<Row>();
+    return isPlainObject(row) && row.x === 1;
+  } catch { return false; }
+}
 async function capExceeded(db: D1Database, userId: string, now: number): Promise<boolean> {
   const marks = CAPPED_CATEGORIES.map(() => '?').join(',');
   // One week-window scan with a conditional day count instead of
@@ -1007,6 +1037,12 @@ export async function notifyUser(env: Env, db: D1Database, input: NotifyInput): 
         await isMuted(db, userId, kind, params)) {
       await recordDelivery(db, null, userId, country, 'inbox', 'skipped_mute');
       return { status: 'skipped_mute', id: null };
+    }
+    if (!vacationEssentialKind(kind) &&
+        await vacationPausesNotifications(db, userId, country, now)) {
+      await recordDelivery(db, null, userId, country, 'inbox',
+        'skipped_pref', '', 'vacation_paused');
+      return { status: 'vacation_paused', id: null };
     }
     // Unknown categories are capped too: only the named transactional
     // set is exempt, so a case-variant/typo can never bypass the caps.
@@ -1746,6 +1782,14 @@ export async function pushChatMessage(
         await recordDelivery(db, nId, userId, country, 'push', 'skipped_mute');
         skipped += 1; continue;
       }
+      // Vacation pause covers chat push too (the inbox row itself is
+      // gated in chat-engine's insert; this covers a row that landed
+      // just before vacation started).
+      if (await vacationPausesNotifications(db, userId, country, Date.now())) {
+        await recordDelivery(db, nId, userId, country, 'push',
+          'skipped_pref', '', 'vacation_paused');
+        skipped += 1; continue;
+      }
       const r = await pushToUser(env, db, userId, country, nId, {
         userId, country, kind: 'chat_message', category: 'chat',
         deepLink: validDeepLink(row.deep_link) ?? `/chat?convo=${conversationId}`,
@@ -1865,7 +1909,9 @@ export async function flushDeferredPushes(
         ? (normalizeCategory(validN.category) ?? 'system')
         : (validN?.kind === 'chat_message' ? 'chat' : 'system');
       if (!validN || !prefAllows(prefs, category, 'push', validN.kind as string)
-        || await isMuted(db, userId, validN.kind as string, parseJson(validN.params_json))) {
+        || await isMuted(db, userId, validN.kind as string, parseJson(validN.params_json))
+        || (!vacationEssentialKind(validN.kind)
+          && await vacationPausesNotifications(db, userId, country, now))) {
         await db.prepare("UPDATE notification_deliveries SET status = 'skipped_pref', attempts = attempts + 1 WHERE id = ?")
           .bind(d.id).run();
         continue;
