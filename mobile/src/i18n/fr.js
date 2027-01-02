@@ -3442,4 +3442,6 @@ module.exports = {
     "رمز دخول حساب الاختبار": "Code de connexion du compte de test",
     "دخول حساب الاختبار": "Se connecter au compte de test",
     "أدخل رمز دخول حساب الاختبار": "Saisissez le code de connexion du compte de test",
+    "بنقرب البايع بالشاري": "Nous rapprochons le vendeur de l'acheteur",
+    "عندنا هتلاقي": "Vous le trouverez chez nous",
 };
