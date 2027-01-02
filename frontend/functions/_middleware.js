@@ -36,6 +36,10 @@
 // `frontend` (build output `build`) so this functions/ directory is
 // picked up. If the root is the repo root, move this file to
 // /functions/_middleware.js instead — do not keep both.
+// Direct-upload (advanced-mode) deploys have no functions/: run
+// `yarn pages:worker` after the build to generate build/_worker.js
+// from this file (scripts/build-pages-worker.mjs) — never append
+// the adapter by hand.
 
 const API_ORIGIN = "https://api.shaary.net";
 const SITE_ORIGIN = "https://www.shaary.net";

@@ -51,6 +51,9 @@ const ACCOUNT_CALLS = [
   ["get", "/viewings"],
   ["get", "/buy-requests/mine"],
   ["get", "/support/tickets"],
+  ["get", "/deal-stories"],
+  ["get", "/real-estate/unit-groups"],
+  ["post", "/trust-circle/vouch"],
 ];
 
 const PUBLIC_CALLS = [
@@ -73,6 +76,7 @@ const PUBLIC_CALLS = [
   ["get", "/geo/detect-country"],
   ["post", "/listings/abc/view"],
   ["post", "/search/log"],
+  ["get", "/site/banner"],
 ];
 
 describe("browseCountry classification", () => {

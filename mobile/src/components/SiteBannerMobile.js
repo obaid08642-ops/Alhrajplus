@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Pressable, Linking } from "react-native";
 import { Megaphone, X } from "lucide-react-native";
 import api from "../api";
 import { useI18n } from "../I18nContext";
+import { useCountry } from "../CountryContext";
 import { useThemeMode } from "../ThemeContext";
 import { state as stateTokens } from "../theme";
 import { normalizeSiteBanner } from "../siteBanner";
@@ -18,12 +19,18 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 export default function SiteBannerMobile() {
     const { palette } = useThemeMode();
     const { lang, t } = useI18n();
+    const { country } = useCountry();
     const insets = useSafeAreaInsets();
     const [banner, setBanner] = useState(null);
     const [dismissed, setDismissed] = useState(false);
 
+    // Refetch per browsing country (web parity): the banner is
+    // country-scoped server-side and this shell component survives
+    // a country switch. Dismissal resets with the country.
     useEffect(() => {
         let cancelled = false;
+        setBanner(null);
+        setDismissed(false);
         try {
             api.get("/site/banner")
                 .then((res) => {
@@ -33,7 +40,7 @@ export default function SiteBannerMobile() {
                 .catch(() => {});
         } catch (_) { /* a sync api failure must not break the app */ }
         return () => { cancelled = true; };
-    }, []);
+    }, [country]);
 
     const view = dismissed ? null : normalizeSiteBanner(banner, lang);
     if (!view) return null;
