@@ -104,16 +104,22 @@ async function notifyChatEvent(
       });
       return;
     }
+    // Vacation pause (post-770 audit): this direct-insert fallback
+    // must honor pause_notifications like notifyUser does; every
+    // kind routed here (missed_call/auction_*) is non-essential.
     await db.prepare(
       'INSERT OR IGNORE INTO notifications (id, user_id, country_code, kind, ' +
       'title_key, body_key, params_json, deep_link, dedupe_key, created_at) ' +
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (' +
+      'SELECT 1 FROM user_vacation_modes v WHERE v.user_id = ? ' +
+      'AND v.country_code = ? AND v.active = 1 ' +
+      'AND v.pause_notifications = 1 AND v.ends_at > ?)',
     ).bind(
       crypto.randomUUID(), input.userId, input.country, input.kind,
       `notifications.${input.kind}.title`,
       `notifications.${input.kind}.body`,
       JSON.stringify(input.params), input.deepLink, input.dedupeKey,
-      input.now,
+      input.now, input.userId, input.country, input.now,
     ).run();
   } catch { /* best-effort; main write already landed */ }
 }
@@ -1191,16 +1197,24 @@ async function sendMessageImpl(
     // (dedupe per message, columns pre-0021 compatible; ChatDO then calls
     // phase6 pushChatMessage for push transport honoring
     // preferences/mutes/quiet hours, idempotent per message).
+    // Vacation pause (post-770 audit): a recipient who paused
+    // non-essential notifications gets no chat inbox row either
+    // (the message itself stays in the thread; pushChatMessage
+    // then finds no row and sends no push).
     ...loaded.participants.filter((pt) => pt.user_id !== ctx.actorId).map((pt) =>
       ctx.db.prepare(
         'INSERT OR IGNORE INTO notifications (id, user_id, country_code, kind, ' +
         'title_key, body_key, params_json, deep_link, dedupe_key, created_at) ' +
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (' +
+        'SELECT 1 FROM user_vacation_modes v WHERE v.user_id = ? ' +
+        'AND v.country_code = ? AND v.active = 1 ' +
+        'AND v.pause_notifications = 1 AND v.ends_at > ?)',
       ).bind(
         crypto.randomUUID(), pt.user_id, ctx.country, 'chat_message',
         'notifications.chat_message.title', 'notifications.chat_message.body',
         JSON.stringify({ conversation_id: ctx.conversationId, from_user_id: ctx.actorId, message_id: id }),
         `/chat?convo=${ctx.conversationId}`, `chat-msg:${id}:${pt.user_id}`, ctx.now,
+        pt.user_id, ctx.country, ctx.now,
       )),
   ]);
   const row = await ctx.db.prepare('SELECT * FROM messages WHERE id = ?')
