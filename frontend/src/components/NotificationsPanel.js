@@ -33,6 +33,9 @@ const PREF_KEYS = [
     { key: "category_alerts", label: "تنبيهات التصنيفات" }, // i18n-data: source key rendered via tr(p.label) below
     { key: "jobs", label: "تحديثات الوظائف" }, // i18n-data: source key rendered via tr(p.label) below
     { key: "stale_listing_alerts", label: "تنبيه الإعلان الراكد" }, // i18n-data: source key rendered via tr(p.label) below
+    // Daily digest opt-out: the server cron honored digest_enabled
+    // but no client ever showed the switch (post-768 audit).
+    { key: "digest_enabled", label: "الملخص اليومي" }, // i18n-data: source key rendered via tr(p.label) below
 ];
 
 const KNOWN_STATUSES = ["default", "subscribed", "denied", "granted-unsubscribed"];

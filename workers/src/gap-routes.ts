@@ -392,11 +392,13 @@ async function updateMe(request: Request, env: Env): Promise<Response> {
     if (typeof body.show_phone !== 'boolean') return err(422, 'invalid_show_phone');
     profile.show_phone = body.show_phone;
   }
+  let languageUpdate: string | null = null;
   if (body.language !== undefined && body.language !== null) {
     const lang = typeof body.language === 'string'
       ? body.language.trim().toLowerCase() : '';
     if (!LANGUAGES.includes(lang)) return err(422, 'unsupported_language', 'لغة غير مدعومة');
     sets.push('locale = ?'); binds.push(lang);
+    languageUpdate = lang;
   }
   sets.push('profile_json = ?', 'updated_at = ?');
   binds.push(JSON.stringify(profile), Date.now(), user.id, actor.country);
@@ -441,6 +443,14 @@ async function updateMe(request: Request, env: Env): Promise<Response> {
   } else {
     await updateUser.run();
   }
+  if (languageUpdate) {
+    // Notification renders read notification_preferences.locale;
+    // keep it in sync with the account language or push/inbox/
+    // email stay in the old language forever (post-768 audit).
+    await db.prepare(
+      'UPDATE notification_preferences SET locale = ?, updated_at = ? WHERE user_id = ?',
+    ).bind(languageUpdate, Date.now(), user.id).run().catch(() => null);
+  }
   const fresh: unknown = await db.prepare(
     'SELECT * FROM users WHERE id = ?',
   ).bind(user.id).first();
@@ -468,7 +478,7 @@ async function notifSettings(
   if (!isActor(actor)) return actor.error;
   const { db, user, country } = actor;
   const row: unknown = await db.prepare(
-    'SELECT categories_json, channels_json, quiet_start, quiet_end FROM notification_preferences WHERE user_id = ? AND country_code = ?',
+    'SELECT categories_json, channels_json, digest_enabled, quiet_start, quiet_end FROM notification_preferences WHERE user_id = ? AND country_code = ?',
   ).bind(user.id, country).first();
   const parseMap = (v: unknown): Row => {
     if (typeof v !== 'string') return {};
@@ -496,6 +506,10 @@ async function notifSettings(
       typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 23 ? v : null;
     out.quiet_start = isRow(row) ? quiet(row.quiet_start) : null;
     out.quiet_end = isRow(row) ? quiet(row.quiet_end) : null;
+    // Daily digest opt-out (phase6 digest_enabled): absent here, a
+    // PUT {digest_enabled:false} was a silent ok:true no-op and GET
+    // never reported it (post-768 audit, stale_listing class).
+    out.digest_enabled = isRow(row) ? row.digest_enabled !== 0 : true;
     return jsonNoStore(out);
   }
   const body = await readBody(request);
@@ -512,6 +526,13 @@ async function notifSettings(
       return err(422, 'invalid_preference');
     }
     update.notifications_enabled = body.notifications_enabled;
+  }
+  let digestUpdate: boolean | undefined;
+  if (body.digest_enabled !== undefined && body.digest_enabled !== null) {
+    if (typeof body.digest_enabled !== 'boolean') {
+      return err(422, 'invalid_preference');
+    }
+    digestUpdate = body.digest_enabled;
   }
   let emailUpdate: boolean | undefined;
   if (body.email_notifications !== undefined && body.email_notifications !== null) {
@@ -531,6 +552,7 @@ async function notifSettings(
     return err(422, 'quiet_hours_invalid');
   }
   if (Object.keys(update).length === 0 && emailUpdate === undefined &&
+      digestUpdate === undefined &&
       quietStart === undefined && quietEnd === undefined) {
     return jsonNoStore({ ok: true });
   }
@@ -543,18 +565,26 @@ async function notifSettings(
     ? (isRow(row) ? storedQuiet(row.quiet_start) : null) : quietStart;
   const quietEndFinal = quietEnd === undefined
     ? (isRow(row) ? storedQuiet(row.quiet_end) : null) : quietEnd;
+  const digestFinal = digestUpdate === undefined
+    ? (isRow(row) && row.digest_enabled === 0 ? 0 : 1)
+    : (digestUpdate ? 1 : 0);
   await db.prepare(
     'INSERT INTO notification_preferences (user_id, country_code, categories_json, channels_json, digest_enabled, quiet_start, quiet_end, locale, updated_at) ' +
-    'VALUES (?,?,?,?,1,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET ' +
-    'categories_json = excluded.categories_json, channels_json = excluded.channels_json, quiet_start = excluded.quiet_start, quiet_end = excluded.quiet_end, updated_at = excluded.updated_at',
+    'VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET ' +
+    'categories_json = excluded.categories_json, channels_json = excluded.channels_json, digest_enabled = excluded.digest_enabled, quiet_start = excluded.quiet_start, quiet_end = excluded.quiet_end, updated_at = excluded.updated_at',
   ).bind(user.id, country, JSON.stringify(merged),
-    JSON.stringify(mergedChannels), quietStartFinal, quietEndFinal,
+    JSON.stringify(mergedChannels), digestFinal, quietStartFinal, quietEndFinal,
     typeof user.locale === 'string' && LANGUAGES.includes(user.locale)
       ? user.locale : 'ar', Date.now()).run();
   return jsonNoStore({
     ok: true,
-    prefs: emailUpdate === undefined
-      ? update : { ...update, email_notifications: emailUpdate },
+    prefs: {
+      ...update,
+      ...(emailUpdate === undefined
+        ? {} : { email_notifications: emailUpdate }),
+      ...(digestUpdate === undefined
+        ? {} : { digest_enabled: digestUpdate }),
+    },
   });
 }
 

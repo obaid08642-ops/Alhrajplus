@@ -37,7 +37,12 @@ export default function SEOPanel() {
         if (busyRef.current || !seo) return;
         busyRef.current = true; setBusy(true);
         try {
-            await api.post("/admin/seo", { settings: normSeo(seo) });
+            // Only the four fields the edge shell consumes are
+            // saved; robots_txt is generated server-side and
+            // sitemap_url is fixed -- sending them stored dead
+            // values the server now rejects (post-768 audit).
+            const { site_title, site_description, meta_keywords, og_image } = normSeo(seo);
+            await api.post("/admin/seo", { settings: { site_title, site_description, meta_keywords, og_image } });
             dirtyRef.current = false;
             toast.success(tr("تم حفظ إعدادات SEO"));
         } catch (_) { toast.error(tr("فشل الحفظ")); } finally { busyRef.current = false; setBusy(false); }

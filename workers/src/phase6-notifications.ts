@@ -708,8 +708,30 @@ async function requireAdmin(request: Request, env: Env, url: URL, body?: Row): P
 function isStaff(v: StaffCtx | { error: Response }): v is StaffCtx { return !('error' in v); }
 
 async function getPrefs(db: D1Database, userId: string): Promise<Row | null> {
-  const row: unknown = await db.prepare('SELECT * FROM notification_preferences WHERE user_id = ?').bind(userId).first<Row>();
-  return isPlainObject(row) && row.user_id === userId ? row : null;
+  // Notification language: the prefs row's locale, kept in sync
+  // with the account language at both write points (PUT /users/me
+  // language and PUT /push/preferences locale). Before that sync
+  // the column was written by nobody -- phase6 inserts defaulted
+  // it to 'ar' and no client ever PUT it -- so inbox/push/email
+  // rendered Arabic for en/ur/hi/bn/fr users forever (post-768
+  // audit). A user with no prefs row gets synthetic defaults
+  // carrying users.locale instead of null (read as Arabic).
+  const row: unknown = await db.prepare(
+    'SELECT p.*, u.locale AS user_locale FROM users u ' +
+    'LEFT JOIN notification_preferences p ON p.user_id = u.id WHERE u.id = ?',
+  ).bind(userId).first<Row>();
+  if (!isPlainObject(row)) return null;
+  const userLocale = (LOCALES as readonly string[])
+    .includes(row.user_locale as string) ? row.user_locale as string : null;
+  if (row.user_id === userId) {
+    const { user_locale: _ignored, ...prefs } = row;
+    return prefs;
+  }
+  return {
+    user_id: userId, categories_json: null, channels_json: null,
+    digest_enabled: 1, quiet_start: null, quiet_end: null,
+    locale: userLocale ?? 'ar',
+  };
 }
 // Canonical user toggles (messages/listing_status/...) are stored in
 // categories_json, but delivery families use internal categories
@@ -1539,11 +1561,16 @@ export async function pushToUser(
             const parsed: unknown = JSON.parse(typeof sub.keys_json === 'string' ? sub.keys_json : '{}');
             if (isPlainObject(parsed)) keys = parsed;
           } catch { keys = {}; }
+          const pushImage = validBroadcastImage(input?.params?.image);
           const encrypted = await encryptWebPushPayload(JSON.stringify({
             title: pushTitle,
             body: pushBody,
+            // The service worker already renders payload.image as
+            // the rich notification image; no sender ever set it.
+            ...(pushImage ? { image: pushImage } : {}),
             url: validDeepLink(input?.deepLink) || '/',
             data: { notification_id: nId, type: cleanToken(input?.kind, 64) ?? 'notification',
+              ...(pushImage ? { image: pushImage } : {}),
               url: validDeepLink(input?.deepLink) || '/',
               call_id: cleanId(input?.params?.call_id),
               conversation_id: cleanId(input?.params?.conversation_id),
@@ -1593,6 +1620,9 @@ export async function pushToUser(
                 ? { authorization: `Bearer ${env.EXPO_ACCESS_TOKEN}` } : {}),
             },
             body: JSON.stringify({ to: token, title: pushTitle, body: pushBody,
+              ...(validBroadcastImage(input?.params?.image)
+                ? { richContent: { image: validBroadcastImage(input?.params?.image) } }
+                : {}),
               priority: input?.priority === 'high' ? 'high' : 'default',
               // Non-call pushes must also ring: without sound iOS
               // delivers silently, and without channelId Android
@@ -1860,15 +1890,73 @@ export async function flushDeferredPushes(
 }
 
 // ---- segment / broadcast / digest -------------------------------------------
+// Broadcast presentation meta (deep link / rich image / recurrence)
+// rides segment_json under reserved keys: jobs and schedules have no
+// columns for them, and the admin panel's url/image/recurrence
+// fields were silently dropped by every handler, so a broadcast
+// with a deep link landed link-less and a daily schedule fired
+// once (post-768 audit). segmentWhere validates the reserved keys
+// and never lets them widen the audience.
+export const SEGMENT_META_KEYS = ['deep_link', 'image', 'recurrence'] as const;
+export function validBroadcastImage(v: unknown): string | null {
+  if (typeof v !== 'string' || v.length === 0 || v.length > 400 ||
+      /[\s\\]/.test(v) || BAD_CHARS.test(v)) return null;
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' && !u.username && !u.password ? v : null;
+  } catch { return null; }
+}
+export function segmentMeta(segment: Row): {
+  deepLink: string | null; image: string | null;
+  recurrence: 'none' | 'daily' | 'weekly';
+} {
+  return {
+    deepLink: validDeepLink(segment.deep_link),
+    image: validBroadcastImage(segment.image),
+    recurrence: segment.recurrence === 'daily' ||
+      segment.recurrence === 'weekly' ? segment.recurrence : 'none',
+  };
+}
+/** Panel meta fields -> reserved segment keys. Present-but-invalid
+ *  is a 400, never a silent drop; empty string clears the field. */
+function segmentMetaFromBody(body: Row): Row | null {
+  const meta: Row = {};
+  const linkRaw = body.url !== undefined ? body.url : body.deep_link;
+  if (linkRaw !== undefined && linkRaw !== null && linkRaw !== '') {
+    const link = validDeepLink(linkRaw);
+    if (!link) return null;
+    meta.deep_link = link;
+  }
+  if (body.image !== undefined && body.image !== null && body.image !== '') {
+    const image = validBroadcastImage(body.image);
+    if (!image) return null;
+    meta.image = image;
+  }
+  if (body.recurrence !== undefined && body.recurrence !== null &&
+      body.recurrence !== '' && body.recurrence !== 'none') {
+    if (body.recurrence !== 'daily' && body.recurrence !== 'weekly') return null;
+    meta.recurrence = body.recurrence;
+  }
+  return meta;
+}
 function segmentWhere(segment: Row, country: string): { sql: string; binds: unknown[] } | { error: Response } {
   // A malformed segment must never widen to the whole country audience:
   // non-object/array segments and unknown keys are rejected outright.
   if (!isPlainObject(segment) || !safeSupported(country)) return { error: bad('segment_invalid') };
   for (const k of Object.keys(segment)) {
     if (!['city_id', 'category_id', 'category_slug', 'active_days',
-      'inactive_days', 'verified', 'user_ids'].includes(k)) {
+      'inactive_days', 'verified', 'user_ids',
+      ...SEGMENT_META_KEYS].includes(k)) {
       return { error: bad('segment_invalid') };
     }
+  }
+  if (segment.deep_link !== undefined &&
+      !validDeepLink(segment.deep_link)) return { error: bad('segment_invalid') };
+  if (segment.image !== undefined &&
+      !validBroadcastImage(segment.image)) return { error: bad('segment_invalid') };
+  if (segment.recurrence !== undefined &&
+      !['daily', 'weekly'].includes(segment.recurrence as string)) {
+    return { error: bad('segment_invalid') };
   }
   let sql = "u.country_code = ? AND u.status = 'active' AND u.deleted_at IS NULL AND u.role = 'user'";
   const binds: unknown[] = [country];
@@ -2164,11 +2252,19 @@ export async function processBroadcastJobChunk(
         });
         if (r.status === 'sent') recipients += 1; else skipped += 1;
       } else {
+        const meta = segmentMeta((() => {
+          try {
+            const parsed: unknown = JSON.parse(String(job.segment_json));
+            return isPlainObject(parsed) ? parsed : {};
+          } catch { return {}; }
+        })());
         const r = await notifyUser(env, db, {
           userId, country: country as string,
           kind: templateKey ?? 'broadcast',
           category,
-          params: { title: jobTitle, body: jobBody },
+          params: { title: jobTitle, body: jobBody,
+            ...(meta.image ? { image: meta.image } : {}) },
+          deepLink: meta.deepLink,
           dedupeKey: `${dedupePrefix}:${userId}`,
         });
         if (r.status === 'sent') recipients += 1; else skipped += 1;
@@ -2310,6 +2406,23 @@ export async function runPhase6Cron(
         } else {
           await cdb.prepare('UPDATE notification_schedules SET job_id = ? WHERE id = ? AND country_code = ?')
             .bind(job.id, scheduleId, country).run();
+          // Recurrence (panel daily/weekly): the claim winner queues
+          // the next occurrence as its own pending row. Advance past
+          // `now` so a long-overdue schedule never burst-fires.
+          const recurrence = segmentMeta(segmentRaw).recurrence;
+          if (recurrence !== 'none' && typeof s.send_at === 'number') {
+            const period = recurrence === 'daily' ? DAY : 7 * DAY;
+            let nextAt = s.send_at + period;
+            while (nextAt <= now) nextAt += period;
+            await cdb.prepare(
+              'INSERT INTO notification_schedules (id, country_code, template_key, category, title, body, segment_json, send_at, status, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+            ).bind(crypto.randomUUID(), country,
+              s.template_key == null ? null : cleanToken(s.template_key, 100),
+              category, title, body, JSON.stringify(segmentRaw), nextAt,
+              'pending',
+              s.created_by == null ? null : cleanId(s.created_by),
+              now, now).run();
+          }
         }
       } catch { /* one bad schedule never blocks jobs/flush/digest */ }
     }
@@ -2445,10 +2558,27 @@ function scheduleView(r: unknown, country: string): Row | null {
   let segment: unknown;
   try { segment = JSON.parse(r.segment_json); } catch { return null; }
   if (!isPlainObject(segment)) return null;
+  // Panel round-trip: the edit form reads target/url/image/
+  // recurrence, none of which this view exposed -- editing a
+  // schedule reset its audience to 'all' and dropped its link.
+  const meta = segmentMeta(segment);
+  const target = Array.isArray(segment.user_ids) && segment.user_ids.length
+    ? 'user'
+    : typeof segment.category_slug === 'string' ? 'category'
+    : typeof segment.inactive_days === 'number' ? 'inactive'
+    : segment.verified === true ? 'verified'
+    : segment.verified === false ? 'unverified' : 'all';
   return {
     id: r.id, country_code: r.country_code, template_key: r.template_key ?? null,
     category: r.category, title: r.title, body: r.body,
-    segment_json: JSON.stringify(sanitizeParams(segment)),
+    target,
+    ...(target === 'category' ? { category_slug: segment.category_slug } : {}),
+    ...(target === 'inactive' ? { inactive_days: segment.inactive_days } : {}),
+    ...(target === 'user'
+      ? { user_id: cleanId((segment.user_ids as unknown[])[0]) } : {}),
+    url: meta.deepLink ?? '', deep_link: meta.deepLink,
+    image: meta.image ?? '', recurrence: meta.recurrence,
+    segment_json: JSON.stringify(segment),
     send_at: r.send_at, status: r.status, job_id: cleanId(r.job_id),
     created_by: cleanId(r.created_by),
     sent_at: r.sent_at == null ? null : validTs(r.sent_at),
@@ -2892,6 +3022,14 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
         'INSERT INTO notification_preferences (user_id, country_code, categories_json, channels_json, digest_enabled, quiet_start, quiet_end, locale, updated_at) VALUES (?,?,?,?,?,?,?,?,?) ' +
         'ON CONFLICT(user_id) DO UPDATE SET categories_json = excluded.categories_json, channels_json = excluded.channels_json, digest_enabled = excluded.digest_enabled, quiet_start = excluded.quiet_start, quiet_end = excluded.quiet_end, locale = excluded.locale, updated_at = excluded.updated_at',
       ).bind(user.id, country, JSON.stringify(categoriesFinal), JSON.stringify(channelsFinal), digest, qs, qe, locale, Date.now()).run();
+      if (body!.locale !== undefined) {
+        // An explicit prefs locale is the account language: write it
+        // to users.locale too, the column renderers actually read
+        // (getPrefs), or this PUT would store a value nothing uses.
+        await db.prepare(
+          'UPDATE users SET locale = ?, updated_at = ? WHERE id = ? AND country_code = ?',
+        ).bind(locale, Date.now(), user.id, country).run();
+      }
       if (expoToken) {
         await db.prepare(
           'INSERT INTO push_subscriptions (id, user_id, country_code, platform, endpoint, keys_json, user_agent, created_at, last_seen_at, revoked_at) VALUES (?,?,?,?,?,?,?,?,?,NULL) ' +
@@ -2995,11 +3133,19 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
       const configured = Boolean(
         (typeof env.GEMINI_API_KEY === 'string' && env.GEMINI_API_KEY) ||
         (typeof env.EMERGENT_LLM_KEY === 'string' && env.EMERGENT_LLM_KEY));
-      // Honest: no invented copy. Built-in template keys are the suggestion pool.
-      // Backend ai_suggest_notifications parity key. Workers never calls
-      // the LLM here, so a configured key reports 'configured_not_run'
-      // rather than the backend 'ok'/'timeout'/'failed' outcomes.
-      return jsonNoStore({ configured, suggestions: configured ? [] : Object.keys(BUILTIN_TEMPLATES), locales: LOCALES,
+      // Honest: no invented copy. The built-in template pool is the
+      // suggestion pool, returned as {key,title,body} rows the panel
+      // can actually apply -- it used to receive bare key strings
+      // (or [] when a key was configured), so the button always
+      // ended in "no suggestions" (post-768 audit). Workers never
+      // calls the LLM here, so a configured key reports
+      // 'configured_not_run' rather than a fake 'ok'.
+      const suggestions = Object.entries(BUILTIN_TEMPLATES)
+        .map(([key, locales]) => ({
+          key, title: locales.ar?.[0] ?? key, body: locales.ar?.[1] ?? '',
+        }))
+        .filter((s) => s.body);
+      return jsonNoStore({ configured, suggestions, locales: LOCALES,
         status: configured ? 'configured_not_run' : 'not_configured' });
     }
     if (pathname === '/api/admin/notifications/audience-preview') {
@@ -3052,11 +3198,17 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
       if (!title || text === null || !category || !CAPPED_CATEGORIES.includes(category)) return bad('broadcast_invalid');
       const segment = segmentFromBody(body!);
       if (!segment) return bad('segment_invalid');
-      const clientKey = body!.client_key === undefined ? crypto.randomUUID()
-        : cleanToken(body!.client_key, 100);
+      const meta = segmentMetaFromBody(body!);
+      if (!meta) return bad('broadcast_invalid');
+      // The panel sends idempotency_key; only client_key was read,
+      // so a retried broadcast always minted a second job.
+      const clientKeyRaw = body!.client_key !== undefined
+        ? body!.client_key : body!.idempotency_key;
+      const clientKey = clientKeyRaw === undefined ? crypto.randomUUID()
+        : cleanToken(clientKeyRaw, 100);
       if (!clientKey) return bad('broadcast_invalid');
       const job = await enqueueBroadcastJob(db, country, {
-        title, body: text, category, segment,
+        title, body: text, category, segment: { ...segment, ...meta },
         dedupePrefix: `broadcast:${country}:${clientKey}`,
         createdBy: ctx.actor.user.id,
       });
@@ -3191,7 +3343,10 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
       const sendAt = parseSendAt(body!.send_at);
       const title = freeText(body!.title, 200);
       const text = bodyText(body!.body, 1000);
-      const category = body!.category === undefined ? 'broadcast' : freeText(body!.category, 30);
+      // target=category carries the audience slug in body.category;
+      // reading it as the notification category rejected every
+      // category-targeted schedule the panel sent.
+      const category = broadcastCategory(body!);
       const templateKey = body!.template_key === undefined || body!.template_key === null
         ? null : cleanToken(body!.template_key, 100);
       if (sendAt === null || !title || text === null || !category ||
@@ -3199,12 +3354,35 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
         (body!.template_key != null && !templateKey)) return bad('schedule_invalid');
       const segment = segmentFromBody(body!);
       if (!segment) return bad('segment_invalid');
-      const w = segmentWhere(segment, country); if ('error' in w) return w.error;
-      const id = crypto.randomUUID(); const now = Date.now();
+      const meta = segmentMetaFromBody(body!);
+      if (!meta) return bad('schedule_invalid');
+      const fullSegment = { ...segment, ...meta };
+      const w = segmentWhere(fullSegment, country); if ('error' in w) return w.error;
+      // Panel idempotency_key: deterministic id so a retried create
+      // returns the same schedule instead of queueing a duplicate.
+      const idemRaw = body!.idempotency_key !== undefined
+        ? body!.idempotency_key : body!.client_key;
+      const idem = idemRaw === undefined ? null : cleanToken(idemRaw, 100);
+      if (idemRaw !== undefined && !idem) return bad('schedule_invalid');
+      let id = crypto.randomUUID();
+      if (idem) {
+        const digest = await crypto.subtle.digest('SHA-256',
+          new TextEncoder().encode(`schedule:${country}:${idem}`));
+        id = [...new Uint8Array(digest)]
+          .map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+        const dupe: unknown = await db.prepare(
+          'SELECT id, send_at, status FROM notification_schedules WHERE id = ? AND country_code = ?',
+        ).bind(id, country).first<Row>();
+        if (isPlainObject(dupe) && dupe.id === id) {
+          return jsonNoStore({ ok: true, id, country_code: country,
+            send_at: dupe.send_at, status: dupe.status, duplicate: true });
+        }
+      }
+      const now = Date.now();
       await db.prepare(
         'INSERT INTO notification_schedules (id, country_code, template_key, category, title, body, segment_json, send_at, status, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
       ).bind(id, country, templateKey, category, title, text,
-        JSON.stringify(segment), sendAt, 'pending', ctx.actor.user.id, now, now).run();
+        JSON.stringify(fullSegment), sendAt, 'pending', ctx.actor.user.id, now, now).run();
       await audit(db, country, ctx.actor.user.id, 'notifications.schedule_create', id, { send_at: sendAt });
       return jsonNoStore({ ok: true, id, country_code: country, send_at: sendAt, status: 'pending' });
     }
@@ -3228,14 +3406,29 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
       if (sendAt === null || !title || text === null) return bad('schedule_invalid');
       // An edit naming a target/segment MUST move the stored audience
       // with it; ignoring it kept the old (possibly wider) segment.
+      // Meta fields (url/image/recurrence) move the same way: a
+      // present field replaces, an empty one clears, an absent one
+      // keeps the stored value.
+      const meta = segmentMetaFromBody(body!);
+      if (!meta) return bad('schedule_invalid');
+      const metaTouched = body!.url !== undefined ||
+        body!.deep_link !== undefined || body!.image !== undefined ||
+        body!.recurrence !== undefined;
+      const applyMeta = (segment: Row): Row => {
+        if (!metaTouched) return segment;
+        const next: Row = { ...segment };
+        for (const k of SEGMENT_META_KEYS) delete next[k];
+        return { ...next, ...meta };
+      };
       let segmentJson = String(existing.segment_json);
       let category = String(existing.category);
       if (body!.target !== undefined || body!.segment !== undefined) {
         const segment = segmentFromBody(body!);
         if (!segment) return bad('segment_invalid');
-        const w = segmentWhere(segment, country);
+        const fullSegment = applyMeta(segment);
+        const w = segmentWhere(fullSegment, country);
         if ('error' in w) return w.error;
-        segmentJson = JSON.stringify(segment);
+        segmentJson = JSON.stringify(fullSegment);
         const nextCategory = broadcastCategory(body!);
         if (!nextCategory || !CAPPED_CATEGORIES.includes(nextCategory)) {
           return bad('schedule_invalid');
@@ -3248,6 +3441,16 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
           return bad('schedule_invalid');
         }
         category = nextCategory;
+      }
+      if (metaTouched && body!.target === undefined &&
+          body!.segment === undefined) {
+        let storedSegment: unknown = null;
+        try { storedSegment = JSON.parse(segmentJson); } catch { storedSegment = null; }
+        if (!isPlainObject(storedSegment)) return bad('segment_invalid');
+        const fullSegment = applyMeta(storedSegment);
+        const w = segmentWhere(fullSegment, country);
+        if ('error' in w) return w.error;
+        segmentJson = JSON.stringify(fullSegment);
       }
       const res: unknown = await db.prepare('UPDATE notification_schedules SET title = ?, body = ?, send_at = ?, segment_json = ?, category = ?, updated_at = ? WHERE id = ? AND country_code = ?')
         .bind(title, text, sendAt, segmentJson, category, Date.now(), sid, country).run();
