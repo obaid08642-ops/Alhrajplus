@@ -641,6 +641,18 @@ export class ChatDO extends SerializedRoom {
         messageId, conversationId: ctx.conversationId,
         fromUserId: ctx.actorId, country: ctx.country,
       });
+      // Seller auto-reply (post-774 audit): its inbox row for the
+      // buyer needs the same push transport, from the seller.
+      const auto = result.body.auto_reply_message as
+        { id?: unknown; sender_id?: unknown } | undefined;
+      const autoId = cleanId(auto?.id);
+      const autoFrom = cleanId(auto?.sender_id);
+      if (autoId && autoFrom && autoFrom !== ctx.actorId) {
+        await pushChatMessage(this.env, ctx.db, {
+          messageId: autoId, conversationId: ctx.conversationId,
+          fromUserId: autoFrom, country: ctx.country,
+        });
+      }
     } catch { /* inbox row is durable; push is best-effort */ }
   }
 

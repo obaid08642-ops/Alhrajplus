@@ -191,6 +191,7 @@ test('direct-insert paths carry the same vacation gate in SQL', () => {
   const chat = readFileSync(
     new URL('../src/chat-engine.ts', import.meta.url), 'utf8');
   assert.equal(
-    (chat.match(/FROM user_vacation_modes/g) || []).length, 2,
-    'both chat-engine inserts gated');
+    (chat.match(/FROM user_vacation_modes/g) || []).length, 3,
+    'all three chat-engine inserts gated (chat inbox, missed-call/'
+    + 'auction fallback, seller auto-reply buyer notification)');
 });

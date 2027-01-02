@@ -24,6 +24,7 @@ import { errorBody } from './logic.mjs';
 import { minorToMajor } from './currency.mjs';
 import type { Env } from './env.ts';
 import { signChatMediaUrl } from './chat-media.mjs';
+import { renderAutoReply } from './groupc.mjs';
 import {
   CALL_ACCEPTED_STALE_MS,
   CALL_RING_TIMEOUT_MS,
@@ -930,6 +931,141 @@ async function ensureConversation(
   return loaded;
 }
 
+// --- Seller auto-reply ------------------------------------------------------
+// Post-774 audit: the web+mobile "auto-reply on availability
+// question" toggle saved seller_auto_replies (CRUD + preview in
+// groupc-routes) but no send path ever read it, so an enabled seller
+// never auto-replied -- the legacy _maybe_auto_reply hook was lost
+// in the Workers port. Legacy semantics restored: buyer text that
+// asks availability on a listing conversation, seller opt-in only,
+// 24h cooldown per conversation, message marked auto_reply in its
+// payload, best-effort (never fails the buyer's send). The rendered
+// template passes the same hard link/phone guard as a manual send,
+// so an auto-reply can never leak contact details the guard blocks.
+const AVAILABILITY_RE =
+  /(متاح|موجود|لسه|لسا|هل.*متوفر|متوفر|available|still\s+there|is\s+it\s+available|مباع|انباع)/i;
+const AUTO_REPLY_COOLDOWN_MS = 24 * 3600_000;
+
+async function maybeAutoReply(
+  ctx: ChatCtx,
+  convo: ConversationRow,
+  participants: ParticipantRow[],
+  send: SendValue,
+  buyerSeq: number,
+  buyerMessageId: string,
+): Promise<Record<string, unknown> | null> {
+  try {
+    if (send.kind !== 'text' || !convo.listing_id) return null;
+    if (!AVAILABILITY_RE.test(send.text.slice(0, 500))) return null;
+    const seller = participants.find(
+      (p) => p.user_id !== ctx.actorId && p.left_at === null);
+    if (!seller) return null;
+    const listing = await ctx.db.prepare(
+      'SELECT l.seller_id, l.title, l.price_minor, ' +
+      'loc.name_ar AS city_name FROM listings l ' +
+      'LEFT JOIN locations loc ON loc.id = l.city_id ' +
+      'AND loc.country_code = l.country_code ' +
+      'WHERE l.id = ? AND l.country_code = ? AND l.deleted_at IS NULL',
+    ).bind(convo.listing_id, ctx.country).first<{
+      seller_id: string; title: string;
+      price_minor: number | null; city_name: string | null;
+    }>();
+    // Only the listing's own seller auto-replies, in this country.
+    if (!listing || !isPlainObj(listing)
+      || listing.seller_id !== seller.user_id
+      || !boundedStr(listing.title, 500)) return null;
+    const config = await ctx.db.prepare(
+      'SELECT enabled, template FROM seller_auto_replies ' +
+      'WHERE user_id = ? AND country_code = ?',
+    ).bind(seller.user_id, ctx.country)
+      .first<{ enabled: number; template: string }>();
+    if (!config || !isPlainObj(config) || config.enabled !== 1
+      || !boundedStr(config.template, 500)
+      || config.template.trim().length < 5) return null;
+    const recent = await ctx.db.prepare(
+      'SELECT 1 AS x FROM messages WHERE conversation_id = ? ' +
+      'AND sender_id = ? AND created_at >= ? ' +
+      "AND json_extract(payload_json, '$.auto_reply') = 1 LIMIT 1",
+    ).bind(ctx.conversationId, seller.user_id,
+      ctx.now - AUTO_REPLY_COOLDOWN_MS).first<{ x: number }>();
+    if (recent !== null && recent !== undefined) return null;
+    const rendered = stripText(renderAutoReply(config.template, {
+      title: listing.title,
+      price: minorToMajor(
+        typeof listing.price_minor === 'number'
+          ? listing.price_minor : null, ctx.country),
+      city: typeof listing.city_name === 'string' ? listing.city_name : '',
+    }));
+    if (!rendered) return null;
+    const verdict = blockVerdict(rendered, ctx.allowedHosts);
+    if (!verdict || verdict.blocked) return null;
+    const warnings = warningsSafe(
+      detectSafetyWarnings(rendered, buyerSeq + 1));
+    if (!warnings) return null;
+    const seq = buyerSeq + 1;
+    if (!seqOk(seq)) return null;
+    const id = crypto.randomUUID();
+    const buyer = participants.find((p) => p.user_id === ctx.actorId);
+    const buyerMuted = typeof buyer?.muted_until === 'number'
+      && buyer.muted_until > ctx.now;
+    await ctx.db.batch([
+      ctx.db.prepare(
+        'INSERT INTO messages (id, conversation_id, country_code, sender_id, ' +
+        'client_msg_id, seq, kind, body, media_id, reply_to_id, ' +
+        'forwarded_from_id, payload_json, safety_warnings_json, created_at) ' +
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?)',
+      ).bind(
+        id, ctx.conversationId, ctx.country, seller.user_id,
+        `auto-reply:${buyerMessageId}`, seq, 'text', rendered,
+        JSON.stringify({ auto_reply: true }),
+        JSON.stringify(warnings), ctx.now,
+      ),
+      ctx.db.prepare(
+        'UPDATE conversations SET last_seq = ?, last_message_at = ?, ' +
+        'updated_at = ? WHERE id = ? AND country_code = ?',
+      ).bind(seq, ctx.now, ctx.now, ctx.conversationId, ctx.country),
+      // The seller's own (auto) message is delivered+read for them;
+      // the thread un-archives for the buyer like any new message.
+      ctx.db.prepare(
+        'UPDATE conversation_participants SET ' +
+        'last_delivered_seq = MAX(last_delivered_seq, ?), ' +
+        'last_read_seq = MAX(last_read_seq, ?), archived_at = NULL ' +
+        'WHERE conversation_id = ? AND user_id = ?',
+      ).bind(seq, seq, ctx.conversationId, seller.user_id),
+      ctx.db.prepare(
+        'UPDATE conversation_participants SET archived_at = NULL ' +
+        'WHERE conversation_id = ? AND user_id = ? ' +
+        'AND archived_at IS NOT NULL',
+      ).bind(ctx.conversationId, ctx.actorId),
+      // Buyer inbox notification, gated exactly like a manual chat
+      // message (conversation mute + vacation pause in the insert).
+      ...(buyerMuted ? [] : [ctx.db.prepare(
+        'INSERT OR IGNORE INTO notifications (id, user_id, country_code, kind, ' +
+        'title_key, body_key, params_json, deep_link, dedupe_key, created_at) ' +
+        'SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (' +
+        'SELECT 1 FROM user_vacation_modes v WHERE v.user_id = ? ' +
+        'AND v.country_code = ? AND v.active = 1 ' +
+        'AND v.pause_notifications = 1 AND v.ends_at > ?)',
+      ).bind(
+        crypto.randomUUID(), ctx.actorId, ctx.country, 'chat_message',
+        'notifications.chat_message.title', 'notifications.chat_message.body',
+        JSON.stringify({
+          conversation_id: ctx.conversationId,
+          from_user_id: seller.user_id, message_id: id,
+        }),
+        `/chat?convo=${ctx.conversationId}`,
+        `chat-msg:${id}:${ctx.actorId}`, ctx.now,
+        ctx.actorId, ctx.country, ctx.now,
+      )]),
+    ]);
+    const row = await ctx.db.prepare('SELECT * FROM messages WHERE id = ?')
+      .bind(id).first<MessageRow>();
+    if (!row || !messageOk(row) || row.id !== id
+      || row.sender_id !== seller.user_id) return null;
+    return messageView(row, [], 'sent', null);
+  } catch { return null; }
+}
+
 // --- Send -------------------------------------------------------------------
 async function sendMessageImpl(
   ctx: ChatCtx,
@@ -950,8 +1086,11 @@ async function sendMessageImpl(
   const payloadClean = payloadOf(sendRaw.payload);
   if (!payloadClean) return err(400, 'send_invalid');
   // Server-derived payload keys can never be spoofed by the client.
+  // auto_reply included: a buyer planting it would fake the label and
+  // poison the seller auto-reply cooldown probe below.
   delete payloadClean.reply_quote;
   delete payloadClean.forwarded_from_name;
+  delete payloadClean.auto_reply;
   const send: SendValue = {
     client_msg_id: sendRaw.client_msg_id,
     kind: sendRaw.kind,
@@ -1259,8 +1398,19 @@ async function sendMessageImpl(
     ctx.db, ctx.country, [row.media_id], ctx.env?.SESSION_SIGNING_KEY, ctx.now);
   const view = messageView(row, [], 'sent',
     row.media_id ? sentMedia.get(row.media_id) ?? null : null);
-  return ok({ message: view, deduped: false }, [
+  // Seller auto-reply (post-774 audit): best-effort second message
+  // in the same serialized op, so seq/order stay race-free. The DO
+  // push hook reads auto_reply_message for push transport.
+  const autoReply = await maybeAutoReply(
+    ctx, convo, participants, send, seq, id);
+  return ok({
+    message: view, deduped: false,
+    ...(autoReply ? { auto_reply_message: autoReply } : {}),
+  }, [
     { to: 'all', event: { type: 'message', message: view } },
+    ...(autoReply
+      ? [{ to: 'all', event: { type: 'message', message: autoReply } }]
+      : []),
   ], 201);
 }
 
