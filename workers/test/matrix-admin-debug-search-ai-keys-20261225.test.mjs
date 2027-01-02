@@ -170,30 +170,30 @@ test('ai/config GET defaults + PUT partial merge parity 9+9 keys', async () => {
 
   // Env order is honoured before any stored value exists.
   res = await call(db, '/api/admin/ai/config', tok,
-    { envExtra: { AI_PROVIDER_ORDER: 'openai, gemini' } });
-  assert.deepEqual(res.json.order, ['openai', 'gemini']);
+    { envExtra: { AI_PROVIDER_ORDER: 'emergent, gemini' } });
+  assert.deepEqual(res.json.order, ['emergent', 'gemini']);
 
   res = await call(db, '/api/admin/ai/config', tok, {
     method: 'PUT',
     body: {
-      mode: 'priority', primary: 'OpenAI', max_attempts: 99,
+      mode: 'priority', primary: 'Emergent', max_attempts: 99,
       quota_threshold_pct: 150, cooldown_seconds: -5,
-      order: ['openai', 'gemini', 'openai', 'bad name!'],
+      order: ['emergent', 'gemini', 'emergent'],
       providers: {
-        openai: { enabled: false, weight: 250, daily_limit: 1000,
+        emergent: { enabled: false, weight: 250, daily_limit: 1000,
           rpm_limit: 'junk' },
       },
     },
   });
   assert.equal(res.status, 200);
   assert.equal(res.json.mode, 'priority');
-  assert.equal(res.json.primary, 'openai');
+  assert.equal(res.json.primary, 'emergent');
   assert.equal(res.json.max_attempts, 20); // backend clamp
   assert.equal(res.json.quota_threshold_pct, 100); // backend clamp
   assert.equal(res.json.cooldown_seconds, 0); // backend clamp
-  assert.deepEqual(res.json.order, ['openai', 'gemini']);
-  assert.deepEqual(res.json.provider_order, ['openai', 'gemini']);
-  assert.deepEqual(res.json.providers.openai,
+  assert.deepEqual(res.json.order, ['emergent', 'gemini']);
+  assert.deepEqual(res.json.provider_order, ['emergent', 'gemini']);
+  assert.deepEqual(res.json.providers.emergent,
     { enabled: false, weight: 100, daily_limit: 1000 });
 
   // Partial merge: a native-only save must not reset backend fields,
@@ -207,14 +207,14 @@ test('ai/config GET defaults + PUT partial merge parity 9+9 keys', async () => {
   assert.deepEqual(res.json.order, ['gemini']);
   assert.equal(res.json.mode, 'priority'); // preserved
   assert.equal(res.json.max_attempts, 20); // preserved
-  assert.deepEqual(res.json.providers.openai,
+  assert.deepEqual(res.json.providers.emergent,
     { enabled: false, weight: 100, daily_limit: 1000 }); // preserved
 
   res = await call(db, '/api/admin/ai/config', tok, {
     method: 'PUT',
-    body: { providers: { openai: { weight: 5 }, gemini: { enabled: true } } },
+    body: { providers: { emergent: { weight: 5 }, gemini: { enabled: true } } },
   });
-  assert.deepEqual(res.json.providers.openai,
+  assert.deepEqual(res.json.providers.emergent,
     { enabled: false, weight: 5, daily_limit: 1000 }); // merged
   assert.deepEqual(res.json.providers.gemini, { enabled: true });
 
@@ -227,6 +227,17 @@ test('ai/config GET defaults + PUT partial merge parity 9+9 keys', async () => {
     method: 'PUT', body: { config: 'evil' },
   });
   assert.equal(res.status, 400);
+
+  // Post-766 write gate: unknown providers/fields are dead
+  // promises on Workers (only gemini/emergent exist) -- 400,
+  // never a silent save that does nothing.
+  for (const body of [{ primary: 'openai' },
+    { order: ['openai'] }, { providers: { openai: {} } },
+    { bogus_field: 1 }]) {
+    res = await call(db, '/api/admin/ai/config', tok,
+      { method: 'PUT', body });
+    assert.equal(res.status, 400, JSON.stringify(body));
+  }
 
   // GET after writes serves the stored view.
   res = await call(db, '/api/admin/ai/config', tok);

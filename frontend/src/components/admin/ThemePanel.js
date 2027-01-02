@@ -74,14 +74,11 @@ export default function ThemePanel() {
             {loadError && <AdminLoadError message={loadError} onRetry={() => setReloadTick((t) => t + 1)} testId="theme-load-error" />}
             <ColorField label={tr("اللون الأساسي")} value={theme.primary_color} onChange={(v) => patch("primary_color", v)} />
             <ColorField label={tr("لون التمييز")} value={theme.accent_color} onChange={(v) => patch("accent_color", v)} />
-            <div>
-                <label className="block text-sm font-bold mb-1 text-[var(--text)]">{tr("اسم الموقع")}</label>
-                <input aria-label={tr("اسم الموقع")} maxLength={80} value={theme.site_name || ""} onChange={(e) => patch("site_name", cleanText(e.target.value, 80))} className="w-full min-h-[48px] bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]" />
-            </div>
-            <div>
-                <label className="block text-sm font-bold mb-1 text-[var(--text)]">{tr("شعار رئيسي")}</label>
-                <input aria-label={tr("شعار رئيسي")} maxLength={160} value={theme.tagline_ar || ""} onChange={(e) => patch("tagline_ar", cleanText(e.target.value, 160))} className="w-full min-h-[48px] bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]" />
-            </div>
+            {/* site_name/tagline_ar inputs removed (post-766 audit):
+                both saved into the theme document and no client ever
+                displayed them -- brand name and slogan are fixed
+                identity, not per-country admin text. Stored values
+                still round-trip untouched via safeTheme. */}
             <button type="submit" data-testid="save-theme-btn" disabled={busy || !loaded} aria-busy={busy} className="min-h-[48px] bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2 rounded-full font-arabic font-bold text-sm disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-[var(--primary)]">{busy ? tr("جاري الحفظ...") : tr("حفظ")}</button>
         </form>
     );

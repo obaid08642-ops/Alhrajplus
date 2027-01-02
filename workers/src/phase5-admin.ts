@@ -1474,6 +1474,37 @@ async function configPut(
   } else if (key === 'ai_config') {
     const raw: unknown = body.config ?? body.value ?? body;
     if (!isPlainObj(raw)) return bad('ai_config_invalid');
+    // Write gate (post-766): unknown fields and unknown provider
+    // names used to save "successfully" and do nothing -- only
+    // gemini/emergent exist on Workers and only the keys below
+    // are read (ai-provider.mjs) or round-tripped legacy values.
+    const AI_CONFIG_KEYS = new Set(['enabled', 'provider_order',
+      'order', 'mode', 'primary', 'rotation_enabled',
+      'fallback_enabled', 'max_attempts', 'quota_threshold_pct',
+      'cooldown_seconds', 'providers', 'reason', 'country',
+      'country_code', 'cc']);
+    if (Object.keys(raw).some((k) => !AI_CONFIG_KEYS.has(k))) {
+      return bad('ai_config_invalid');
+    }
+    const knownProvider = (v: unknown): boolean =>
+      typeof v === 'string' &&
+      ['gemini', 'emergent'].includes(v.trim().toLowerCase());
+    for (const listKey of ['order', 'provider_order'] as const) {
+      const list = raw[listKey];
+      if (list !== undefined &&
+          (!Array.isArray(list) || list.some((x) => !knownProvider(x)))) {
+        return bad('ai_config_invalid');
+      }
+    }
+    if (raw.primary !== undefined && raw.primary !== '' &&
+        raw.primary !== null && !knownProvider(raw.primary)) {
+      return bad('ai_config_invalid');
+    }
+    if (raw.providers !== undefined &&
+        (!isPlainObj(raw.providers) ||
+         Object.keys(raw.providers).some((k) => !knownProvider(k)))) {
+      return bad('ai_config_invalid');
+    }
     if (raw.enabled !== undefined && typeof raw.enabled !== 'boolean') return bad('ai_config_invalid');
     if (raw.provider_order !== undefined &&
         (!Array.isArray(raw.provider_order) || raw.provider_order.length > 20 ||

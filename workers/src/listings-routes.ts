@@ -101,7 +101,7 @@ import {
   AI_MODERATION_SYSTEM_PROMPT, aiModerationBlob,
   parseAiModerationResult,
 } from './ai-moderation.mjs';
-import { resolveAiProviderKey } from './ai-provider.mjs';
+import { resolveAiProviderForCountry } from './ai-provider.mjs';
 import { notifyPriceDrop } from './price-drop-sweep.mjs';
 import { minorToMajor } from './currency.mjs';
 import { autoApproveDecision } from './auto-approve.mjs';
@@ -4458,11 +4458,12 @@ export async function aiModerateListing(
   const out = { status: 'skipped', score: null as number | null,
     categories: [] as string[], sent: 0 };
   try {
-    const apiKey = resolveAiProviderKey(env)?.key;
-    if (typeof apiKey !== 'string' ||
-        typeof db?.prepare !== 'function' ||
+    if (typeof db?.prepare !== 'function' ||
         !isSupportedCountry(input?.country) ||
         cleanId(input?.listingId) === null) return out;
+    const apiKey = (await resolveAiProviderForCountry(
+      env, db, input.country))?.key;
+    if (typeof apiKey !== 'string') return out;
     const blob = aiModerationBlob(input.title, input.description);
     if (!blob.trim()) return out;
     const response = await fetchImpl(
