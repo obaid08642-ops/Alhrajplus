@@ -77,6 +77,30 @@ const isStory = (l) => isRecord(l) && (l.listing_format === "story"
     || (isRecord(l.custom_fields) && l.custom_fields.is_story === true
         && !["standard", "auction"].includes(l.listing_format)));
 
+// Below-fold rails fetch only when near the viewport: a bounce
+// session that never scrolls past the carousel/categories used to
+// pay stories+trending+latest (+recommended/recent) requests and
+// their per-card favorite batches. No IntersectionObserver (old
+// browser/test) means load immediately, as before.
+function useNearViewport() {
+    const hostRef = useRef(null);
+    const [near, setNear] = useState(
+        () => typeof IntersectionObserver !== "function");
+    useEffect(() => {
+        if (near || !hostRef.current
+            || typeof IntersectionObserver !== "function") return undefined;
+        const io = new IntersectionObserver((entries) => {
+            if (entries.some((e) => e.isIntersecting)) {
+                setNear(true);
+                io.disconnect();
+            }
+        }, { rootMargin: "600px" });
+        io.observe(hostRef.current);
+        return () => io.disconnect();
+    }, [near]);
+    return [hostRef, near];
+}
+
 function DiscoverySection({ testid, icon: Icon, heading, endpoint, params, enabled = true, action = null }) {
     const { country } = useCountry();
     const [rows, setRows] = useState(null);
@@ -84,6 +108,7 @@ function DiscoverySection({ testid, icon: Icon, heading, endpoint, params, enabl
     const [loading, setLoading] = useState(false);
     const seqRef = useRef(0);
     const busyRef = useRef(false);
+    const [hostRef, near] = useNearViewport();
     const on = enabled === true;
     const ep = safeEndpoint(endpoint);
     const tid = safeText(testid, 80) || "home-discovery";
@@ -100,10 +125,22 @@ function DiscoverySection({ testid, icon: Icon, heading, endpoint, params, enabl
         finally { if (seq === seqRef.current) { busyRef.current = false; setLoading(false); } }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [ep, country, on, JSON.stringify(safeParams(params))]);
-    useEffect(() => { setRows(null); setError(false); load(); }, [load]);
+    useEffect(() => {
+        if (!near) return;
+        setRows(null); setError(false); load();
+    }, [load, near]);
     const retry = () => { if (!busyRef.current) load(); };
 
     if (!on || !ep) return null;
+    if (!near) {
+        return (
+            <section ref={hostRef} className="max-w-7xl mx-auto px-[14px] sm:px-6" data-testid={tid} aria-hidden="true">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                    {Array.from({ length: 5 }).map((_, i) => <div key={i} className="aspect-[4/3] rounded-[20px] bg-[var(--skeleton)] animate-pulse" />)}
+                </div>
+            </section>
+        );
+    }
     if (rows !== null && rows.length === 0 && !error) return null;
     return (
         <section className="max-w-7xl mx-auto px-[14px] sm:px-6" data-testid={tid}>
@@ -232,6 +269,7 @@ export function StoryStrip() {
     const [loading, setLoading] = useState(false);
     const seqRef = useRef(0);
     const busyRef = useRef(false);
+    const [hostRef, near] = useNearViewport();
     const load = useCallback(async () => {
         const seq = ++seqRef.current;
         busyRef.current = true; setLoading(true);
@@ -248,9 +286,21 @@ export function StoryStrip() {
             } catch (_) { if (seq === seqRef.current) { setRows(null); setError(true); } }
         } finally { if (seq === seqRef.current) { busyRef.current = false; setLoading(false); } }
     }, [country]);
-    useEffect(() => { setRows(null); setError(false); load(); }, [load]);
+    useEffect(() => {
+        if (!near) return;
+        setRows(null); setError(false); load();
+    }, [load, near]);
     const retry = () => { if (!busyRef.current) load(); };
 
+    if (!near) {
+        return (
+            <section ref={hostRef} className="max-w-7xl mx-auto px-[14px] sm:px-6" data-testid="home-stories" aria-hidden="true">
+                <div className="flex gap-3 overflow-hidden">
+                    {Array.from({ length: 5 }).map((_, i) => <div key={i} className="w-28 aspect-[3/4] rounded-[20px] bg-[var(--skeleton)] animate-pulse shrink-0" />)}
+                </div>
+            </section>
+        );
+    }
     if (rows !== null && rows.length === 0 && !error) return null;
     return (
         <section className="max-w-7xl mx-auto px-[14px] sm:px-6" data-testid="home-stories">

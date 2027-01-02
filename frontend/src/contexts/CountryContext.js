@@ -102,6 +102,25 @@ const SEEN_PICKER_KEY = "hp_country_picker_seen";
 const SOURCE_KEY = "hp_country_source";
 const MANUAL_KEY = "hp_country_manual";
 const AUTO_KEY = "hp_country_auto";
+// Auto-detection revalidation stamp ("<epochMs>:<1|0>"): a fresh
+// successful detect is reused for 6h instead of one /geo request
+// on every cold load; a failed detect retries after 15min.
+const DETECT_KEY = "hp_cc_detect_at";
+const DETECT_OK_TTL_MS = 6 * 60 * 60 * 1000;
+const DETECT_FAIL_TTL_MS = 15 * 60 * 1000;
+function detectFresh() {
+    try {
+        const raw = localStorage.getItem(DETECT_KEY) || "";
+        const [atRaw, okRaw] = raw.split(":");
+        const at = Number(atRaw);
+        if (!Number.isFinite(at) || at <= 0) return false;
+        const ttl = okRaw === "1" ? DETECT_OK_TTL_MS : DETECT_FAIL_TTL_MS;
+        return Date.now() - at < ttl;
+    } catch (_) { return false; }
+}
+function stampDetect(ok) {
+    try { localStorage.setItem(DETECT_KEY, `${Date.now()}:${ok ? 1 : 0}`); } catch (_) {}
+}
 const STICKY_SOURCES = new Set(["explicit", "profile"]);
 function storedSource() {
     try {
@@ -226,6 +245,7 @@ export function CountryProvider({ children }) {
             setCountryState(stored);
             return;
         }
+        if (isSupportedCountry(stored) && detectFresh()) return;
         let cancelled = false;
         (async () => {
             let ip = "";
@@ -260,6 +280,7 @@ export function CountryProvider({ children }) {
                 try { purgeCountryResidue(localStorage, [STORAGE_KEY, SEEN_PICKER_KEY, SOURCE_KEY, MANUAL_KEY, AUTO_KEY]); }
                 catch (_) {}
             }
+            stampDetect(!!ip);
             persistCountry(resolved, source);
             setCountryState(resolved);
             setShowPicker(false);

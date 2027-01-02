@@ -91,6 +91,7 @@ export default function TopBar() {
     const voiceRef = useRef(false);
     const historyBusyRef = useRef(new Set());
     const clearBusyRef = useRef(false);
+    const historyCacheRef = useRef(null); // { userKey, at, rows } 60s
     const rtl = isRTL === true;
     const signedIn = isRecord(user);
     const userKey = signedIn ? safeText(user.id, 128) : "";
@@ -166,19 +167,32 @@ export default function TopBar() {
     }, []);
 
     // A different (or signed-out) user must never see the prior history.
-    useEffect(() => { loadSeq.current++; setHistory([]); }, [userKey]);
+    useEffect(() => { loadSeq.current++; historyCacheRef.current = null; setHistory([]); }, [userKey]);
 
     // Load trending + history when search opens
     const loadSuggestions = async () => {
         const seq = ++loadSeq.current;
         try {
+            // Trending rides the 30s public-read cache; history is
+            // private, so a 60s per-account memory cache stops every
+            // search-focus from refetching both.
+            const cachedHistory = historyCacheRef.current;
+            const historyFresh = signedIn && cachedHistory
+                && cachedHistory.userKey === userKey
+                && Date.now() - cachedHistory.at < 60000;
             const [t1, h1] = await Promise.all([
                 api.get("/search/trending", { params: { limit: 8 } }),
-                signedIn ? api.get("/search/history", { params: { limit: 8 } }) : Promise.resolve({ data: [] }),
+                !signedIn ? Promise.resolve({ data: [] })
+                    : historyFresh ? Promise.resolve({ data: cachedHistory.rows })
+                    : api.get("/search/history", { params: { limit: 8 } }),
             ]);
             if (seq !== loadSeq.current) return;
             setTrending(normTrending(t1.data));
-            setHistory(normHistory(h1.data));
+            const rows = normHistory(h1.data);
+            if (signedIn && !historyFresh) {
+                historyCacheRef.current = { userKey, at: Date.now(), rows };
+            }
+            setHistory(rows);
         } catch (e) { /* silent */ }
     };
 
@@ -190,6 +204,7 @@ export default function TopBar() {
         // No pre-log here: the search page logs the settled search
         // once (searchLog.js). Logging in both places double-counted
         // every TopBar search.
+        historyCacheRef.current = null;
         setShowSugg(false);
         nav(`/search?q=${encodeURIComponent(query)}`);
     };
@@ -212,6 +227,7 @@ export default function TopBar() {
         historyBusyRef.current.add(hid);
         try {
             await api.delete("/search/history", { data: { query: hid } });
+            historyCacheRef.current = null;
             setHistory((h) => h.filter((x) => x.id !== hid));
         } catch (err) { toast.error(tr("تعذر تنفيذ الإجراء")); } finally { historyBusyRef.current.delete(hid); }
     };
@@ -221,6 +237,7 @@ export default function TopBar() {
         clearBusyRef.current = true;
         try {
             await api.delete("/search/history", { data: { all: true } });
+            historyCacheRef.current = null;
             setHistory([]);
         } catch (err) { toast.error(tr("تعذر تنفيذ الإجراء")); } finally { clearBusyRef.current = false; }
     };

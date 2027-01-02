@@ -156,6 +156,8 @@ export default function NotificationBell() {
     const locale = lang === "ar" ? "ar-SA-u-nu-latn" : lang === "fr" ? "fr-FR" : lang === "tr" ? "tr-TR" : "en-US";
     const direction = lang === "ar" ? "rtl" : "ltr";
     const [open, setOpen] = useState(false);
+    const openRef = useRef(false);
+    useEffect(() => { openRef.current = open; }, [open]);
     const [items, setItems] = useState([]);
     const [unread, setUnread] = useState(0);
     const [loading, setLoading] = useState(false);
@@ -204,7 +206,10 @@ export default function NotificationBell() {
             const nextUnread = summary.notificationsUnread;
             if (lastUnreadRef.current != null && nextUnread > lastUnreadRef.current) {
                 try { playNotificationSound(); } catch (_) {}
-                fetchList();
+                // Rows are only visible in the open dropdown (which
+                // fetches on open): fetching the list on every
+                // unread rise while closed was a wasted request.
+                if (openRef.current) fetchList();
             }
             lastUnreadRef.current = nextUnread;
             setUnread(nextUnread);
