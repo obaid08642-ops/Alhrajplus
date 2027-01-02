@@ -1780,13 +1780,21 @@ async function handleMessageAction(
         return notFound('message');
       }
       if (msg.deleted_for_all_at !== null) return notFound('message');
-      // Atomic cap: insert only while under 5 pins in this conversation.
+      // Atomic cap: insert only while under 5 live pins in this
+      // conversation. Count only pins whose message still exists for
+      // everyone -- the same join pinnedMessageIds and the pinned
+      // list use. Pins on deleted-for-all messages are invisible in
+      // both clients and their ids never surface there to unpin, so
+      // counting them filled the cap forever with an empty pin list.
       // changes 0 = cap reached (409); garbage/other counts fail closed.
       const inserted: unknown = await actor.db.prepare(
         'INSERT OR IGNORE INTO message_pins ' +
         '(message_id, conversation_id, country_code, pinned_by, created_at) ' +
-        'SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM message_pins ' +
-        'WHERE conversation_id = ? AND country_code = ?) < 5',
+        'SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM message_pins p ' +
+        'JOIN messages m ON m.id = p.message_id ' +
+        'AND m.country_code = p.country_code ' +
+        'WHERE p.conversation_id = ? AND p.country_code = ? ' +
+        'AND m.deleted_for_all_at IS NULL) < 5',
       ).bind(messageId, conversationId, actor.user.country_code,
         actor.user.id, Date.now(), conversationId, actor.user.country_code).run();
       const changes = metaChanges(inserted);
