@@ -113,13 +113,18 @@ async function notifyChatEvent(
       'SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (' +
       'SELECT 1 FROM user_vacation_modes v WHERE v.user_id = ? ' +
       'AND v.country_code = ? AND v.active = 1 ' +
-      'AND v.pause_notifications = 1 AND v.ends_at > ?)',
+      'AND v.pause_notifications = 1 AND v.ends_at > ?) ' +
+      'AND NOT EXISTS (SELECT 1 FROM conversation_participants p ' +
+      'WHERE p.conversation_id = ? AND p.user_id = ? ' +
+      'AND p.muted_until > ?)',
     ).bind(
       crypto.randomUUID(), input.userId, input.country, input.kind,
       `notifications.${input.kind}.title`,
       `notifications.${input.kind}.body`,
       JSON.stringify(input.params), input.deepLink, input.dedupeKey,
       input.now, input.userId, input.country, input.now,
+      typeof input.params.conversation_id === 'string'
+        ? input.params.conversation_id : '', input.userId, input.now,
     ).run();
   } catch { /* best-effort; main write already landed */ }
 }
@@ -1221,7 +1226,14 @@ async function sendMessageImpl(
     // non-essential notifications gets no chat inbox row either
     // (the message itself stays in the thread; pushChatMessage
     // then finds no row and sends no push).
-    ...loaded.participants.filter((pt) => pt.user_id !== ctx.actorId).map((pt) =>
+    // Conversation mute (post-773 audit): the per-conversation
+    // "mute notifications" toggle (muted_until, both clients) was
+    // read by no delivery path, so muted threads still produced
+    // inbox rows + pushes. The message itself stays in the thread
+    // and unread counts still show; only the notification silences.
+    ...loaded.participants.filter((pt) => pt.user_id !== ctx.actorId
+      && !(typeof pt.muted_until === 'number' && pt.muted_until > ctx.now),
+    ).map((pt) =>
       ctx.db.prepare(
         'INSERT OR IGNORE INTO notifications (id, user_id, country_code, kind, ' +
         'title_key, body_key, params_json, deep_link, dedupe_key, created_at) ' +
@@ -1914,7 +1926,8 @@ export async function sweepCall(
     await notifyChatEvent(env, db, {
       userId: call.callee_id, country: call.country_code,
       kind: 'missed_call', category: 'call',
-      params: { call_id: call.id, caller_id: call.caller_id,
+      params: { call_id: call.id, conversation_id: call.conversation_id,
+        caller_id: call.caller_id,
         from_user_id: call.caller_id, hasVideo: call.kind === 'video',
         kind: call.kind },
       deepLink: `/chat?convo=${call.conversation_id}`,

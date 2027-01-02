@@ -882,6 +882,26 @@ export async function vacationPausesNotifications(
     return isPlainObject(row) && row.x === 1;
   } catch { return false; }
 }
+// Conversation mute (post-773 audit): both clients' per-conversation
+// "mute notifications" toggle stores conversation_participants
+// .muted_until, but no delivery path ever read it -- the inbox row
+// and the push for every new message still landed, exactly as if
+// the toggle did not exist (the notification_mutes table checked
+// above is a different store the chat UI never writes). A muted
+// conversation still rings for calls (pushIncomingCall, matching
+// WhatsApp); message + missed-call notifications silence.
+// Fail-open like vacation: a gate read error never loses a row.
+export async function conversationMuted(
+  db: D1Database, conversationId: string, userId: string, now: number,
+): Promise<boolean> {
+  try {
+    const row: unknown = await db.prepare(
+      'SELECT 1 AS x FROM conversation_participants ' +
+      'WHERE conversation_id = ? AND user_id = ? AND muted_until > ? LIMIT 1',
+    ).bind(conversationId, userId, now).first<Row>();
+    return isPlainObject(row) && row.x === 1;
+  } catch { return false; }
+}
 async function capExceeded(db: D1Database, userId: string, now: number): Promise<boolean> {
   const marks = CAPPED_CATEGORIES.map(() => '?').join(',');
   // One week-window scan with a conditional day count instead of
@@ -1035,6 +1055,13 @@ export async function notifyUser(env: Env, db: D1Database, input: NotifyInput): 
     }
     if (!MUTE_EXEMPT_KINDS.has(kind) &&
         await isMuted(db, userId, kind, params)) {
+      await recordDelivery(db, null, userId, country, 'inbox', 'skipped_mute');
+      return { status: 'skipped_mute', id: null };
+    }
+    const mutedConvoId = (kind === 'chat_message' || kind === 'missed_call')
+      ? cleanId(params.conversation_id) : null;
+    if (mutedConvoId &&
+        await conversationMuted(db, mutedConvoId, userId, now)) {
       await recordDelivery(db, null, userId, country, 'inbox', 'skipped_mute');
       return { status: 'skipped_mute', id: null };
     }
@@ -1779,6 +1806,12 @@ export async function pushChatMessage(
       if (await isMuted(db, userId, 'chat_message', {
         from_user_id: fromUserId, conversation_id: conversationId,
       })) {
+        await recordDelivery(db, nId, userId, country, 'push', 'skipped_mute');
+        skipped += 1; continue;
+      }
+      // Conversation mute covers a row that landed just before the
+      // mute was set (the engine insert is gated too).
+      if (await conversationMuted(db, conversationId, userId, Date.now())) {
         await recordDelivery(db, nId, userId, country, 'push', 'skipped_mute');
         skipped += 1; continue;
       }
