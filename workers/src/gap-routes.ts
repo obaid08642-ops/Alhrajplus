@@ -789,7 +789,11 @@ async function watches(
       'SELECT COUNT(*) AS n FROM watches w JOIN listings l ' +
       'ON l.id = w.listing_id AND l.country_code = w.country_code ' +
       "AND l.status = 'active' AND l.deleted_at IS NULL " +
-      'WHERE w.user_id = ? AND w.country_code = ? AND w.active = 1',
+      'WHERE w.user_id = ? AND w.country_code = ? AND w.active = 1 ' +
+      'AND NOT EXISTS (SELECT 1 FROM blocks b ' +
+      'WHERE b.country_code = w.country_code ' +
+      'AND ((b.blocker_id = w.user_id AND b.blocked_id = l.seller_id) ' +
+      'OR (b.blocker_id = l.seller_id AND b.blocked_id = w.user_id)))',
     ).bind(user.id, country).first();
     if (isRow(count) && typeof count.n === 'number' && count.n >= ROW_CAP) {
       return err(422, 'row_cap', 'وصلت لحد المتابعة الأقصى (200)');
