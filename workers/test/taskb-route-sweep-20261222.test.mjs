@@ -165,6 +165,9 @@ const KNOWN_GENERIC_404 = new Set([
   'GET /city/{slug}/market/{category}/{make_slug}/{model_slug}',
   'GET /city/{slug}/model/{category}/{make_slug}/{model_slug}',
   'GET /city/{slug}/{category_key}', 'GET /guides/{slug}',
+  // Probe slug 'l-eg' is not a seeded city: honest soft-404
+  // (route itself fixed post-754; it was shadowed by market/model).
+  'GET /market/city/{slug}/{category_key}',
   'API_ROUTE /sitemaps/landings/{page}.xml',
   'API_ROUTE /sitemaps/listings-index/{shard}.xml',
   'API_ROUTE /sitemaps/listings/{page}.xml', 'HEAD /',

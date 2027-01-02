@@ -134,7 +134,8 @@ async function create(db, tok, extra) {
     method: 'POST', tok,
     body: { title: 'طاولة خشبية ممتازة', description: 'وصف كافٍ للإعلان',
       category_id: 'eg-cat-furniture', city_id: 'city-cairo',
-      price_minor: 1_000_000, ...extra },
+      price_minor: 1_000_000,
+      attrs: { furniture_type: 'dining_table', condition: 'used' }, ...extra },
   });
   assert.equal(res.status, 201, JSON.stringify(res.json));
   return res.json;
@@ -155,6 +156,7 @@ test('create observes supplied draft photos like preview', async () => {
     body: { title: 'طاولة خشبية ممتازة', description: 'وصف كافٍ للإعلان',
       category_id: 'eg-cat-furniture', city_id: 'city-cairo',
       price_minor: 1_000_000,
+      attrs: { furniture_type: 'dining_table', condition: 'used' },
       images: [`${BASE}/eg/media/listing/u-b/m-other-main.jpg?w=800`] },
   });
   assert.equal(foreign.status, 422, JSON.stringify(foreign.json));
@@ -182,6 +184,7 @@ test('create honesty: absent derives, external rejected', async () => {
     body: { title: 'طاولة خشبية ممتازة', description: 'وصف كافٍ للإعلان',
       category_id: 'eg-cat-furniture', city_id: 'city-cairo',
       price_minor: 1_000_000,
+      attrs: { furniture_type: 'dining_table', condition: 'used' },
       images: ['https://res.cloudinary.com/demo/image/upload/x.jpg'] },
   });
   assert.equal(ext.status, 422, JSON.stringify(ext.json));

@@ -109,16 +109,16 @@ export default function SmartAppBanner() {
 
     return (
         <div data-testid="smart-app-banner" className="relative bg-[var(--primary)] text-[var(--on-primary)] shadow-md">
-            <div className="max-w-7xl mx-auto flex items-center gap-2 px-3 py-2">
-                <div className="w-9 h-9 rounded-xl bg-[var(--media-overlay)] backdrop-blur flex items-center justify-center shrink-0">
+            <div className="max-w-7xl mx-auto flex items-center gap-2 px-3 py-2 min-w-0 overflow-hidden">
+                <div className="hidden min-[380px]:flex w-9 h-9 rounded-xl bg-[var(--media-overlay)] backdrop-blur items-center justify-center shrink-0">
                     <Icon name="smartphone" aria-hidden="true" className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0">
                     <div className="font-arabic font-bold text-[14px] sm:text-sm truncate"><span className="inline-flex items-center gap-1.5"><Icon name="sparkles" aria-hidden="true" className="w-4 h-4 shrink-0" />{tr("تطبيق شاري — أسرع وأفضل")}</span></div>
                     <div className="font-arabic-body text-[12px] sm:text-xs text-[var(--on-primary)] truncate">{tr("إشعارات فورية، بحث أسرع، وتجربة متكاملة على جوالك")}</div>
                 </div>
-                <Button variant="secondary" size="sm" onClick={openApp} data-testid="app-banner-open" style={{ flexShrink: 0, minHeight: 48 }}>
-                    <Icon name="download" aria-hidden="true" className="w-4 h-4" /> {ctaLabel}
+                <Button variant="secondary" size="sm" onClick={openApp} data-testid="app-banner-open" className="min-w-0 max-w-[46vw]" style={{ flexShrink: 1, minHeight: 48 }}>
+                    <Icon name="download" aria-hidden="true" className="w-4 h-4 shrink-0" /> <span className="truncate">{ctaLabel}</span>
                 </Button>
                 {storeUrl && (
                     <a href={storeUrl} target="_blank" rel="noopener noreferrer" data-testid="app-banner-store" onClick={dismiss} className="hidden sm:inline-flex min-h-12 items-center px-2 shrink-0 underline text-[var(--on-primary)] text-[12px]">

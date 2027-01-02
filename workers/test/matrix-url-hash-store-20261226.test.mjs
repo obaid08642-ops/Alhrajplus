@@ -134,7 +134,8 @@ async function create(db, tok, extra) {
     method: 'POST', tok,
     body: { title: 'طاولة خشبية ممتازة', description: 'وصف كافٍ للإعلان',
       category_id: 'eg-cat-furniture', city_id: 'city-cairo',
-      price_minor: 1_000_000, ...extra },
+      price_minor: 1_000_000,
+      attrs: { furniture_type: 'dining_table', condition: 'used' }, ...extra },
   });
   assert.equal(res.status, 201, JSON.stringify(res.json));
   return res.json;
@@ -165,7 +166,9 @@ test('external URL rejected; own platform media writes store', async () => {
       method: 'POST', tok,
       body: { title: 'طاولة خشبية ممتازة', description: 'وصف كافٍ للإعلان',
         category_id: 'eg-cat-furniture', city_id: 'city-cairo',
-        price_minor: 1_000_000, images: [EXT] },
+        price_minor: 1_000_000,
+        attrs: { furniture_type: 'dining_table', condition: 'used' },
+        images: [EXT] },
     });
     assert.equal(res.status, 422, JSON.stringify(res.json));
     assert.ok(JSON.stringify(res.json).includes('external_media_url'));
@@ -217,7 +220,8 @@ test('gone-row platform URL rejected; dead row accuses nobody', async () => {
     method: 'POST', tok,
     body: { title: 'طاولة خشبية ممتازة', description: 'وصف كافٍ للإعلان',
       category_id: 'eg-cat-furniture', city_id: 'city-cairo',
-      price_minor: 1_000_000, images: [gone] },
+      price_minor: 1_000_000,
+      attrs: { furniture_type: 'dining_table', condition: 'used' }, images: [gone] },
   });
   assert.equal(res.status, 422, JSON.stringify(res.json));
   assert.ok(JSON.stringify(res.json).includes('media_not_owned'));

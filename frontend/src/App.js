@@ -22,9 +22,9 @@ import { detectPlatform } from "@/lib/platform";
 const CountryPicker = lazy(() => import("@/components/CountryPicker"));
 const SmartAppBanner = lazy(() => import("@/components/SmartAppBanner"));
 // SiteBanner renders null until GET /site/banner returns text (disabled
-// by default), and Footer is hidden below lg and below the fold on
-// desktop: neither belongs in the entry chunk. Footer is additionally
-// desktop-gated in Layout so phones never fetch its chunk at all.
+// by default), and Footer sits below the fold: neither belongs in
+// the entry chunk. Layout withholds Footer only on own-CTA mobile
+// frames (map/post/chat/reels/listing).
 const SiteBanner = lazy(() => import("@/components/SiteBanner"));
 const OfflineBanner = lazy(() => import("@/components/OfflineBanner"));
 const Footer = lazy(() => import("@/components/layout/Footer"));
@@ -320,8 +320,8 @@ function Layout({ children, hideNav = false }) {
     // Same platforms SmartAppBanner itself shows on; desktop/unknown never
     // mount it, so its chunk is never fetched there.
     const appBannerPlatform = detectPlatform();
-    // Footer is `hidden lg:block` and BottomNav is `lg:hidden`: only mount
-    // (and fetch) each on its side of 1024px — desktop also skips BottomNav's
+    // BottomNav is `lg:hidden`: only mount (and fetch) it below
+    // 1024px — desktop also skips BottomNav's
     // 15s unread polling, which previously ran while CSS-hidden.
     // tracking viewport changes so rotation/resize across the breakpoint
     // still shows/hides it exactly like the CSS did.
@@ -372,7 +372,10 @@ function Layout({ children, hideNav = false }) {
                 {children}
             </main>
             <Suspense fallback={null}><CompareBar /></Suspense>
-            {!hideNav && isDesktop && (
+            {/* Footer on desktop always; on mobile too (compact form)
+                except own-CTA frames it would push/clip. */}
+            {!hideNav && (isDesktop
+                || !/^\/(map|post|chat|reels|listing\/)/.test(bare)) && (
                 <Suspense fallback={null}><Footer /></Suspense>
             )}
             {!hideNav && !isDesktop && (

@@ -54,8 +54,15 @@ class AppErrorBoundary extends React.Component {
       bn: { title: "কিছু ভুল হয়েছে", body: "এই পেজটি লোড করা যায়নি। আবার চেষ্টা করুন, এবং সমস্যা থাকলে সহায়তায় যোগাযোগ করুন।", retry: "আবার চেষ্টা করুন" },
       fr: { title: "Un problème est survenu", body: "Impossible de charger cette page. Réessayez, et si le problème persiste, contactez l'assistance.", retry: "Réessayer" },
     };
+    // boot.js already resolved manual/browser language onto <html>
+    // before paint; a raw hp_lang read here ignored the manual flag
+    // and browser language, so the crash page could render in a
+    // different language/direction than the app it replaced.
     let lang = "ar";
-    try { lang = localStorage.getItem("hp_lang") || "ar"; } catch { /* keep Arabic default */ }
+    try {
+      const fromDoc = document.documentElement.lang;
+      if (CRASH_STRINGS[fromDoc]) lang = fromDoc;
+    } catch { /* keep Arabic default */ }
     const s = CRASH_STRINGS[lang] || CRASH_STRINGS.ar;
     const dir = lang === "ar" || lang === "ur" ? "rtl" : "ltr";
     return (

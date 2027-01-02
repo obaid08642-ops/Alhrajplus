@@ -254,7 +254,7 @@ test('partial or absent hashes stay unobserved, never fabricated', async () => {
     method: 'POST', tok,
     body: { title: 'كنبة جديدة للبيع', description: 'وصف كافٍ للإعلان',
       category_id: 'eg-cat-furniture', city_id: 'city-cairo',
-      price_minor: 1_000_000, price_type: 'fixed', attrs: {} },
+      price_minor: 1_000_000, price_type: 'fixed', attrs: { furniture_type: 'dining_table', condition: 'used' } },
   });
   assert.equal(created.status, 201, JSON.stringify(created.json));
   const sig = JSON.parse(db.prepare(

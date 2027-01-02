@@ -165,7 +165,7 @@ export function stripStatusEmoji(text) {
 
 const TRANSLATIONS = {
     ar: {
-        site_name: "شاري", tagline: "بيع واشترِ أي شيء",
+        site_name: "شاري", tagline: "بنقرب البايع بالشاري",
         nav_home: "الرئيسية", nav_search: "بحث", nav_post: "إعلان", nav_messages: "الرسائل", nav_profile: "حسابي",
         cta_post: "أنشر إعلانك", cta_explore: "تصفّح الأقسام",
         sec_categories: "الفئات", sec_categories_sub: "اختر الفئة قبل النشر",
@@ -202,7 +202,7 @@ const TRANSLATIONS = {
         "آخر حركة": "آخر حركة",
     },
     en: {
-        site_name: "Shaary", tagline: "Sell & Buy Anything",
+        site_name: "Shaary", tagline: "We bring the seller closer to the buyer",
         nav_home: "Home", nav_search: "Search", nav_post: "Post", nav_messages: "Messages", nav_profile: "Profile",
         cta_post: "Post Your Ad", cta_explore: "Browse Categories",
         sec_categories: "Categories", sec_categories_sub: "Choose category before posting",
@@ -239,7 +239,7 @@ const TRANSLATIONS = {
         "آخر حركة": "Latest activity",
     },
     ur: {
-        site_name: "شاری", tagline: "کچھ بھی بیچیں اور خریدیں",
+        site_name: "شاری", tagline: "ہم بیچنے والے کو خریدار کے قریب لاتے ہیں",
         nav_home: "ہوم", nav_search: "تلاش", nav_post: "اشتہار", nav_messages: "پیغامات", nav_profile: "پروفائل",
         cta_post: "اشتہار شائع کریں", cta_explore: "زمرے دیکھیں",
         sec_categories: "زمرے", sec_categories_sub: "زمرہ منتخب کریں",
@@ -276,7 +276,7 @@ const TRANSLATIONS = {
         "آخر حركة": "حالیہ سرگرمی",
     },
     hi: {
-        site_name: "शारी", tagline: "कुछ भी बेचें और खरीदें",
+        site_name: "शारी", tagline: "हम विक्रेता को खरीदार के करीब लाते हैं",
         nav_home: "मुखपृष्ठ", nav_search: "खोज", nav_post: "पोस्ट", nav_messages: "संदेश", nav_profile: "प्रोफ़ाइल",
         cta_post: "विज्ञापन पोस्ट करें", cta_explore: "श्रेणियाँ देखें",
         sec_categories: "श्रेणियाँ", sec_categories_sub: "पहले श्रेणी चुनें",
@@ -312,7 +312,7 @@ const TRANSLATIONS = {
         "آخر حركة": "हाल की गतिविधि",
     },
     bn: {
-        site_name: "শারি", tagline: "যেকোনো কিছু বিক্রি ও কিনুন",
+        site_name: "শারি", tagline: "আমরা বিক্রেতাকে ক্রেতার কাছাকাছি আনি",
         nav_home: "হোম", nav_search: "অনুসন্ধান", nav_post: "পোস্ট", nav_messages: "বার্তা", nav_profile: "প্রোফাইল",
         cta_post: "বিজ্ঞাপন পোস্ট করুন", cta_explore: "বিভাগ দেখুন",
         sec_categories: "বিভাগ", sec_categories_sub: "প্রথমে বিভাগ নির্বাচন করুন",
@@ -348,7 +348,7 @@ const TRANSLATIONS = {
         "آخر حركة": "সাম্প্রতিক কার্যকলাপ",
     },
     fr: {
-        site_name: "Shaary", tagline: "Vendez et achetez tout",
+        site_name: "Shaary", tagline: "Nous rapprochons le vendeur de l'acheteur",
         nav_home: "Accueil", nav_search: "Rechercher", nav_post: "Publier", nav_messages: "Messages", nav_profile: "Profil",
         cta_post: "Publier une annonce", cta_explore: "Catégories",
         sec_categories: "Catégories", sec_categories_sub: "Choisissez d'abord",

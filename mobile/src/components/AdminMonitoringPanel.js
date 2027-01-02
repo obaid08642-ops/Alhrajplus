@@ -187,7 +187,7 @@ export default function AdminMonitoringPanel() { const { palette } = useThemeMod
 
   return <View style={styles.root} testID="admin-monitoring-panel">
     <View style={[styles.header, shadowCard]}>
-      <View style={styles.headerIcon}><ServerCog size={23} color={palette.onPrimary} /></View>
+      <View style={styles.headerIcon}><ServerCog size={22} color={palette.onPrimary} /></View>
       <View style={styles.headerCopy}><Text style={styles.title}>{t("مراقبة المنصة والفهرسة")}</Text><Text style={styles.subtitle}>{t("API وMongo وRedis وrobots وsitemap وSchema الإعلان")}</Text></View>
       <StatusPill status={latestStatus} />
     </View>

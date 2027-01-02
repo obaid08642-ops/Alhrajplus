@@ -171,7 +171,7 @@ test('owner create/edit risk_summary; public detail clean', async () => {
     method: 'POST', tok,
     body: { title: 'كنبة جديدة للبيع', description: 'وصف كافٍ للإعلان',
       category_id: 'eg-cat-furniture', city_id: 'city-cairo',
-      price_minor: 1_000_000, price_type: 'fixed', attrs: {} },
+      price_minor: 1_000_000, price_type: 'fixed', attrs: { furniture_type: 'dining_table', condition: 'used' } },
   });
   assert.equal(created.status, 201, JSON.stringify(created.json));
   // Create: photo gate observed false (0043), summary derives 0/low.

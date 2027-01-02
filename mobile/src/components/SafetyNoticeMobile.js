@@ -1,6 +1,6 @@
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
-import { ShieldAlert } from "lucide-react-native";
+import { Icon } from "./ui/Icon";
 import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 
@@ -58,7 +58,7 @@ export default function SafetyNoticeMobile(props) { const { palette } = useTheme
   };
   return (
     <View style={styles.box} testID={testID}>
-      <ShieldAlert size={18} color={palette.warning} />
+      <Icon name="shieldAlert" size={18} color={palette.warning} />
       <View style={{ flex: 1 }}>
         <Text style={styles.text}>{t(SAFETY_NOTICE_AR)}</Text>
         <TouchableOpacity
