@@ -37,6 +37,7 @@ import {
 import {
   linkAccounts, enqueueLinkReviews, listLinkReviews, decideLinkReview,
 } from './fraud-linkage.mjs';
+import { SITE_CONTROL_KEYS, validateSiteControl } from './site-controls.mjs';
 
 // Already owned: listings-routes (countries, categories), groupc-routes
 // (car-models, car-trims, phone-models, phone-variants, lifecycle,
@@ -1456,8 +1457,20 @@ async function configPut(
       flags[k] = v;
     }
     if (Object.keys(flags).length > 64) return bad('feature_flags_invalid');
-    for (const k of REMOVED_FLAGS) flags[k] = false;
-    value = flags;
+    // Partial merge: the panel toggles ONE flag per PUT, so replacing
+    // the stored document wiped every other stored flag (a stored
+    // auctions=false silently came back on). Merge over stored,
+    // keeping only valid boolean entries.
+    const storedFlags = await getControl(ctx.db, ctx.country, key);
+    const merged: Record<string, boolean> = {};
+    if (isPlainObj(storedFlags)) {
+      for (const [k, v] of Object.entries(storedFlags)) {
+        if (/^[a-z0-9_]{1,60}$/.test(k) && typeof v === 'boolean') merged[k] = v;
+      }
+    }
+    Object.assign(merged, flags);
+    for (const k of REMOVED_FLAGS) merged[k] = false;
+    value = merged;
   } else if (key === 'ai_config') {
     const raw: unknown = body.config ?? body.value ?? body;
     if (!isPlainObj(raw)) return bad('ai_config_invalid');
@@ -1573,6 +1586,15 @@ async function configPut(
     const raw: unknown = body.value ?? body;
     const clean = normalizeBannerControl(raw);
     if (!clean) return bad('banner_invalid');
+    value = clean;
+  } else if (SITE_CONTROL_KEYS.includes(key)) {
+    // Per-key schema (legacy Smoke15-C): the generic path stored ANY
+    // shape, so a typo'd field saved "successfully" and did nothing.
+    // Normalized document is what stores; readers apply it
+    // (site-controls.mjs).
+    const raw: unknown = body.value ?? body;
+    const clean = validateSiteControl(key, raw);
+    if (!clean) return bad(`${key}_invalid`);
     value = clean;
   }
   if (JSON.stringify(value).length > 16_384) return bad('value_too_large');
@@ -5494,6 +5516,13 @@ async function handlePhase5AdminRouteInner(
   if (parts[0] === 'controls' && parts.length === 2) {
     const key = parts[1]!;
     if (!/^[a-z0-9_-]{1,80}$/.test(key)) return bad('key_invalid');
+    // Allowlist: an unknown key used to store an arbitrary
+    // admin_controls row no reader would ever consume (legacy 404).
+    if (![...SITE_CONTROL_KEYS, 'banner', 'site_banner', 'theme',
+      'feature_flags', 'ai_config', 'economy_config',
+      'referrals_config'].includes(key)) {
+      return errorJson(404, 'control_unknown', 'control_unknown');
+    }
     if (method === 'GET') return configGet(ctx, env, key);
     if (method === 'PUT') {
       const body = await readBody(request);
