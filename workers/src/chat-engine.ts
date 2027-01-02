@@ -856,6 +856,26 @@ async function blockedBetween(
   return row !== null && row !== undefined;
 }
 
+/** Post-772 audit: a user block was enforced on send + call only, so
+ *  the blocked pair still exchanged live contact signals -- reactions,
+ *  edits, typing, presence, read/delivered receipts. One gate for the
+ *  conversation peer, shared by the engine and the DO. Fail closed on
+ *  any matching row, exactly like blockedBetween. */
+export async function blockedWithPeer(
+  db: D1Database, country: string, conversationId: string,
+  actorId: string,
+): Promise<boolean> {
+  const row = await db.prepare(
+    'SELECT 1 AS x FROM conversation_participants p ' +
+    'JOIN blocks b ON b.country_code = ? AND ' +
+    '((b.blocker_id = ? AND b.blocked_id = p.user_id) OR ' +
+    '(b.blocker_id = p.user_id AND b.blocked_id = ?)) ' +
+    'WHERE p.conversation_id = ? AND p.user_id <> ? LIMIT 1',
+  ).bind(country, actorId, actorId, conversationId, actorId)
+    .first<{ x: number }>();
+  return row !== null && row !== undefined;
+}
+
 export interface CreateConvoSpec {
   otherId: string;
   listingId: string | null;
@@ -1308,9 +1328,12 @@ async function syncMessagesImpl(
     }
   }
 
-  // Seen receipts honour the other side's privacy toggle.
-  let otherRead = other?.last_read_seq ?? 0;
-  if (other) {
+  // Seen receipts honour the other side's privacy toggle -- and a
+  // block either way silences delivered/read/typing signals too.
+  const pairBlocked = other !== undefined && await blockedBetween(
+    ctx.db, ctx.country, ctx.actorId, other.user_id);
+  let otherRead = pairBlocked ? 0 : (other?.last_read_seq ?? 0);
+  if (other && !pairBlocked) {
     const privacy = await ctx.db.prepare(
       'SELECT read_receipts_enabled FROM users WHERE id = ?',
     ).bind(other.user_id).first<{ read_receipts_enabled: number }>();
@@ -1335,7 +1358,7 @@ async function syncMessagesImpl(
       r.sender_id === ctx.actorId
         ? (() => {
           const s: unknown = messageStatus(
-            r.seq, other?.last_delivered_seq ?? 0, otherRead);
+            r.seq, pairBlocked ? 0 : (other?.last_delivered_seq ?? 0), otherRead);
           return s === 'seen' || s === 'delivered' ? s : 'sent';
         })()
         : null,
@@ -1344,13 +1367,15 @@ async function syncMessagesImpl(
     last_seq: loaded.convo.last_seq,
     my_delivered_seq: me.last_delivered_seq,
     my_read_seq: me.last_read_seq,
-    other_delivered_seq: other?.last_delivered_seq ?? 0,
+    other_delivered_seq: pairBlocked ? 0 : (other?.last_delivered_seq ?? 0),
     other_read_seq: otherRead,
     unread_count: Math.max(0, loaded.convo.last_seq - me.last_read_seq),
     typing_user_ids: [...new Set((Array.isArray(typingUserIds)
       ? typingUserIds : [])
       .filter((u): u is string => cleanId(u) !== null
-        && u !== ctx.actorId))].slice(0, 100),
+        && u !== ctx.actorId
+        && !(pairBlocked && other !== undefined
+          && u === other.user_id)))].slice(0, 100),
     has_more: input.beforeSeq !== null ? rows.length === limit : plan.hasMore,
     sync: plan,
   });
@@ -1403,9 +1428,13 @@ async function advanceReceiptsImpl(
   ).bind(ctx.actorId).first<{ read_receipts_enabled: number }>();
   const shownRead = privacy && (!isPlainObj(privacy)
     || privacy.read_receipts_enabled !== 1) ? 0 : read;
+  // Own watermarks still advance (inbox clears) but a blocked pair
+  // hears no delivered/read signal.
+  const pairBlocked = await blockedWithPeer(
+    ctx.db, ctx.country, ctx.conversationId, ctx.actorId);
   return ok(
     { delivered_seq: delivered, read_seq: read, last_seq: last },
-    [{
+    pairBlocked ? [] : [{
       to: 'others',
       event: {
         type: 'receipts', conversation_id: ctx.conversationId,
@@ -1449,6 +1478,10 @@ async function editMessageImpl(
   if ('error' in loaded) return loaded.error;
   const { row } = loaded;
   if (row.sender_id !== ctx.actorId) return err(403, 'not_message_sender');
+  if (await blockedWithPeer(
+    ctx.db, ctx.country, ctx.conversationId, ctx.actorId)) {
+    return err(403, 'messaging_unavailable');
+  }
   if (row.deleted_for_all_at !== null) return err(409, 'message_deleted');
   if (row.kind !== 'text') return err(422, 'message_not_editable');
   const canEdit: unknown = canEditMessage(row.created_at, ctx.now);
@@ -1544,7 +1577,9 @@ async function deleteMessageForAllImpl(
       }
     } catch { /* tombstone already landed; byte cleanup is best-effort */ }
   }
-  return ok({ deleted: true }, [{
+  const pairBlocked = await blockedWithPeer(
+    ctx.db, ctx.country, ctx.conversationId, ctx.actorId);
+  return ok({ deleted: true }, pairBlocked ? [] : [{
     to: 'all',
     event: {
       type: 'message_deleted', conversation_id: ctx.conversationId,
@@ -1568,6 +1603,11 @@ async function reactToMessageImpl(
   const loaded = await loadOwnMessage(ctx, messageId);
   if ('error' in loaded) return loaded.error;
   if (loaded.row.deleted_for_all_at !== null) return err(409, 'message_deleted');
+  const pairBlocked = await blockedWithPeer(
+    ctx.db, ctx.country, ctx.conversationId, ctx.actorId);
+  if (pairBlocked && emoji !== null) {
+    return err(403, 'messaging_unavailable');
+  }
   if (emoji === null) {
     await ctx.db.prepare(
       'DELETE FROM message_reactions WHERE message_id = ? AND user_id = ?',
@@ -1586,7 +1626,8 @@ async function reactToMessageImpl(
     return internalError();
   }
   const results = reactionsSafe(rawResults.results);
-  return ok({ message_id: messageId, reactions: results }, [{
+  return ok({ message_id: messageId, reactions: results },
+    pairBlocked ? [] : [{
     to: 'all',
     event: {
       type: 'reaction', conversation_id: ctx.conversationId,
