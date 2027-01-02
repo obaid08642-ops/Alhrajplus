@@ -454,6 +454,36 @@ const badOp = (code: string): EngineResult => ({
   status: 400, body: { detail: code, code }, events: [],
 });
 
+/** Presence broadcasts (online on connect, offline+last_seen on
+ *  disconnect) must honor BOTH privacy switches the clients expose:
+ *  online_visible=0 and presence_visibility='nobody'. The connect
+ *  path checked only online_visible and the disconnect path checked
+ *  neither, so a hidden user still leaked exact last-seen to the
+ *  conversation peer on every socket close (post-771 audit). The
+ *  peer is a conversation contact, so 'contacts' still passes.
+ *  Pre-0035 DBs (no online_visible column) fall back to the
+ *  presence_visibility column alone; a read failure fails open to
+ *  the old behaviour rather than stranding presence forever. */
+export async function presenceBroadcastAllowed(
+  db: D1Database, userId: string,
+): Promise<boolean> {
+  try {
+    const row = await db.prepare(
+      'SELECT online_visible AS ov, presence_visibility AS pv ' +
+      'FROM users WHERE id = ?',
+    ).bind(userId).first<{ ov: number; pv: string }>();
+    if (!row) return true;
+    return row.ov !== 0 && row.pv !== 'nobody';
+  } catch {
+    try {
+      const row = await db.prepare(
+        'SELECT presence_visibility AS pv FROM users WHERE id = ?',
+      ).bind(userId).first<{ pv: string }>();
+      return !row || row.pv !== 'nobody';
+    } catch { return true; }
+  }
+}
+
 export class ChatDO extends SerializedRoom {
   private typing = new Map<string, number>();
   // Last meta persisted by THIS instance: storage.put on every
@@ -536,7 +566,7 @@ export class ChatDO extends SerializedRoom {
       if (upgraded.status === 101) {
         ctx.now = Date.now();
         await this.heartbeat(ctx);
-        if (await this.privacyFlag(ctx, 'online_visible')) this.broadcast([{
+        if (await presenceBroadcastAllowed(ctx.db, base.actorId)) this.broadcast([{
           to: 'others',
           event: {
             type: 'presence', conversation_id: conversationId,
@@ -1008,27 +1038,30 @@ export class ChatDO extends SerializedRoom {
     } catch { /* socket gone; ack is best-effort, state is in D1 */ }
   }
 
-  private dropSocket(ws: WebSocket): void {
+  private async dropSocket(ws: WebSocket): Promise<void> {
     let actorId = cleanId(this.sockets.get(ws));
-    if (!actorId) {
-      try {
-        const tags = (this.state as { getTags?: (s: WebSocket) => string[] })
-          .getTags?.(ws);
-        actorId = cleanId(Array.isArray(tags) ? tags[0] : null);
-      } catch { actorId = null; }
-    }
+    let tags: string[] | null = null;
+    try {
+      const got = (this.state as { getTags?: (s: WebSocket) => string[] })
+        .getTags?.(ws);
+      tags = Array.isArray(got) ? got : null;
+    } catch { tags = null; }
+    if (!actorId) actorId = cleanId(tags?.[0] ?? null);
     this.unregisterSocket(ws);
     // Last socket for the actor gone: typing state must not linger,
-    // and the peer hears offline now instead of after the TTL.
+    // and the peer hears offline now instead of after the TTL --
+    // unless the actor hid presence, in which case neither the
+    // offline flag nor the exact last-seen may leak (post-771).
     if (actorId
       && !this.allSockets().some((entry) => entry.userId === actorId)) {
       this.typing.delete(actorId);
-      let conversationId = '';
-      try {
-        const tags = (this.state as { getTags?: (s: WebSocket) => string[] })
-          .getTags?.(ws);
-        conversationId = cleanId(Array.isArray(tags) ? tags[2] : null) ?? '';
-      } catch { conversationId = ''; }
+      const conversationId = cleanId(tags?.[2] ?? null) ?? '';
+      const country = typeof tags?.[1] === 'string'
+        && /^[A-Za-z]{2}$/.test(tags[1])
+        ? tags[1].toUpperCase() : '';
+      const db = isSupportedCountry(country)
+        ? dbForCountry(this.env, country) : null;
+      if (db && !(await presenceBroadcastAllowed(db, actorId))) return;
       this.broadcast([{
         to: 'others',
         event: {
@@ -1041,10 +1074,10 @@ export class ChatDO extends SerializedRoom {
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {
-    this.dropSocket(ws);
+    await this.dropSocket(ws);
   }
   async webSocketError(ws: WebSocket): Promise<void> {
-    this.dropSocket(ws);
+    await this.dropSocket(ws);
   }
 }
 
