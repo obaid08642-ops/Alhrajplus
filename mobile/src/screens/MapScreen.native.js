@@ -558,7 +558,7 @@ const makeStyles = (palette) => StyleSheet.create({
     shadowColor: palette.brandBlack, shadowOpacity: 0.18,
     shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 6,
   },
-  searchInput: { flex: 1, fontSize: 15, color: palette.text, textAlign: "auto", paddingVertical: 0 },
+  searchInput: { flex: 1, fontSize: 16, color: palette.text, textAlign: "auto", paddingVertical: 0 },
   clearBtn: {
     width: 44, height: 44, borderRadius: 999, alignItems: "center",
     justifyContent: "center", backgroundColor: palette.surfaceElevated,
@@ -590,7 +590,7 @@ const makeStyles = (palette) => StyleSheet.create({
     shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 4,
   },
   chipActive: { backgroundColor: palette.brandBlack, borderColor: palette.brandBlack },
-  chipText: { fontSize: 13, color: palette.text, fontWeight: "700" },
+  chipText: { fontSize: 14, color: palette.text, fontWeight: "700" },
   chipTextActive: { color: palette.onMedia },
   filtersSheet: {
     position: "absolute", top: 132, start: 12, end: 12, gap: 10,
@@ -602,20 +602,20 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   filtersHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   filtersScroll: { flexShrink: 1 },
-  filtersTitle: { fontSize: 15, fontWeight: "900", color: palette.text },
+  filtersTitle: { fontSize: 16, fontWeight: "900", color: palette.text },
   clearFiltersBtn: { minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
-  clearFiltersText: { fontSize: 13, fontWeight: "700", color: palette.primaryText },
+  clearFiltersText: { fontSize: 14, fontWeight: "700", color: palette.primaryText },
   priceRow: { flexDirection: "row", gap: 8 },
   priceInput: {
     flex: 1, backgroundColor: palette.surfaceElevated, borderWidth: 1,
     borderColor: palette.border, borderRadius: 16, paddingHorizontal: 14,
-    minHeight: 48, fontSize: 15, color: palette.text, textAlign: "auto",
+    minHeight: 48, fontSize: 16, color: palette.text, textAlign: "auto",
   },
   applyBtn: {
     minHeight: 52, borderRadius: 999, alignItems: "center",
     justifyContent: "center", backgroundColor: palette.primary,
   },
-  applyText: { color: palette.onPrimary, fontSize: 15, fontWeight: "900" },
+  applyText: { color: palette.onPrimary, fontSize: 16, fontWeight: "900" },
   locateBtn: {
     position: "absolute", end: 12, bottom: 132, width: 52, height: 52,
     borderRadius: 999, alignItems: "center", justifyContent: "center",
@@ -647,14 +647,14 @@ const makeStyles = (palette) => StyleSheet.create({
     backgroundColor: palette.danger, flexDirection: "row",
     alignItems: "center", gap: 10,
   },
-  errorText: { color: palette.onDanger, fontSize: 13, fontWeight: "700" },
-  errorRetry: { color: palette.onDanger, fontSize: 13, fontWeight: "900", textDecorationLine: "underline" },
+  errorText: { color: palette.onDanger, fontSize: 14, fontWeight: "700" },
+  errorRetry: { color: palette.onDanger, fontSize: 14, fontWeight: "900", textDecorationLine: "underline" },
   empty: {
     position: "absolute", top: 132, alignSelf: "center", maxWidth: "92%",
     paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999,
     backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border,
   },
-  emptyText: { color: palette.text, fontSize: 13, fontWeight: "700", textAlign: "center" },
+  emptyText: { color: palette.text, fontSize: 14, fontWeight: "700", textAlign: "center" },
   cardStrip: { position: "absolute", start: 0, end: 0, bottom: 12 },
   cardStripContent: { paddingHorizontal: 12, gap: 10 },
   card: {
@@ -677,6 +677,6 @@ const makeStyles = (palette) => StyleSheet.create({
     backgroundColor: palette.warningBg, color: palette.warning,
   },
   cardTitle: { fontSize: 14, fontWeight: "700", color: palette.text, textAlign: "auto" },
-  cardPrice: { fontSize: 15, fontWeight: "900", color: palette.primaryText, textAlign: "auto" },
+  cardPrice: { fontSize: 16, fontWeight: "900", color: palette.primaryText, textAlign: "auto" },
   cardMeta: { fontSize: 12, color: palette.textMuted, textAlign: "auto" },
 });

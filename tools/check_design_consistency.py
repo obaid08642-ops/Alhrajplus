@@ -52,16 +52,16 @@ BASELINES = {
     # silently revert while the counts stay low.
     "web_text_offscale": 24,          # text-3xl+ display sizes
     "web_rounded_offtoken": 0,        # arbitrary rounded-[Npx] off-set
-    "web_font_black": 196,            # was 337; small text -> bold
+    "web_font_black": 194,            # was 337; small text -> bold
     "web_lucide_direct_files": 69,    # was 116; 47 files via ui/Icon
-    "web_glow_shadow": 7,             # shadow-[var(--primary|accent)]
+    "web_glow_shadow": 0,             # shadow-[var(--primary|accent)]
     "web_bg_black_overlay": 0,        # bg-black/50|60 vs --overlay
     "web_emoji_code": 25,             # outside i18n dictionaries
-    "mob_fontsize_offscale": 46,      # not 12/14/16/20/26 (hero >26 ok; owner scale 2027-01-01)
+    "mob_fontsize_offscale": 40,      # not 12/14/16/20/26 (hero >26 ok; owner scale 2027-01-01)
     "mob_radius_offtoken": 115,       # not 12/16/20/22/24/28/32/999
     "mob_icon_offscale": 36,         # not 16/18/20/22/26/30/32/36/40/44/48
-    "mob_weight_800_900": 325,  # was 563; <=15px -> 700 (-1 guard fix)
-    "mob_touchable_opacity": 725,  # -9 guard fix: new surfaces on Pressable
+    "mob_weight_800_900": 312,  # was 563; <=15px -> 700 (-1 guard fix)
+    "mob_touchable_opacity": 717,  # -9 guard fix: new surfaces on Pressable
     "mob_lucide_direct_files": 59,
 }
 

@@ -1011,7 +1011,6 @@ export default function VoiceCallModal(props) {
                         <CallControl label={tr("المحادثة")} onClick={() => setMinimized(true)} tone="neutral" disabled={status === "failed" || status === "ended"}><MessageCircle className="w-6 h-6" /></CallControl>
                         <CallControl label={tr("إنهاء")} onClick={() => cleanup(true)} tone="end"><PhoneOff className="w-6 h-6" /></CallControl>
                     </div>
-                    <button type="button" onClick={() => setMinimized(true)} disabled={status === "failed" || status === "ended"} className="mt-7 inline-flex min-h-[48px] items-center gap-2 px-3 text-sm text-[var(--on-media-accent)] disabled:opacity-40"><MessageCircle className="w-4 h-4" />{tr("العودة إلى المحادثة")}</button>
                 </>}
             </div>
         </div>

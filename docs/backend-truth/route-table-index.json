@@ -3,7 +3,7 @@
  "source_of_truth": "Cloudflare Workers + D1 (workers/src, workers/migrations)",
  "counts": {
   "routes": 634,
-  "tables": 181,
+  "tables": 180,
   "orphans": 0
  },
  "routes": [
@@ -7188,13 +7188,6 @@
    "owner": "listings",
    "retention": "content",
    "created_in": "0059_s14_arabic_search.sql"
-  },
-  {
-   "table": "listings_fts_kw",
-   "item": "U-037",
-   "owner": "listings",
-   "retention": "content",
-   "created_in": "0034_search_blob_keywords.sql"
   },
   {
    "table": "listings_fts_vocab",

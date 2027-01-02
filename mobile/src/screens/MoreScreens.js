@@ -5,7 +5,8 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { showFeedback } from "../feedbackStore";
 import { SUPPORT_EMAIL, CONTACT_EMAIL } from "../siteConfig";
-import { View, Text, FlatList, TouchableOpacity, Pressable, StyleSheet, ScrollView, ActivityIndicator, TextInput, Linking, Share } from "react-native";
+import { View, Text, FlatList, Pressable, StyleSheet, ScrollView, ActivityIndicator, TextInput, Linking, Share } from "react-native";
+import { PressableScale } from "../components/ui/motion";
 import api, { formatApiError } from "../api";
 import { theme, shadow, state as stateTokens } from "../theme";
 import { useI18n, stripStatusEmoji } from "../I18nContext";
@@ -125,10 +126,10 @@ export function CategoriesScreen({
   // categories called one more hook than the loading render and React
   // threw "Rendered more hooks than during the previous render",
   // replacing the whole app with the root ErrorBoundary (flow 02).
-  const renderCat = useCallback(({ item: rawItem }) => { const item = recOf(rawItem); const catName = textOf(item.name || item.name_ar, 120); const subCount = countOf(arrOf(item.subcategories).length); return <TouchableOpacity accessibilityRole="button" accessibilityLabel={catName || t("التصنيف")} onPress={() => { if (idOf(item.key)) goNav(navigation, "CategoryListings", { categoryKey: idOf(item.key), name: catName }); }} style={s.catCard} testID={`mobile-cat-${idOf(item.key)}`}>
+  const renderCat = useCallback(({ item: rawItem }) => { const item = recOf(rawItem); const catName = textOf(item.name || item.name_ar, 120); const subCount = countOf(arrOf(item.subcategories).length); return <PressableScale accessibilityRole="button" accessibilityLabel={catName || t("التصنيف")} onPress={() => { if (idOf(item.key)) goNav(navigation, "CategoryListings", { categoryKey: idOf(item.key), name: catName }); }} style={s.catCard} testID={`mobile-cat-${idOf(item.key)}`}>
             <Text style={s.catName}>{catName}</Text>
             {subCount > 0 && <Text style={s.catSubs}>{subCount} {t("تصنيف فرعي")}</Text>}
-        </TouchableOpacity>; }, [navigation, t]);
+        </PressableScale>; }, [navigation, t]);
   if (loading) return <View testID="categories-screen" style={{ flex: 1, backgroundColor: palette.bg }}><SkeletonCategoryGrid count={10} /></View>;
   if (!cats.length) return <View style={s.center} testID="categories-screen"><Text style={s.muted}>{t("لا توجد تصنيفات")}</Text></View>;
   return <View testID="categories-screen" style={{ flex: 1, backgroundColor: palette.bg }}><FlatList data={cats} keyExtractor={c => idOf(recOf(c).key)} numColumns={2} contentContainerStyle={{
@@ -343,15 +344,15 @@ export function NotificationsScreen({
   };
   if (!user) return (<View testID="notifications-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 16, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-    <TouchableOpacity testID="notifications-guest-login-btn" onPress={() => goNav(navigation, "Login", { returnTo: "Notifications" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
+    <PressableScale testID="notifications-guest-login-btn" onPress={() => goNav(navigation, "Login", { returnTo: "Notifications" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
       <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
-    </TouchableOpacity>
+    </PressableScale>
   </View>);
   const markAll = () => onceAsync("notif-mark-all", async () => { try { await api.post("/notifications/read-all"); setItems(xs => rowsOf(xs).map(n => ({ ...n, read: true }))); } catch (e) { setError(t("تعذر تحديث الإشعارات")); } });
   if (loading) return <View style={s.center} testID="notifications-screen"><ActivityIndicator color={palette.primary} /></View>;
   return <View testID="notifications-screen" style={{ flex: 1, backgroundColor: palette.bg }}>
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 }}><Text style={s.pageTitle}>{t("الإشعارات")}</Text>{items.some(n => !recOf(n).read) && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تعليم الكل كمقروء")} onPress={markAll} style={{ flexDirection: "row", gap: 5, alignItems: "center", padding: 8 }}><CheckCheck size={20} color={palette.primary} /><Text style={{ color: palette.primaryText, fontWeight: "700" }}>{t("تعليم الكل كمقروء")}</Text></TouchableOpacity>}</View>
-            {error ? <View accessibilityLiveRegion="polite" style={{ marginHorizontal: 12, marginBottom: 10, padding: 10, borderRadius: 10, backgroundColor: palette.dangerBg, flexDirection: "row", justifyContent: "space-between", gap: 10 }}><Text style={{ color: palette.danger, flex: 1 }}>{error}</Text><TouchableOpacity onPress={load}><Text style={{ color: palette.danger, fontWeight: "700" }}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : null}
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 }}><Text style={s.pageTitle}>{t("الإشعارات")}</Text>{items.some(n => !recOf(n).read) && <PressableScale accessibilityRole="button" accessibilityLabel={t("تعليم الكل كمقروء")} onPress={markAll} style={{ flexDirection: "row", gap: 5, alignItems: "center", padding: 8 }}><CheckCheck size={20} color={palette.primary} /><Text style={{ color: palette.primaryText, fontWeight: "700" }}>{t("تعليم الكل كمقروء")}</Text></PressableScale>}</View>
+            {error ? <View accessibilityLiveRegion="polite" style={{ marginHorizontal: 12, marginBottom: 10, padding: 10, borderRadius: 10, backgroundColor: palette.dangerBg, flexDirection: "row", justifyContent: "space-between", gap: 10 }}><Text style={{ color: palette.danger, flex: 1 }}>{error}</Text><PressableScale onPress={load}><Text style={{ color: palette.danger, fontWeight: "700" }}>{t("إعادة المحاولة")}</Text></PressableScale></View> : null}
             <FlatList
               data={items}
               keyExtractor={(n) => idOf(recOf(n).id)}
@@ -359,7 +360,7 @@ export function NotificationsScreen({
               contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 130 }}
               renderItem={({ item }) => {
                 const { Icon, tint } = iconFor(textOf(recOf(item).type, 40));
-                return <TouchableOpacity accessibilityRole="button" accessibilityLabel={textOf(item.title, 200) || t("الإشعارات")} accessibilityState={{ selected: !item.read }} onPress={() => open(item)} style={[s.notifCard, !item.read && s.notifCardUnread]} testID={`notif-${idOf(item.id)}`}>
+                return <PressableScale accessibilityRole="button" accessibilityLabel={textOf(item.title, 200) || t("الإشعارات")} accessibilityState={{ selected: !item.read }} onPress={() => open(item)} style={[s.notifCard, !item.read && s.notifCardUnread]} testID={`notif-${idOf(item.id)}`}>
                   <View style={[s.notifIconWrap, { backgroundColor: `${tint}22` }]}>
                     <Icon size={22} color={tint} strokeWidth={2.2} />
                   </View>
@@ -369,9 +370,9 @@ export function NotificationsScreen({
                     {dateTextOf(item.created_at) ? <Text style={s.notifTime}>{dateTextOf(item.created_at)}</Text> : null}
                   </View>
                   {!item.read && <View style={s.notifDot} />}
-                </TouchableOpacity>;
+                </PressableScale>;
               }}
-              ListFooterComponent={nextCursor ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("عرض إشعارات أقدم")} accessibilityState={{ disabled: loadingMore, busy: loadingMore }} disabled={loadingMore} onPress={loadMore} testID="notifications-load-more" style={{ alignSelf: "center", paddingHorizontal: 22, paddingVertical: 12, borderRadius: 999, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface, marginTop: 8 }}><Text style={{ color: palette.text, fontWeight: "800" }}>{loadingMore ? t("جاري التحميل...") : t("عرض إشعارات أقدم")}</Text></TouchableOpacity> : null}
+              ListFooterComponent={nextCursor ? <PressableScale accessibilityRole="button" accessibilityLabel={t("عرض إشعارات أقدم")} accessibilityState={{ disabled: loadingMore, busy: loadingMore }} disabled={loadingMore} onPress={loadMore} testID="notifications-load-more" style={{ alignSelf: "center", paddingHorizontal: 22, paddingVertical: 12, borderRadius: 999, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface, marginTop: 8 }}><Text style={{ color: palette.text, fontWeight: "800" }}>{loadingMore ? t("جاري التحميل...") : t("عرض إشعارات أقدم")}</Text></PressableScale> : null}
               ListEmptyComponent={<View style={{ padding: 60, alignItems: "center" }}>
                 <Bell size={48} color={palette.textMuted || palette.text} />
                 <Text style={[s.muted, { marginTop: 12 }]}>{t("لا توجد إشعارات")}</Text>
@@ -415,45 +416,45 @@ export function SettingsScreen({
             <Text style={s.pageTitle}>{t("الإعدادات")}</Text>
             <View style={s.menu}>
                 <View style={s.menuSection} testID="settings-section-appearance" accessibilityRole="header"><Text style={s.menuSectionLabel}>{t("المظهر واللغة والدولة")}</Text></View>
-                <TouchableOpacity style={s.menuItem} onPress={toggleDark} testID="settings-dark-toggle">
+                <PressableScale style={s.menuItem} onPress={toggleDark} testID="settings-dark-toggle">
                     {isDark ? <Moon size={20} color={palette.primary} /> : <Sun size={20} color={palette.primary} />}<Text style={s.menuLabel}>{t("الوضع الداكن")}: {isDark ? t("مفعل") : t("معطل")}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={[s.menuItem, themeMode === "system" && s.menuItemActive]} onPress={() => setThemeMode("system")} testID="settings-system-theme">
+                </PressableScale>
+                <PressableScale style={[s.menuItem, themeMode === "system" && s.menuItemActive]} onPress={() => setThemeMode("system")} testID="settings-system-theme">
                     <Settings size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("تلقائي حسب إعدادات الجهاز")}{themeMode === "system" ? ` — ${t("مفعل")}` : ""}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={s.menuItem} onPress={() => setLangOpen(true)} testID="mobile-lang-switcher">
+                </PressableScale>
+                <PressableScale style={s.menuItem} onPress={() => setLangOpen(true)} testID="mobile-lang-switcher">
                     <Globe size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("اللغة")}: {labelOf(LANG_LABELS, lang, t("اللغة"))}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={s.menuItem} onPress={() => setCountryOpen(true)} testID="mobile-country-switcher-settings">
+                </PressableScale>
+                <PressableScale style={s.menuItem} onPress={() => setCountryOpen(true)} testID="mobile-country-switcher-settings">
                     <Flag size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("دولة التصفح")}: {textOf(country.flag, 8)} {textOf(country.name_ar || country.name, 80) || t("غير محددة")}</Text>
-                </TouchableOpacity>
+                </PressableScale>
                 <View style={s.menuSection} testID="settings-section-activity" accessibilityRole="header"><Text style={s.menuSectionLabel}>{t("نشاطي")}</Text></View>
-                {!user && <TouchableOpacity style={s.menuItem} accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goNav(navigation, "Login", { returnTo: "Settings" })} testID="settings-guest-login"><User size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("تسجيل الدخول")}</Text></TouchableOpacity>}
-                {!user && <TouchableOpacity style={s.menuItem} accessibilityRole="button" accessibilityLabel={t("حساب جديد")} onPress={() => goNav(navigation, "Register")} testID="settings-guest-register"><User size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("حساب جديد")}</Text></TouchableOpacity>}
-                {user && <TouchableOpacity style={s.menuItem} accessibilityRole="button" accessibilityLabel={t("إعلاناتي")} onPress={() => goNav(navigation, "MyListings")} testID="settings-my-listings"><FileText size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("إعلاناتي")}</Text></TouchableOpacity>}
-                {user && <TouchableOpacity style={s.menuItem} accessibilityRole="button" accessibilityLabel={t("المفضلة")} onPress={() => goNav(navigation, "Favorites")} testID="settings-favorites"><Sparkles size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("المفضلة")}</Text></TouchableOpacity>}
-                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "SavedSearches")}>
+                {!user && <PressableScale style={s.menuItem} accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => goNav(navigation, "Login", { returnTo: "Settings" })} testID="settings-guest-login"><User size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("تسجيل الدخول")}</Text></PressableScale>}
+                {!user && <PressableScale style={s.menuItem} accessibilityRole="button" accessibilityLabel={t("حساب جديد")} onPress={() => goNav(navigation, "Register")} testID="settings-guest-register"><User size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("حساب جديد")}</Text></PressableScale>}
+                {user && <PressableScale style={s.menuItem} accessibilityRole="button" accessibilityLabel={t("إعلاناتي")} onPress={() => goNav(navigation, "MyListings")} testID="settings-my-listings"><FileText size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("إعلاناتي")}</Text></PressableScale>}
+                {user && <PressableScale style={s.menuItem} accessibilityRole="button" accessibilityLabel={t("المفضلة")} onPress={() => goNav(navigation, "Favorites")} testID="settings-favorites"><Sparkles size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("المفضلة")}</Text></PressableScale>}
+                {user && <PressableScale style={s.menuItem} onPress={() => goNav(navigation, "SavedSearches")}>
                     <Search size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("الأبحاث المحفوظة")}</Text>
-                </TouchableOpacity>}
-                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "Following")}>
+                </PressableScale>}
+                {user && <PressableScale style={s.menuItem} onPress={() => goNav(navigation, "Following")}>
                     <Users size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("متابعاتي")}</Text>
-                </TouchableOpacity>}
+                </PressableScale>}
                 <View style={s.menuSection} testID="settings-section-account" accessibilityRole="header"><Text style={s.menuSectionLabel}>{t("الحساب والخصوصية والأمان")}</Text></View>
-                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "AccountSettings")} testID="mobile-account-settings"><User size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("إعدادات الحساب")}</Text></TouchableOpacity>}
-                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "MfaSecurity")} testID="mobile-mfa-settings"><ShieldCheck size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("التحقق بخطوتين")}</Text></TouchableOpacity>}
-                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "Sessions")} testID="mobile-sessions-settings"><ShieldCheck size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("جلسات تسجيل الدخول")}</Text></TouchableOpacity>}
-                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "PriceAlerts")} testID="mobile-price-alerts-settings"><Bell size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("تنبيهات الأسعار")}</Text></TouchableOpacity>}
-                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "MyCars")} testID="mobile-my-cars"><Car size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("ملف سيارتي")}</Text></TouchableOpacity>}
-                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StorefrontSettings")} testID="mobile-storefront-settings"><Settings size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("إعدادات واجهة المتجر")}</Text></TouchableOpacity>}
-                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "CallHistory")} testID="mobile-call-history-settings"><Phone size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("سجل المكالمات الصوتية")}</Text></TouchableOpacity>}
+                {user && <PressableScale style={s.menuItem} onPress={() => goNav(navigation, "AccountSettings")} testID="mobile-account-settings"><User size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("إعدادات الحساب")}</Text></PressableScale>}
+                {user && <PressableScale style={s.menuItem} onPress={() => goNav(navigation, "MfaSecurity")} testID="mobile-mfa-settings"><ShieldCheck size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("التحقق بخطوتين")}</Text></PressableScale>}
+                {user && <PressableScale style={s.menuItem} onPress={() => goNav(navigation, "Sessions")} testID="mobile-sessions-settings"><ShieldCheck size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("جلسات تسجيل الدخول")}</Text></PressableScale>}
+                {user && <PressableScale style={s.menuItem} onPress={() => goNav(navigation, "PriceAlerts")} testID="mobile-price-alerts-settings"><Bell size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("تنبيهات الأسعار")}</Text></PressableScale>}
+                {user && <PressableScale style={s.menuItem} onPress={() => goNav(navigation, "MyCars")} testID="mobile-my-cars"><Car size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("ملف سيارتي")}</Text></PressableScale>}
+                {user && <PressableScale style={s.menuItem} onPress={() => goNav(navigation, "StorefrontSettings")} testID="mobile-storefront-settings"><Settings size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("إعدادات واجهة المتجر")}</Text></PressableScale>}
+                {user && <PressableScale style={s.menuItem} onPress={() => goNav(navigation, "CallHistory")} testID="mobile-call-history-settings"><Phone size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("سجل المكالمات الصوتية")}</Text></PressableScale>}
                 <View style={s.menuSection} testID="settings-section-notifications" accessibilityRole="header"><Text style={s.menuSectionLabel}>{t("الإشعارات")}</Text></View>
-                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "NotifSettings")}>
+                {user && <PressableScale style={s.menuItem} onPress={() => goNav(navigation, "NotifSettings")}>
                     <Bell size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("إعدادات الإشعارات")}</Text>
-                </TouchableOpacity>}
-                {user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "Notifications")}>
+                </PressableScale>}
+                {user && <PressableScale style={s.menuItem} onPress={() => goNav(navigation, "Notifications")}>
                     <Bell size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("الإشعارات")}</Text>
-                </TouchableOpacity>}
-                {user && !user.email_verified && <TouchableOpacity style={s.menuItem} testID="mobile-resend-verification" onPress={() => onceAsync("resend-verification", async () => {
+                </PressableScale>}
+                {user && !user.email_verified && <PressableScale style={s.menuItem} testID="mobile-resend-verification" onPress={() => onceAsync("resend-verification", async () => {
                     try {
                       const res = await api.post("/auth/resend-verification", { email: textOf(user.email, 254).trim() });
                       const data = recOf(recOf(res).data);
@@ -464,43 +465,43 @@ export function SettingsScreen({
                     catch (e) { showFeedback(t("إعادة إرسال بريد التحقق"), formatApiError(e)); }
                 })}>
                     <Bell size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("إعادة إرسال بريد التحقق")}</Text>
-                </TouchableOpacity>}
-                {user && <TouchableOpacity style={s.menuItem} onPress={requestAccountDeletion} testID="mobile-delete-account">
+                </PressableScale>}
+                {user && <PressableScale style={s.menuItem} onPress={requestAccountDeletion} testID="mobile-delete-account">
                     <Trash2 size={20} color={palette.danger} /><Text style={[s.menuLabel, { color: palette.danger }]}>{t("طلب حذف الحساب")}</Text>
-                </TouchableOpacity>}
-                {user && <TouchableOpacity style={s.menuItem} accessibilityRole="button" accessibilityLabel={t("تسجيل الخروج")} onPress={async () => { await logout(); goNav(navigation, "Main"); }} testID="settings-logout"><LogOut size={20} color={palette.danger} /><Text style={[s.menuLabel, { color: palette.danger }]}>{t("تسجيل الخروج")}</Text></TouchableOpacity>}
+                </PressableScale>}
+                {user && <PressableScale style={s.menuItem} accessibilityRole="button" accessibilityLabel={t("تسجيل الخروج")} onPress={async () => { await logout(); goNav(navigation, "Main"); }} testID="settings-logout"><LogOut size={20} color={palette.danger} /><Text style={[s.menuLabel, { color: palette.danger }]}>{t("تسجيل الخروج")}</Text></PressableScale>}
                 <View style={s.menuSection} testID="settings-section-legal" accessibilityRole="header"><Text style={s.menuSectionLabel}>{t("المساعدة والسياسات")}</Text></View>
-                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, user ? "Support" : "StaticPage", user ? undefined : { slug: "contact" })} testID="mobile-support-settings"><HelpCircle size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("الدعم والمساعدة")}</Text></TouchableOpacity>
-                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
+                <PressableScale style={s.menuItem} onPress={() => goNav(navigation, user ? "Support" : "StaticPage", user ? undefined : { slug: "contact" })} testID="mobile-support-settings"><HelpCircle size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("الدعم والمساعدة")}</Text></PressableScale>
+                <PressableScale style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
         key: "safety"
       })} testID="mobile-safety-settings">
                     <ShieldCheck size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("مركز السلامة")}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
+                </PressableScale>
+                <PressableScale style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
         key: "terms"
       })} testID="mobile-terms-settings">
                     <FileText size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("الشروط والأحكام")}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
+                </PressableScale>
+                <PressableScale style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
         key: "privacy"
       })} testID="mobile-privacy-settings">
                     <ShieldCheck size={20} color={palette.primary} /><Text style={s.menuLabel}>{t("سياسة الخصوصية")}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
+                </PressableScale>
+                <PressableScale style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
         key: "refunds"
       })} testID="mobile-refunds-settings">
                     <Text style={s.menuLabel}>{t("سياسة المجانية وعدم الدفع")}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
+                </PressableScale>
+                <PressableScale style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
         key: "about"
       })}>
                     <Text style={s.menuLabel}>{t("عن التطبيق")}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
+                </PressableScale>
+                <PressableScale style={s.menuItem} onPress={() => goNav(navigation, "StaticPage", {
         key: "contact"
       })}>
                     <Text style={s.menuLabel}>{t("تواصل معنا")}</Text>
-                </TouchableOpacity>
+                </PressableScale>
             </View>
             {/* Language/country pickers: the one shared option sheet
                 (search, check on current, backdrop never wraps list). */}
@@ -592,31 +593,31 @@ export function MfaSecurityScreen({ navigation }) {
   };
   if (!user) return (<View testID="mfa-security-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 16, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-    <TouchableOpacity testID="mfa-security-guest-login-btn" onPress={() => goNav(navigation, "Login", { returnTo: "MfaSecurity" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
+    <PressableScale testID="mfa-security-guest-login-btn" onPress={() => goNav(navigation, "Login", { returnTo: "MfaSecurity" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
       <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
-    </TouchableOpacity>
+    </PressableScale>
   </View>);
   return (
     <ScrollView testID="mfa-security-screen" style={[s.wrap, { backgroundColor: palette.bg }]} contentContainerStyle={{ padding: 18 }}>
       <Text style={s.pageTitle}>{t("التحقق بخطوتين")}</Text>
       <Text style={s.staticBody}>{status?.enabled ? t("الحماية مفعّلة لحسابك.") : t("أضف تطبيق مصادقة لحماية تسجيل الدخول.")}</Text>
       {status?.enabled ? <Text style={s.staticBody} testID="mobile-mfa-recovery-remaining">{t("رموز الاسترداد المتبقية")}: {countOf(status.recovery_codes_remaining)}</Text> : null}
-      {statusError ? <View><Text style={s.errorText}>{statusError}</Text><TouchableOpacity onPress={load} testID="mobile-mfa-retry"><Text style={[s.staticBody, { color: palette.primaryText, fontWeight: "900" }]}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : null}
+      {statusError ? <View><Text style={s.errorText}>{statusError}</Text><PressableScale onPress={load} testID="mobile-mfa-retry"><Text style={[s.staticBody, { color: palette.primaryText, fontWeight: "900" }]}>{t("إعادة المحاولة")}</Text></PressableScale></View> : null}
       {notice ? <Text accessibilityLiveRegion="polite" style={s.errorText}>{textOf(notice, 300)}</Text> : null}
       {shownCodes ? (
         <View style={s.enableBioBox} testID="mobile-mfa-recovery-codes">
           <Text style={s.enableBioText}>{t("احفظ رموز الاسترداد الآن؛ لن تظهر مرة أخرى.")}</Text>
           <Text selectable style={s.staticBody}>{shownCodes.join("\n")}</Text>
-          <TouchableOpacity onPress={shareRecoveryCodes} testID="mobile-mfa-recovery-share" accessibilityRole="button"><Text style={[s.staticBody, { color: palette.primaryText, fontWeight: "900" }]}>{t("نسخ أو تنزيل رموز الاسترداد")}</Text></TouchableOpacity>
+          <PressableScale onPress={shareRecoveryCodes} testID="mobile-mfa-recovery-share" accessibilityRole="button"><Text style={[s.staticBody, { color: palette.primaryText, fontWeight: "900" }]}>{t("نسخ أو تنزيل رموز الاسترداد")}</Text></PressableScale>
         </View>
       ) : null}
       {setup && !setup.recovery_codes ? (
         <View style={s.enableBioBox}>
           <Text style={s.enableBioText}>{t("أضف المفتاح التالي في تطبيق المصادقة ثم أدخل الرمز:")}</Text>
           <Text selectable style={s.staticBody}>{textOf(setup.secret, 128)}</Text>
-          {textOf(setup.otpauth_url || setup.otpauth_uri, 2048).startsWith("otpauth://") ? <TouchableOpacity onPress={openOtpauth} testID="mobile-mfa-otpauth-open" accessibilityRole="button"><Text style={[s.staticBody, { color: palette.primaryText, fontWeight: "900" }]}>{t("فتح في تطبيق المصادقة")}</Text></TouchableOpacity> : null}
+          {textOf(setup.otpauth_url || setup.otpauth_uri, 2048).startsWith("otpauth://") ? <PressableScale onPress={openOtpauth} testID="mobile-mfa-otpauth-open" accessibilityRole="button"><Text style={[s.staticBody, { color: palette.primaryText, fontWeight: "900" }]}>{t("فتح في تطبيق المصادقة")}</Text></PressableScale> : null}
           <TextInput placeholderTextColor={palette.textMuted} placeholder={t("رمز من 6 أرقام")} value={code} onChangeText={(v) => setCode(textOf(v, 12))} maxLength={12} accessibilityLabel={t("رمز التحقق")} style={s.input} testID="mobile-mfa-enroll-code" />
-          <TouchableOpacity onPress={verify} disabled={busy} style={[s.btn, busy && s.btnDisabled]} testID="mobile-mfa-enroll-verify"><Text style={s.btnText}>{t("تأكيد وتفعيل")}</Text></TouchableOpacity>
+          <PressableScale onPress={verify} disabled={busy} style={[s.btn, busy && s.btnDisabled]} testID="mobile-mfa-enroll-verify"><Text style={s.btnText}>{t("تأكيد وتفعيل")}</Text></PressableScale>
         </View>
       ) : status?.enabled ? (
         <>
@@ -624,25 +625,25 @@ export function MfaSecurityScreen({ navigation }) {
             <Text style={s.enableBioText}>{t("رموز الاسترداد")}</Text>
             <Text style={s.staticBody}>{t("أدخل رمز تطبيق المصادقة لإنشاء رموز جديدة؛ ستُلغى الرموز القديمة فورًا.")}</Text>
             <TextInput placeholderTextColor={palette.textMuted} placeholder={t("رمز من 6 أرقام")} value={recoveryCode} onChangeText={(v) => setRecoveryCode(toLatinDigits(textOf(v, 12)).replace(/\D/g, ""))} maxLength={12} accessibilityLabel={t("رمز التحقق")} keyboardType="numeric" style={s.input} testID="mobile-mfa-recovery-code" />
-            <TouchableOpacity onPress={regenerateRecoveryCodes} disabled={busy || !recoveryCode.trim()} style={[s.btn, (busy || !recoveryCode.trim()) && s.btnDisabled]} testID="mobile-mfa-recovery-regenerate">
+            <PressableScale onPress={regenerateRecoveryCodes} disabled={busy || !recoveryCode.trim()} style={[s.btn, (busy || !recoveryCode.trim()) && s.btnDisabled]} testID="mobile-mfa-recovery-regenerate">
               <Text style={s.btnText}>{t("إنشاء رموز استرداد جديدة")}</Text>
-            </TouchableOpacity>
+            </PressableScale>
           </View>
           <View style={s.enableBioBox}>
             <TextInput placeholderTextColor={palette.textMuted} placeholder={t("رمز لتعطيل الحماية")} value={code} onChangeText={(v) => setCode(textOf(v, 12))} maxLength={12} accessibilityLabel={t("رمز التحقق")} style={s.input} testID="mobile-mfa-disable-code" />
-            <TouchableOpacity onPress={disable} disabled={busy} style={s.enableBioNo}><Text style={s.enableBioNoText}>{t("تعطيل التحقق بخطوتين")}</Text></TouchableOpacity>
+            <PressableScale onPress={disable} disabled={busy} style={s.enableBioNo}><Text style={s.enableBioNoText}>{t("تعطيل التحقق بخطوتين")}</Text></PressableScale>
           </View>
         </>
       ) : !setup ? (
         <View style={s.enableBioBox}>
           <Text style={s.enableBioText}>{t("أدخل كلمة المرور الحالية لتأكيد هويتك قبل تفعيل التحقق بخطوتين")}</Text>
           <TextInput placeholderTextColor={palette.textMuted} placeholder={t("كلمة المرور الحالية")} value={currentPassword} onChangeText={(v) => setCurrentPassword(textOf(v, 256))} maxLength={256} secureTextEntry autoComplete="current-password" accessibilityLabel={t("كلمة المرور الحالية")} style={s.input} testID="mobile-mfa-current-password" />
-          <TouchableOpacity onPress={enroll} disabled={busy} style={[s.btn, busy && s.btnDisabled]} testID="mobile-mfa-enroll"><Text style={s.btnText}>{t("تفعيل التحقق بخطوتين")}</Text></TouchableOpacity>
+          <PressableScale onPress={enroll} disabled={busy} style={[s.btn, busy && s.btnDisabled]} testID="mobile-mfa-enroll"><Text style={s.btnText}>{t("تفعيل التحقق بخطوتين")}</Text></PressableScale>
         </View>
       ) : null}
-      <TouchableOpacity onPress={() => goNav(navigation, "Sessions")} style={[s.btn, { marginTop: 14 }]} testID="mobile-mfa-sessions">
+      <PressableScale onPress={() => goNav(navigation, "Sessions")} style={[s.btn, { marginTop: 14 }]} testID="mobile-mfa-sessions">
         <Text style={s.btnText}>{t("جلسات تسجيل الدخول")}</Text>
-      </TouchableOpacity>
+      </PressableScale>
     </ScrollView>
   );
 }
@@ -739,9 +740,9 @@ export function StaticPageScreen({
             <Text style={s.pageTitle} testID="static-page-title">{textOf(recOf(page).title, 200)}</Text>
             {loadFailed ? <View testID="static-page-load-failed">
               <Text style={s.errorText}>{t("تعذر تحميل البيانات")}</Text>
-              <TouchableOpacity onPress={() => setReloadKey((k) => k + 1)} testID="static-page-retry" accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} style={{ minHeight: 48, justifyContent: "center" }}>
+              <PressableScale onPress={() => setReloadKey((k) => k + 1)} testID="static-page-retry" accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} style={{ minHeight: 48, justifyContent: "center" }}>
                 <Text style={[s.staticBody, { color: palette.primaryText, fontWeight: "900" }]}>{t("إعادة المحاولة")}</Text>
-              </TouchableOpacity>
+              </PressableScale>
             </View> : null}
             <Text selectable style={s.staticBody} testID="static-page-body">{textOf(recOf(page).body, 20000)}</Text>
         </ScrollView>;
@@ -1013,9 +1014,9 @@ export function SavedSearchesScreen({
   };
   if (!user) return (<View testID="saved-searches-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 16, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-    <TouchableOpacity testID="saved-searches-guest-login-btn" onPress={() => goNav(navigation, "Login", { returnTo: "SavedSearches" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
+    <PressableScale testID="saved-searches-guest-login-btn" onPress={() => goNav(navigation, "Login", { returnTo: "SavedSearches" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
       <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
-    </TouchableOpacity>
+    </PressableScale>
   </View>);
   if (loading) return <View style={{
     flex: 1,
@@ -1052,12 +1053,12 @@ export function SavedSearchesScreen({
                               ...Object.entries(recOf(item.filters)).filter(([, v]) => v !== false && v != null && v !== "").map(([k, v]) => `${textOf(k, 40)}: ${textOf(String(v), 60)}`)
                             ].filter(Boolean).join(" · ")}</Text> : null}
                         </Pressable>
-                        <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: item.alerts_enabled === false || mutedSearches.has(idOf(item.id)) }} accessibilityLabel={(item.alerts_enabled === false || mutedSearches.has(idOf(item.id))) ? t("إلغاء كتم إشعارات هذا البحث") : t("كتم إشعارات هذا البحث")} onPress={() => toggleMute(item)} testID={`saved-mute-${item.id}`} style={{ paddingHorizontal: 10, paddingVertical: 8, borderRadius: 999, backgroundColor: palette.surfaceElevated }}>
+                        <PressableScale accessibilityRole="button" accessibilityState={{ selected: item.alerts_enabled === false || mutedSearches.has(idOf(item.id)) }} accessibilityLabel={(item.alerts_enabled === false || mutedSearches.has(idOf(item.id))) ? t("إلغاء كتم إشعارات هذا البحث") : t("كتم إشعارات هذا البحث")} onPress={() => toggleMute(item)} testID={`saved-mute-${item.id}`} style={{ paddingHorizontal: 10, paddingVertical: 8, borderRadius: 999, backgroundColor: palette.surfaceElevated }}>
                           <Text style={{ fontSize: 12, fontWeight: "700", color: palette.text }}>{(item.alerts_enabled === false || mutedSearches.has(idOf(item.id))) ? t("إلغاء كتم إشعارات هذا البحث") : t("كتم إشعارات هذا البحث")}</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حذف البحث المحفوظ")} onPress={() => del(item.id)} testID={`saved-del-${item.id}`}>
+                        </PressableScale>
+                        <PressableScale accessibilityRole="button" accessibilityLabel={t("حذف البحث المحفوظ")} onPress={() => del(item.id)} testID={`saved-del-${item.id}`}>
                             <Trash2 size={20} color={safeColors.danger} style={{ margin: 6 }} />
-                        </TouchableOpacity>
+                        </PressableScale>
                     </View>} ListEmptyComponent={<View style={{
       padding: 40,
       alignItems: "center"
@@ -1131,9 +1132,9 @@ export function FollowingScreen({
   }, [user]);
   if (!user) return (<View testID="following-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 16, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-    <TouchableOpacity testID="following-guest-login-btn" onPress={() => goNav(navigation, "Login", { returnTo: "Following" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
+    <PressableScale testID="following-guest-login-btn" onPress={() => goNav(navigation, "Login", { returnTo: "Following" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
       <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
-    </TouchableOpacity>
+    </PressableScale>
   </View>);
   if (loading) return <View style={{
     flex: 1,
@@ -1170,15 +1171,15 @@ export function FollowingScreen({
       color: palette.textMuted,
       textAlign: "auto"
     }}>{t("لا يوجد")}</Text> : data.categories.map(c => <View key={c.category} style={s.menuItem}>
-                        <TouchableOpacity onPress={() => goNav(navigation, "CategoryListings", {
+                        <PressableScale onPress={() => goNav(navigation, "CategoryListings", {
         categoryKey: c.category,
         name: c.category
       })} style={{
         flex: 1
       }}>
                             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><FolderOpen size={20} color={safeColors.primary} /><Text style={s.menuLabel}>{c.category}</Text></View>
-                        </TouchableOpacity>
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إلغاء المتابعة")} onPress={async () => {
+                        </PressableScale>
+                        <PressableScale accessibilityRole="button" accessibilityLabel={t("إلغاء المتابعة")} onPress={async () => {
         try {
           await api.delete(`/follow/category/${encId(c.category)}`);
           setData(d => ({
@@ -1188,7 +1189,7 @@ export function FollowingScreen({
         } catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الطلب.")); }
       }}>
                             <Trash2 size={20} color={safeColors.danger} style={{ margin: 6 }} />
-                        </TouchableOpacity>
+                        </PressableScale>
                     </View>)}
             <Text style={{
       paddingHorizontal: 16,
@@ -1205,11 +1206,11 @@ export function FollowingScreen({
     }}>{t("لا يوجد")}</Text> : data.sellers.map(s2 => {
       const info = sellerMap[s2.seller_id];
       const displayName = textOf(recOf(info).name, 120) || t("بائع");
-      return <View key={s2.seller_id} style={s.menuItem}><TouchableOpacity style={{ flex: 1 }} onPress={() => goNav(navigation, "SellerProfile", {
+      return <View key={s2.seller_id} style={s.menuItem}><PressableScale style={{ flex: 1 }} onPress={() => goNav(navigation, "SellerProfile", {
         sellerId: s2.seller_id
       })} testID={`following-seller-${s2.seller_id}`}>
                             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><User size={20} color={palette.primary} /><Text style={s.menuLabel}>{displayName}</Text></View>
-                        </TouchableOpacity><Pressable accessibilityRole="button" accessibilityLabel={t("إلغاء المتابعة")} onPress={async () => { try { await api.post(`/sellers/${encId(s2.seller_id)}/follow`); setData(d => ({ ...d, sellers: d.sellers.filter(x => x.seller_id !== s2.seller_id) })); } catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الطلب.")); } }} testID={`following-seller-unfollow-${s2.seller_id}`} style={({ pressed }) => pressed ? { opacity: stateTokens.pressedOpacity } : null}><Trash2 size={20} color={palette.danger} style={{ margin: 6 }} /></Pressable></View>;
+                        </PressableScale><Pressable accessibilityRole="button" accessibilityLabel={t("إلغاء المتابعة")} onPress={async () => { try { await api.post(`/sellers/${encId(s2.seller_id)}/follow`); setData(d => ({ ...d, sellers: d.sellers.filter(x => x.seller_id !== s2.seller_id) })); } catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الطلب.")); } }} testID={`following-seller-unfollow-${s2.seller_id}`} style={({ pressed }) => pressed ? { opacity: stateTokens.pressedOpacity } : null}><Trash2 size={20} color={palette.danger} style={{ margin: 6 }} /></Pressable></View>;
     })}
             <Text style={{
       paddingHorizontal: 16,
@@ -1221,7 +1222,7 @@ export function FollowingScreen({
     }}>{t("المدن والمناطق")}</Text>
             <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
                 <LocationPicker country={followCountry} value={locSel} onChange={setLocSel} />
-                <TouchableOpacity accessibilityRole="button" testID="follow-location-add"
+                <PressableScale accessibilityRole="button" testID="follow-location-add"
                     onPress={async () => {
                         const ids = recOf(selectionIds(locSel));
                         const locId = idOf(ids.location_id || ids.city_id || ids.region_id);
@@ -1233,7 +1234,7 @@ export function FollowingScreen({
                     }}
                     style={{ marginTop: 8, padding: 11, borderRadius: 12, backgroundColor: palette.primary, alignItems: "center" }}>
                     <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("متابعة هذه المدينة")}</Text>
-                </TouchableOpacity>
+                </PressableScale>
             </View>
             {(data.locations || []).length === 0 ? <Text style={{
       padding: 16,
@@ -1243,16 +1244,16 @@ export function FollowingScreen({
                         <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}>
                             <Text style={s.menuLabel}>{textOf(loc.name_ar || loc.name || loc.location_name, 120) || loc.location_id}</Text>
                         </View>
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إلغاء المتابعة")} testID={`following-location-unfollow-${loc.location_id}`} onPress={async () => {
+                        <PressableScale accessibilityRole="button" accessibilityLabel={t("إلغاء المتابعة")} testID={`following-location-unfollow-${loc.location_id}`} onPress={async () => {
         try {
           await api.delete(`/follow/location/${encId(loc.location_id)}`);
           setData(d => ({ ...d, locations: (d.locations || []).filter(x => x.location_id !== loc.location_id) }));
         } catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الطلب.")); }
       }}>
                             <Trash2 size={20} color={safeColors.danger} style={{ margin: 6 }} />
-                        </TouchableOpacity>
+                        </PressableScale>
                     </View>)}
-            {followOffset < followTotal && <TouchableOpacity accessibilityRole="button" testID="following-load-more" onPress={async () => {
+            {followOffset < followTotal && <PressableScale accessibilityRole="button" testID="following-load-more" onPress={async () => {
         try {
           const { data: more } = await api.get("/following", { params: { limit: 50, offset: followOffset } });
           setData(d => ({
@@ -1268,7 +1269,7 @@ export function FollowingScreen({
         } catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الطلب.")); }
       }} style={{ margin: 16, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: palette.border, alignItems: "center" }}>
                 <Text style={{ fontWeight: "800", color: palette.text }}>{t("عرض المزيد")}</Text>
-            </TouchableOpacity>}
+            </PressableScale>}
         </ScrollView>;
 }
 
@@ -1355,9 +1356,9 @@ export function NotifSettingsScreen({ navigation }) {
     };
     return <View key={key} style={s.switchRow}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${label} -`} onPress={() => step(-1)} testID={`notif-${key}-minus`} style={{ padding: 10, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}><Text style={{ fontSize: 18, fontWeight: "900", color: palette.text }}>{"−"}</Text></TouchableOpacity>
+        <PressableScale accessibilityRole="button" accessibilityLabel={`${label} -`} onPress={() => step(-1)} testID={`notif-${key}-minus`} style={{ padding: 10, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}><Text style={{ fontSize: 18, fontWeight: "900", color: palette.text }}>{"−"}</Text></PressableScale>
         <Text testID={`notif-${key}-value`} style={{ minWidth: 52, textAlign: "center", fontWeight: "800", color: palette.text }}>{value === null ? t("بدون") : `${String(value).padStart(2, "0")}:00`}</Text>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${label} +`} onPress={() => step(1)} testID={`notif-${key}-plus`} style={{ padding: 10, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}><Text style={{ fontSize: 18, fontWeight: "900", color: palette.text }}>{"+"}</Text></TouchableOpacity>
+        <PressableScale accessibilityRole="button" accessibilityLabel={`${label} +`} onPress={() => step(1)} testID={`notif-${key}-plus`} style={{ padding: 10, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}><Text style={{ fontSize: 18, fontWeight: "900", color: palette.text }}>{"+"}</Text></PressableScale>
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Moon size={20} color={palette.text} />
@@ -1368,9 +1369,9 @@ export function NotifSettingsScreen({ navigation }) {
   const ROWS = [["notifications_enabled", Bell, t("كل الإشعارات")], ["price_alerts", Bell, t("تنبيهات الأسعار")], ["category_alerts", FolderOpen, t("تنبيهات التصنيفات")], ["messages", MessageCircle, t("رسائل المحادثة")], ["listing_status", ClipboardList, t("حالة الإعلانات")], ["watchlist", Eye, t("قائمة المتابعة")], ["comments", MessageSquare, t("التعليقات والردود")], ["listing_questions", HelpCircle, t("أسئلة وأجوبة")], ["broadcasts", Megaphone, t("الإعلانات العامة")], ["deals", Sparkles, t("صفقات اليوم والمزادات")], ["jobs", FileText, t("تحديثات الوظائف")], ["stale_listing_alerts", Bell, t("تنبيه الإعلان الراكد")], ["email_notifications", Mail, t("إشعارات البريد الإلكتروني")]];
   if (!user) return (<View testID="notif-settings-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 16, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
-    <TouchableOpacity testID="notif-settings-guest-login-btn" onPress={() => goNav(navigation, "Login", { returnTo: "NotifSettings" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
+    <PressableScale testID="notif-settings-guest-login-btn" onPress={() => goNav(navigation, "Login", { returnTo: "NotifSettings" })} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: palette.primary }}>
       <Text style={{ color: palette.onMedia, fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
-    </TouchableOpacity>
+    </PressableScale>
   </View>);
   if (!loaded) return <View style={{
     flex: 1,
@@ -1381,11 +1382,11 @@ export function NotifSettingsScreen({ navigation }) {
     justifyContent: "center",
     alignItems: "center",
     backgroundColor: palette.bg
-  }} testID="notif-settings-error"><TouchableOpacity onPress={load} testID="notif-settings-retry"><Text style={{
+  }} testID="notif-settings-error"><PressableScale onPress={load} testID="notif-settings-retry"><Text style={{
       color: palette.primaryText,
       fontWeight: "900",
       padding: 16
-    }}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View>;
+    }}>{t("إعادة المحاولة")}</Text></PressableScale></View>;
   return <ScrollView testID="notif-settings-screen" style={{
     flex: 1,
     backgroundColor: palette.bg

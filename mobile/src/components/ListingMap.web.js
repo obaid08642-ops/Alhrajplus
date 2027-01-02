@@ -29,5 +29,5 @@ const styles = StyleSheet.create({
     minHeight: 72, borderRadius: 24, borderWidth: 1, alignItems: "center",
     justifyContent: "center", gap: 6, padding: 16,
   },
-  text: { fontSize: 13, fontWeight: "700" },
+  text: { fontSize: 14, fontWeight: "700" },
 });

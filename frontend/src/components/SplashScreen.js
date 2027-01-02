@@ -46,7 +46,7 @@ export default function SplashScreen() {
                         <span className="font-arabic font-bold text-base sm:text-lg text-[var(--primary-text)]">{".net"}</span>
                     </div>
                     <p className="text-[var(--on-media)] font-arabic font-bold text-sm sm:text-base mt-2">{tr("بنقرب البايع بالشاري")}</p>
-                    <p className="text-[var(--on-media)]/70 font-arabic-body text-xs sm:text-sm mt-1">{tr("عندنا هتلاقي")}</p>
+                    <p className="text-[var(--on-media)]/70 font-arabic-body text-xs sm:text-sm mt-1">{tr("عندنا البايع والشاري")}</p>
                 </div>
                 <div className="w-44 h-0.5 bg-[var(--media-overlay)] rounded-full overflow-hidden motion-safe:animate-fade-up" style={{ animationDelay: "0.6s" }}>
                     <div className="h-full bg-[var(--lime)] rounded-full" style={{ animation: "splashLoad 1.4s ease-out forwards" }}></div>
