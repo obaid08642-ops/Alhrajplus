@@ -90,5 +90,17 @@
 /mapbox-gl-rtl-text.min.js
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
+# CRA asset manifest (build-generated, lists hashed bundle names):
+# excluded from the Pages Function in _routes.json; revalidate every
+# load so a new deploy's bundle list wins at once (304s are cheap).
+/asset-manifest.json
+  Cache-Control: public, max-age=0, must-revalidate
+
+# Retired-font stub CSS + license texts under /fonts/ (already
+# excluded from the Function): not content-hashed, one day + SWR
+# like the other root statics.
+/fonts/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
 /.well-known/security.txt
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800

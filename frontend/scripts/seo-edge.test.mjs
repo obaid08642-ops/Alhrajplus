@@ -14,7 +14,8 @@ const shellPath = existsSync(join(here, "..", "build", "index.html"))
 const shell = readFileSync(shellPath, "utf8");
 assert.ok(shell.includes('id="root"'), "shell fixture has #root");
 
-const { onRequest, proxyPath, seoMetaFor, shellCsp } = await import(
+const { onRequest, proxyPath, seoMetaFor, shellCsp,
+  edgeCacheableDoc, SCAN_PATH, profileExists } = await import(
   "../functions/_middleware.js"
 );
 
@@ -639,4 +640,94 @@ test("middleware CSP stays in parity with public/_headers", async () => {
   const fileCsp = /Content-Security-Policy:\s*(.+)/.exec(headers)?.[1] ?? "";
   const norm = (c) => c.replace(/script-src [^;]+/, "script-src X");
   assert.equal(norm(await shellCsp(shell)), norm(fileCsp));
+});
+
+
+// --- Usage audit 2027-01-02: invocation-saving edge behavior ---
+test("scanner paths answer cheap 404 without shell rewrite", async () => {
+  for (const path of ["/wp-admin/setup.php", "/.env.local",
+                      "/.git/config", "/backup.sql", "/x.php"]) {
+    const { res, body } = await get(path);
+    assert.equal(res.status, 404, path);
+    assert.ok(!body.includes('id="root"'), path);
+    assert.equal(res.headers.get("cache-control"),
+      "public, max-age=3600", path);
+    assert.equal(res.headers.get("x-robots-tag"), "noindex, follow", path);
+  }
+  for (const path of ["/admin", "/eg/terms", "/seller/abc", "/login"]) {
+    assert.equal(SCAN_PATH.test(path), false, path);
+  }
+});
+
+test("edgeCacheableDoc: only proven-public docs, never credentialed", () => {
+  const req = (headers = {}) =>
+    new Request("https://www.shaary.net/x", { headers });
+  for (const path of ["/robots.txt", "/sitemap.xml", "/auth.md",
+                      "/openapi.json", "/.well-known/api-catalog",
+                      "/sitemaps/eg-listings.xml", "/eg/sitemap.xml",
+                      "/sa/robots.txt"]) {
+    assert.equal(edgeCacheableDoc(path, req()), true, path);
+  }
+  // llms/feed bare forms are IP-country resolved (private) and
+  // /api + page sections must never be shared-cached from here.
+  for (const path of ["/llms.txt", "/eg/llms.txt", "/feed.xml",
+                      "/api/listings", "/listing/abc", "/eg/feed.atom"]) {
+    assert.equal(edgeCacheableDoc(path, req()), false, path);
+  }
+  assert.equal(edgeCacheableDoc("/robots.txt", req({ cookie: "a=b" })),
+    false);
+  assert.equal(edgeCacheableDoc("/robots.txt",
+    req({ authorization: "Bearer x" })), false);
+});
+
+test("proxy fetch carries cacheEverything only for public docs", async () => {
+  const originalFetch = globalThis.fetch;
+  const inits = [];
+  try {
+    globalThis.fetch = async (url, init) => {
+      inits.push([String(url), init]);
+      return new Response("upstream", { status: 200 });
+    };
+    await get("/robots.txt");
+    await get("/llms.txt");
+    await get("/api/listings?country=EG");
+    assert.deepEqual(inits[0][1].cf, { cacheEverything: true });
+    assert.equal(inits[1][1].cf, undefined);
+    assert.equal(inits[2][1].cf, undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("profileExists verdict is edge-cached (one API call per TTL)", async () => {
+  const originalFetch = globalThis.fetch;
+  const store = new Map();
+  globalThis.caches = { default: {
+    match: async (key) => store.get(key.url)?.clone(),
+    put: async (key, res) => { store.set(key.url, res); },
+  } };
+  let calls = 0;
+  try {
+    globalThis.fetch = async () => {
+      calls += 1;
+      return new Response("{}", { status: 404 });
+    };
+    assert.equal(await profileExists("/eg/store/ghost-shop"), false);
+    assert.equal(await profileExists("/eg/store/ghost-shop"), false);
+    assert.equal(calls, 1, "second verdict served from edge cache");
+    // A different country is a different key: never cross-served.
+    assert.equal(await profileExists("/sa/store/ghost-shop"), false);
+    assert.equal(calls, 2);
+    // 5xx fails open and is not cached.
+    globalThis.fetch = async () => {
+      calls += 1;
+      return new Response("err", { status: 503 });
+    };
+    assert.equal(await profileExists("/kw/store/flaky-shop"), true);
+    assert.equal(await profileExists("/kw/store/flaky-shop"), true);
+    assert.equal(calls, 4);
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete globalThis.caches;
+  }
 });
