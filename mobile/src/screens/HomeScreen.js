@@ -362,7 +362,7 @@ function TopBar(props) {
                     <View>
                         <Text style={[styles.brandTitle, { color: palette.text }]}>{t("شاري")}</Text>
                         <Text style={[styles.brandSlogan, { color: palette.text }]} numberOfLines={1}>{t("بنقرب البايع بالشاري")}</Text>
-                        <Text style={[styles.brandSloganSub, { color: palette.textMuted }]} numberOfLines={1}>{t("عندنا هتلاقي")}</Text>
+                        <Text style={[styles.brandSloganSub, { color: palette.textMuted }]} numberOfLines={1}>{t("عندنا البايع والشاري")}</Text>
                     </View>
                 </View>
                 {user ? <NotificationBell /> : (

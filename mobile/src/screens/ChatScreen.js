@@ -2964,7 +2964,7 @@ const makeStyles = (palette) => StyleSheet.create({
   guestBtnText: {
     color: palette.onPrimary,
     fontSize: 14,
-    fontWeight: "800"
+    fontWeight: "700"
   },
   // Conversations list
   listHeader: {
@@ -3047,7 +3047,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   convoName: {
     fontSize: 16,
-    fontWeight: "800",
+    fontWeight: "700",
     color: palette.text,
     flex: 1,
     marginEnd: 6
@@ -3080,7 +3080,7 @@ const makeStyles = (palette) => StyleSheet.create({
   unreadText: {
     color: palette.onNotify,
     fontSize: 12,
-    fontWeight: "800"
+    fontWeight: "700"
   },
   empty: {
     alignItems: "center",
@@ -3097,7 +3097,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 16,
-    fontWeight: "800",
+    fontWeight: "700",
     color: palette.text
   },
   emptySub: {
@@ -3132,7 +3132,7 @@ const makeStyles = (palette) => StyleSheet.create({
   threadName: {
     color: palette.onPrimary,
     fontSize: 16,
-    fontWeight: "800",
+    fontWeight: "700",
     flexShrink: 1
   },
   verifiedDot: {
@@ -3163,7 +3163,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   listingTitle: {
     fontSize: 12,
-    fontWeight: "800",
+    fontWeight: "700",
     color: palette.text
   },
   listingPrice: {
@@ -3183,7 +3183,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   dayChipText: {
     fontSize: 12,
-    fontWeight: "800",
+    fontWeight: "700",
     color: palette.text
   },
   // Bubble
@@ -3361,12 +3361,12 @@ const makeStyles = (palette) => StyleSheet.create({
   lpText: {
     fontSize: 16,
     color: palette.text,
-    fontWeight: "800",
+    fontWeight: "700",
     textAlign: "auto"
   },
   fwdTitle: {
     fontSize: 16,
-    fontWeight: "900",
+    fontWeight: "700",
     color: palette.text,
     textAlign: "auto",
     padding: 12,
@@ -3386,7 +3386,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   fwdName: {
     fontSize: 14,
-    fontWeight: "900",
+    fontWeight: "700",
     color: palette.text,
     textAlign: "auto"
   },
@@ -3410,7 +3410,7 @@ const makeStyles = (palette) => StyleSheet.create({
   fwdBadgeText: {
     fontSize: 12,
     color: palette.primaryDeep,
-    fontWeight: "900"
+    fontWeight: "700"
   },
   // Reaction strip inside long-press sheet — 6 emojis in a row.
   reactRow: {
@@ -3492,7 +3492,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   replyName: {
     fontSize: 12,
-    fontWeight: "800",
+    fontWeight: "700",
     color: palette.primaryText,
     marginBottom: 1
   },
@@ -3516,7 +3516,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   replyBoxName: {
     fontSize: 12,
-    fontWeight: "800",
+    fontWeight: "700",
     color: palette.primaryText
   },
   replyBoxText: {

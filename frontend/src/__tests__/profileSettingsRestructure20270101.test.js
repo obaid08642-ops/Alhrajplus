@@ -84,7 +84,7 @@ describe("profile/settings restructure 2027-01-01", () => {
     expect(mSettings).toContain('testID="settings-guest-login"');
     // Auth-only rows are gated, not dead ends for guests.
     for (const route of ["MfaSecurity", "Sessions", "NotifSettings", "Notifications"]) {
-      expect(mSettings).toContain(`{user && <TouchableOpacity style={s.menuItem} onPress={() => goNav(navigation, "${route}")}`);
+      expect(mSettings).toContain(`{user && <PressableScale style={s.menuItem} onPress={() => goNav(navigation, "${route}")}`);
     }
     // New rows are in the nav whitelist (otherwise they are dead).
     for (const route of ["Register", "MyListings", "Favorites", "Main"]) {

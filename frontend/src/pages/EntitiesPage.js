@@ -26,7 +26,7 @@ function EntityCard({ entity }) {
             <span className="text-[12px] font-arabic font-bold rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] px-2 py-0.5 text-[var(--text)]">
                 {tr(ENTITY_KIND_LABELS[entity.kind] || entity.kind)} · {tr("مجاني")}
             </span>
-            <h3 className="font-arabic font-black text-[var(--text)] mt-2 break-words">{entity.name}</h3>
+            <h3 className="font-arabic font-extrabold text-[var(--text)] mt-2 break-words">{entity.name}</h3>
             {entity.city && <p className="text-xs text-[var(--text-muted)] font-arabic-body">{entity.city}</p>}
             <p className="text-xs text-[var(--text-muted)] font-arabic-body mt-1">
                 {fill(tr("{members} عضو · {listings} إعلان"),
@@ -158,7 +158,7 @@ export function EntitiesPage() {
             <PageSEO path="/entities"
                 title={tr("المعارض والوكالات والمتاجر")}
                 description={tr("معارض ووكالات ومتاجر مجانية في دولتك على شاري — أنشئ كيانك مجانًا دون اشتراك أو رسوم.")} />
-            <h1 className="text-2xl font-arabic font-black text-[var(--text)]">
+            <h1 className="text-2xl font-arabic font-extrabold text-[var(--text)]">
                 {tr("المعارض والوكالات — مجانًا")}
             </h1>
             <p className="text-sm text-[var(--text-muted)] font-arabic-body mt-1">
@@ -177,7 +177,7 @@ export function EntitiesPage() {
                 </div>
             ))}
             <section className="mt-5 bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-4">
-                <h2 className="font-arabic font-black text-[var(--text)]">{tr("أنشئ كيانك مجانًا")}</h2>
+                <h2 className="font-arabic font-extrabold text-[var(--text)]">{tr("أنشئ كيانك مجانًا")}</h2>
                 <div className="grid sm:grid-cols-2 gap-2 mt-3">
                     <select value={form.kind} aria-label={tr("نوع الكيان")}
                         onChange={(e) => setForm({ ...form, kind: e.target.value })} className={inputCls}>
@@ -195,13 +195,13 @@ export function EntitiesPage() {
                 <button type="button" disabled={busy || (!!user && form.name.trim().length < 3)} onClick={() => user ? create()
                     : navigate(`/login?returnTo=${encodeURIComponent("/entities")}`)}
                     data-testid="entity-create"
-                    className="mt-3 min-h-12 px-6 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-black disabled:opacity-50">
+                    className="mt-3 min-h-12 px-6 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-extrabold disabled:opacity-50">
                     {tr("إنشاء الكيان")}
                 </button>
             </section>
             {mine.owned.length > 0 && (
                 <>
-                    <h2 className="font-arabic font-black text-[var(--text)] mt-6">{tr("كياناتي")}</h2>
+                    <h2 className="font-arabic font-extrabold text-[var(--text)] mt-6">{tr("كياناتي")}</h2>
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-2">
                         {mine.owned.map((e) => <EntityCard key={e.id} entity={e} />)}
                     </div>
@@ -209,7 +209,7 @@ export function EntitiesPage() {
             )}
             {mine.joined.some((e) => e.my_status === "active") && (
                 <>
-                    <h2 className="font-arabic font-black text-[var(--text)] mt-6">{tr("كيانات انضممت إليها")}</h2>
+                    <h2 className="font-arabic font-extrabold text-[var(--text)] mt-6">{tr("كيانات انضممت إليها")}</h2>
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-2">
                         {mine.joined.filter((e) => e.my_status === "active")
                             .map((e) => <EntityCard key={e.id} entity={e} />)}
@@ -219,12 +219,12 @@ export function EntitiesPage() {
             {mine.joined.length < joinedTotal && (
                 <button type="button" data-testid="entities-joined-more"
                     disabled={joinedBusy} onClick={loadMoreJoined}
-                    className="mt-3 min-h-12 px-5 rounded-2xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-black text-sm">
+                    className="mt-3 min-h-12 px-5 rounded-2xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-extrabold text-sm">
                     {joinedBusy ? tr("جاري التحميل...")
                         : `${tr("عرض المزيد")} (${mine.joined.length} / ${joinedTotal})`}
                 </button>
             )}
-            <h2 className="font-arabic font-black text-[var(--text)] mt-6">{tr("كل الكيانات في دولتك")}</h2>
+            <h2 className="font-arabic font-extrabold text-[var(--text)] mt-6">{tr("كل الكيانات في دولتك")}</h2>
             <form data-testid="entities-search" className="flex flex-wrap gap-2 mt-3"
                 onSubmit={(e) => { e.preventDefault();
                     setAppliedQuery(query.trim().slice(0, 80)); }}>
@@ -427,12 +427,12 @@ export function EntityPage() {
             <span className="text-[12px] font-arabic font-bold rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] px-2 py-0.5 text-[var(--text)]">
                 {tr(ENTITY_KIND_LABELS[entity.kind] || entity.kind)} · {tr("مجاني بلا اشتراك")}
             </span>
-            <h1 className="text-2xl font-arabic font-black text-[var(--text)] mt-2">{entity.name}</h1>
+            <h1 className="text-2xl font-arabic font-extrabold text-[var(--text)] mt-2">{entity.name}</h1>
             {entity.city && <p className="text-sm text-[var(--text-muted)] font-arabic-body">{entity.city}</p>}
             {entity.description && <p className="text-sm text-[var(--text)] font-arabic-body mt-2">{entity.description}</p>}
             {canEdit && (
                 <section className="mt-4 bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-4" data-testid="entity-edit">
-                    <h2 className="font-arabic font-black text-[var(--text)]">{tr("تعديل الكيان")}</h2>
+                    <h2 className="font-arabic font-extrabold text-[var(--text)]">{tr("تعديل الكيان")}</h2>
                     <div className="grid sm:grid-cols-2 gap-2 mt-3">
                         <input value={editForm.name} maxLength={100}
                             aria-label={tr("اسم المعرض أو الوكالة")}
@@ -470,7 +470,7 @@ export function EntityPage() {
                     </div>
                     {audit && (
                         <div data-testid="entity-audit-list">
-                            <h3 className="font-arabic font-black text-[var(--text)] mt-4">{tr("سجل التدقيق")}</h3>
+                            <h3 className="font-arabic font-extrabold text-[var(--text)] mt-4">{tr("سجل التدقيق")}</h3>
                             {audit.length === 0 && (
                                 <p className="mt-2 text-sm font-arabic-body text-[var(--text-muted)]" data-testid="entity-audit-empty">{tr("لا توجد بيانات بعد")}</p>
                             )}
@@ -492,7 +492,7 @@ export function EntityPage() {
                     )}
                 </section>
             )}
-            <h2 className="font-arabic font-black text-[var(--text)] mt-5">
+            <h2 className="font-arabic font-extrabold text-[var(--text)] mt-5">
                 {fill(tr("الأعضاء ({n})"), { n: entity.member_count || 0 })}
             </h2>
             <ul className="mt-2 space-y-1">
@@ -534,7 +534,7 @@ export function EntityPage() {
             )}
             {isMember && myListings.length > 0 && (
                 <>
-                    <h2 className="font-arabic font-black text-[var(--text)] mt-6">{tr("اربط إعلانك بهذا الكيان")}</h2>
+                    <h2 className="font-arabic font-extrabold text-[var(--text)] mt-6">{tr("اربط إعلانك بهذا الكيان")}</h2>
                     <input value={attachQuery}
                         onChange={(e) => { setAttachQuery(e.target.value);
                             setAttachShown(20); }}
@@ -569,7 +569,7 @@ export function EntityPage() {
                     )}
                 </>
             )}
-            <h2 className="font-arabic font-black text-[var(--text)] mt-6">
+            <h2 className="font-arabic font-extrabold text-[var(--text)] mt-6">
                 {fill(tr("إعلانات الكيان ({n})"), { n: entity.listing_count || 0 })}
             </h2>
             {allListings.length === 0

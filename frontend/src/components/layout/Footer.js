@@ -73,7 +73,7 @@ export default function Footer() {
                         <span className="font-arabic font-black text-lg text-[var(--text)]">{tr("شاري")}</span>
                     </Link>
                     <p className="mt-3 font-arabic font-bold text-sm text-[var(--text)]">{tr("بنقرب البايع بالشاري")}</p>
-                    <p className="mt-0.5 text-xs font-arabic-body text-[var(--text-muted)]">{tr("عندنا هتلاقي")}</p>
+                    <p className="mt-0.5 text-xs font-arabic-body text-[var(--text-muted)]">{tr("عندنا البايع والشاري")}</p>
                     <p className="mt-3 text-xs leading-relaxed font-arabic-body text-[var(--text-muted)]">
                         {tr("منصة وسيطة فقط: لا نستلم ولا نحتفظ بأموال الصفقات، والبيع والشراء يتم مباشرة بين الطرفين.")}
                     </p>

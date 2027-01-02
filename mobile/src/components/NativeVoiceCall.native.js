@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { Mic, MicOff, Phone, PhoneOff, ShieldCheck, Volume2 } from "lucide-react-native";
+import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { MessageCircle, Mic, MicOff, Phone, PhoneOff, ShieldCheck, Volume2 } from "lucide-react-native";
 import { mediaDevices, RTCPeerConnection, RTCIceCandidate, RTCSessionDescription } from "react-native-webrtc";
 import { setAudioModeAsync } from "expo-audio";
 import api from "../api";
@@ -639,6 +639,8 @@ export default function NativeVoiceCall({
     emit("call_mute", { muted: nextMuted });
   }, [callId, emit, systemMute?.call_id, systemMute?.muted, systemMute?.nonce, visible]);
 
+  useEffect(() => { if (!visible) setMinimized(false); }, [visible]);
+
   const toggleMute = () => {
     if (!tapGuard("voice-mute", 400)) return; // double-tap guard
     const nextMuted = !muted;
@@ -687,11 +689,33 @@ export default function NativeVoiceCall({
     ended: t("انتهت المكالمة"),
   }[isIncomingPending ? "incoming" : state] || t("جاري تجهيز المكالمة");
 
+  // Minimized bar lives OUTSIDE the Modal: minimizing must reveal
+  // the chat behind it (it used to render inside the still-visible
+  // Modal, so "minimize" changed nothing on mobile). Mute/end stay
+  // reachable here like the web minimized bar.
+  const minimizedBar = visible && minimized ? (
+    <View style={styles.minimizedBar} testID="call-minimized-bar">
+      <Pressable testID="call-minimized-return" onPress={() => setMinimized(false)}
+        accessibilityRole="button" accessibilityLabel={t("العودة إلى المكالمة")}
+        style={styles.minimizedMain}>
+        <Text style={styles.minimizedText} numberOfLines={1}>{name || t(video ? "مكالمة فيديو" : "مكالمة صوتية")} · {status}</Text>
+      </Pressable>
+      <Pressable onPress={toggleMute} accessibilityRole="button"
+        accessibilityLabel={muted ? t("تشغيل الميكروفون") : t("كتم الميكروفون")} style={({ pressed }) => [styles.minimizedBtn, pressed && { opacity: 0.7 }]}>
+        {muted ? <MicOff size={20} color={palette.brandBlack} /> : <Mic size={20} color={palette.text} />}
+      </Pressable>
+      <Pressable onPress={() => closeLocal(true)} accessibilityRole="button"
+        accessibilityLabel={t("إنهاء المكالمة")} style={({ pressed }) => [styles.minimizedBtn, styles.minimizedEnd, pressed && { opacity: 0.7 }]}>
+        <PhoneOff size={20} color={palette.onMedia} />
+      </Pressable>
+    </View>
+  ) : null;
+
   if (video) {
     const panelStatus = isIncomingPending ? "incoming"
       : state === "ringing" || state === "preparing" || state === "idle" ? (role === "caller" ? "outgoing" : "connecting")
       : state;
-    return <Modal visible={visible} animationType="slide" onRequestClose={() => closeLocal(true)} statusBarTranslucent>
+    return <>{minimizedBar}<Modal visible={visible && !minimized} animationType="slide" onRequestClose={() => closeLocal(true)} statusBarTranslucent>
       <View style={styles.page}>
         <VideoCallPanel
           call={{ status: panelStatus, video: true, muted, cameraOn, facing }}
@@ -711,23 +735,16 @@ export default function NativeVoiceCall({
           onToggleSpeaker={toggleSpeaker}
           onMinimize={() => setMinimized(true)}
         />
-        {minimized && (
-          <TouchableOpacity testID="video-call-minimized-bar" onPress={() => setMinimized(false)}
-            accessibilityRole="button" accessibilityLabel={t("العودة إلى المكالمة")}
-            style={styles.minimizedBar}>
-            <Text style={styles.minimizedText}>{name || t("مكالمة فيديو")} · {status}</Text>
-          </TouchableOpacity>
-        )}
         {(peerMuted || !peerCameraOn) && <View style={styles.peerBadge} testID="peer-call-state">
           {peerMuted && <Text style={styles.peerBadgeText}>{t("كتم الميكروفون")}</Text>}
           {!peerCameraOn && <Text style={styles.peerBadgeText}>{t("إيقاف الكاميرا")}</Text>}
         </View>}
         {relayConfigured === false && <Text style={styles.warning}>{t("قد تمنع بعض الشبكات الاتصال المباشر. يلزم TURN لاتصال موثوق على جميع الشبكات.")}</Text>}
       </View>
-    </Modal>;
+    </Modal></>;
   }
 
-  return <Modal visible={visible} animationType="slide" onRequestClose={() => closeLocal(true)} statusBarTranslucent>
+  return <>{minimizedBar}<Modal visible={visible && !minimized} animationType="slide" onRequestClose={() => closeLocal(true)} statusBarTranslucent>
     <View style={styles.page}>
       <View style={styles.securePill}><ShieldCheck size={18} color={palette.primaryTint} /><Text style={styles.secureText}>{t("مكالمة صوتية آمنة")}</Text></View>
       <View style={[styles.avatarHalo, (state === "ringing" || isIncomingPending) && styles.ringing]}>
@@ -755,6 +772,10 @@ export default function NativeVoiceCall({
             <Volume2 size={26} color={speakerEnabled ? palette.brandBlack : palette.surface} />
             <Text style={[styles.controlText, speakerEnabled && styles.controlTextActive]}>{t("مكبر الصوت")}</Text>
           </TouchableOpacity>
+          <Pressable onPress={() => setMinimized(true)} disabled={state === "failed" || state === "ended"} style={[styles.control, (state === "failed" || state === "ended") && styles.controlDisabled]} accessibilityRole="button" accessibilityLabel={t("العودة إلى المحادثة")}>
+            <MessageCircle size={26} color={palette.onMedia} />
+            <Text style={styles.controlText}>{t("المحادثة")}</Text>
+          </Pressable>
           <TouchableOpacity onPress={() => closeLocal(true)} style={[styles.control, styles.endControl]} accessibilityRole="button" accessibilityLabel={t("إنهاء المكالمة")}>
             <PhoneOff size={26} color={palette.onMedia} /><Text style={styles.controlText}>{t("إنهاء")}</Text>
           </TouchableOpacity>
@@ -762,13 +783,16 @@ export default function NativeVoiceCall({
       </>}
       {state === "preparing" && <ActivityIndicator color={palette.primaryTint} style={styles.loader} />}
     </View>
-  </Modal>;
+  </Modal></>;
 }
 
 const makeStyles_styles = (palette) => StyleSheet.create({
   peerBadge: { position: "absolute", top: 64, alignSelf: "center", zIndex: 30, flexDirection: "row", gap: 10, borderRadius: 99, backgroundColor: palette.mediaOverlay, paddingHorizontal: 14, paddingVertical: 7 },
   peerBadgeText: { color: palette.onMedia, fontSize: 12, fontWeight: "700" },
-  minimizedBar: { position: "absolute", left: 16, right: 16, bottom: 110, zIndex: 30, borderRadius: 16, backgroundColor: palette.primaryTintBg, borderWidth: 1, borderColor: palette.onMediaSoft, paddingHorizontal: 14, paddingVertical: 10 },
+  minimizedBar: { position: "absolute", left: 16, right: 16, bottom: 110, zIndex: 30, borderRadius: 16, backgroundColor: palette.primaryTintBg, borderWidth: 1, borderColor: palette.onMediaSoft, paddingHorizontal: 10, paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: 8 },
+  minimizedMain: { flex: 1, minHeight: 48, justifyContent: "center", paddingHorizontal: 6 },
+  minimizedBtn: { width: 48, height: 48, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: palette.surface },
+  minimizedEnd: { backgroundColor: palette.danger },
   minimizedText: { color: palette.text, fontSize: 14, fontWeight: "700" },
   page: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, backgroundColor: palette.brandBlack },
   securePill: { position: "absolute", top: 68, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 15, paddingVertical: 9, borderRadius: 99, borderWidth: 1, borderColor: palette.onMediaSoft, backgroundColor: palette.onMediaSoft },
@@ -783,7 +807,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: palette.primaryTint },
   badgeText: { color: palette.onMedia, fontSize: 12 },
   warning: { marginTop: 18, maxWidth: 330, color: palette.lime, fontSize: 12, lineHeight: 19, textAlign: "center" },
-  controls: { flexDirection: "row", alignItems: "flex-end", justifyContent: "center", gap: 17, marginTop: 58 },
+  controls: { flexDirection: "row", alignItems: "flex-end", justifyContent: "center", gap: 12, marginTop: 58 },
   incomingControls: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 28, marginTop: 58 },
   incomingControl: { width: 94, height: 94, borderRadius: 32, alignItems: "center", justifyContent: "center", gap: 6 },
   acceptControl: { backgroundColor: palette.success },

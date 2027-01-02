@@ -727,7 +727,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   stateBackBtn: { width: 44, height: 44, borderRadius: 999, backgroundColor: palette.mediaOverlay, borderWidth: 1, borderColor: palette.onMediaSoft, alignItems: "center", justifyContent: "center" },
   stateTitle: { flex: 1, color: palette.onMedia, fontSize: 20, fontWeight: "900" },
   stateUploadBtn: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 44, paddingHorizontal: 14, borderRadius: 999, backgroundColor: primaryColor },
-  stateUploadText: { color: palette.onMedia, fontSize: 13, fontWeight: "900" },
+  stateUploadText: { color: palette.onMedia, fontSize: 14, fontWeight: "900" },
   stateBody: { flex: 1, justifyContent: "center" },
   stateCard: { borderRadius: 24, borderWidth: 1, borderColor: palette.onMediaSoft, backgroundColor: palette.mediaOverlay, paddingHorizontal: 18, paddingVertical: 28 },
   stateInner: { alignItems: "center", gap: 14 },

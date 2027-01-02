@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { showFeedback } from "../feedbackStore";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { View, Text, TextInput, TouchableOpacity, Pressable, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, I18nManager } from "react-native";
+import { View, Text, TextInput, Pressable, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, I18nManager } from "react-native";
+import { PressableScale } from "../components/ui/motion";
 import { ChevronLeft, ChevronRight, Globe, Fingerprint } from "lucide-react-native";
 import { useAuth } from "../AuthContext";
 import { colors, radius, shadow, state as stateTokens } from "../theme";
@@ -240,14 +241,14 @@ function AuthHeader(props) {
   };
   return (
     <View style={styles.authHeader} testID="auth-header">
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("الرئيسية")} onPress={go} style={styles.headerHomeBtn} testID="auth-header-home-btn" hitSlop={6}>
+      <PressableScale accessibilityRole="button" accessibilityLabel={t("الرئيسية")} onPress={go} style={styles.headerHomeBtn} testID="auth-header-home-btn" hitSlop={6}>
         {I18nManager.isRTL ? <ChevronRight size={20} color={palette.primary} strokeWidth={2.6} /> : <ChevronLeft size={20} color={palette.primary} strokeWidth={2.6} />}
         <Text style={styles.headerHomeText}>{t("الرئيسية")}</Text>
-      </TouchableOpacity>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("اختر اللغة")} accessibilityState={{ expanded: open }} onPress={() => setOpen(true)} style={styles.headerLangPill} testID="auth-header-lang-btn" hitSlop={6}>
+      </PressableScale>
+      <PressableScale accessibilityRole="button" accessibilityLabel={t("اختر اللغة")} accessibilityState={{ expanded: open }} onPress={() => setOpen(true)} style={styles.headerLangPill} testID="auth-header-lang-btn" hitSlop={6}>
         <Globe size={16} color={palette.primaryDeep} strokeWidth={2.4} />
         <Text style={styles.headerLangText}>{LANG_LABELS[lang] || lang}</Text>
-      </TouchableOpacity>
+      </PressableScale>
       <OptionSheet open={open} onClose={() => setOpen(false)}
         title={t("اختر اللغة")}
         labels={{ close: t("إغلاق"), search: t("ابحث..."), empty: t("لا توجد نتائج") }}
@@ -308,9 +309,9 @@ function ProvidersNotice(props) {
   if (state === "error") {
     return <View testID="providers-error">
       <Text style={styles.enableBioText}>{t("تعذر التحقق من طرق الدخول المتاحة. تحقق من الاتصال ثم أعد المحاولة.")}</Text>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} onPress={() => { try { callOf(onRetry); } catch (_) {} }} style={styles.linkWrap} testID="providers-retry">
+      <PressableScale accessibilityRole="button" accessibilityLabel={t("إعادة المحاولة")} onPress={() => { try { callOf(onRetry); } catch (_) {} }} style={styles.linkWrap} testID="providers-retry">
         <Text style={styles.linkStrong}>{t("إعادة المحاولة")}</Text>
-      </TouchableOpacity>
+      </PressableScale>
     </View>;
   }
   if (!anySignInMethod(providers)) {
@@ -376,10 +377,10 @@ function SocialButtons(props) {
     ? providers.apple === true
     : providers.apple === true || providers.appleNative === true;
   const socialBtn = (provider, label, btnStyle, textStyle, iconText, iconStyle, testID, hidden) => (
-    <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!busy, busy: busy === provider }} onPress={run(provider, provider === "google" ? signInWithGoogle : provider === "apple" ? signInWithApple : provider === "x" ? signInWithX : provider === "telegram" ? signInWithTelegram : signInWithSnapchat)} disabled={!!busy || hidden} style={[btnStyle, busy && styles.btnDisabled, hidden && { display: "none" }]} testID={testID}>
+    <PressableScale accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!busy, busy: busy === provider }} onPress={run(provider, provider === "google" ? signInWithGoogle : provider === "apple" ? signInWithApple : provider === "x" ? signInWithX : provider === "telegram" ? signInWithTelegram : signInWithSnapchat)} disabled={!!busy || hidden} style={[btnStyle, busy && styles.btnDisabled, hidden && { display: "none" }]} testID={testID}>
       {!!iconText && <Text style={iconStyle}>{iconText}</Text>}
       <Text style={textStyle}>{busy === provider && provider !== "telegram" ? "..." : label}</Text>
-    </TouchableOpacity>
+    </PressableScale>
   );
   return <View style={{ gap: 8 }}>
             {providers.google === true && socialBtn("google", t("متابعة بحساب Google"), styles.googleBtn, styles.googleText, "G", styles.googleIcon, "mobile-google-btn", false)}
@@ -668,6 +669,7 @@ export function LoginScreen(props) {
                         <Text style={styles.logoMain}>{t("شاري")}</Text>
                         <Text style={styles.logoSub}>{".net"}</Text>
                     </View>
+                    <Text style={styles.slogan}>{t("هتلاقي البايع والشاري")}</Text>
                     <Text style={styles.title}>{t("تسجيل الدخول")}</Text>
 
                     {err ? <View accessibilityLiveRegion="polite" style={styles.errorBox}><Text style={styles.errorText}>{err}</Text></View> : null}
@@ -675,35 +677,35 @@ export function LoginScreen(props) {
                     {mfaChallenge ? <><Text style={[styles.enableBioText, { textAlign: "center", marginBottom: 10 }]}>{t("أدخل رمز تطبيق المصادقة أو أحد رموز الاسترداد لإتمام تسجيل الدخول")}</Text>
                         <TextInput placeholder={t("رمز التحقق أو رمز الاسترداد")} placeholderTextColor={palette.textMuted} value={mfaCode} maxLength={64} onChangeText={(v) => setMfaCode(textOf(v, 64))} autoCapitalize="characters" autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t("رمز التحقق أو رمز الاسترداد")} style={styles.input} testID="mobile-mfa-code" ref={mfaRef} autoFocus
                             returnKeyType="done" onSubmitEditing={submitMfa} />
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تأكيد التحقق")} accessibilityState={{ disabled: busy, busy }} onPress={submitMfa} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-mfa-submit"><Text style={styles.btnText}>{busy ? "..." : t("تأكيد التحقق")}</Text></TouchableOpacity>
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة إلى تسجيل الدخول")} onPress={() => { try { callOf(clearMfaChallenge); } catch (_) {} setMfaCode(""); }} style={styles.linkWrap} testID="mobile-mfa-back"><Text style={styles.linkText}>{t("العودة إلى تسجيل الدخول")}</Text></TouchableOpacity>
+                        <PressableScale accessibilityRole="button" accessibilityLabel={t("تأكيد التحقق")} accessibilityState={{ disabled: busy, busy }} onPress={submitMfa} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-mfa-submit"><Text style={styles.btnText}>{busy ? "..." : t("تأكيد التحقق")}</Text></PressableScale>
+                        <PressableScale accessibilityRole="button" accessibilityLabel={t("العودة إلى تسجيل الدخول")} onPress={() => { try { callOf(clearMfaChallenge); } catch (_) {} setMfaCode(""); }} style={styles.linkWrap} testID="mobile-mfa-back"><Text style={styles.linkText}>{t("العودة إلى تسجيل الدخول")}</Text></PressableScale>
                     </> : <><ProvidersNotice state={providersState} providers={providers} onRetry={reloadProviders} />
                     {(passwordAvailable || emailOtpAvailable || stagingAvailable) && <TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={palette.textMuted} value={email} maxLength={254} onChangeText={(v) => setEmail(textOf(v, 254))} autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" accessibilityLabel={t("البريد الإلكتروني")} keyboardType="email-address" style={styles.input} testID="mobile-login-email"
                         returnKeyType={otpMode ? "send" : "next"}
                         onSubmitEditing={() => (otpMode ? submitOtp() : passwordRef.current?.focus())} />}
                     {passwordAvailable && !otpMode && <><TextInput placeholder={t("كلمة المرور")} placeholderTextColor={palette.textMuted} value={password} maxLength={256} onChangeText={(v) => setPassword(textOf(v, 256))} secureTextEntry autoComplete="current-password" textContentType="password" accessibilityLabel={t("كلمة المرور")} style={styles.input} testID="mobile-login-password"
                         ref={passwordRef} returnKeyType="go" onSubmitEditing={submit} />
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} accessibilityState={{ disabled: busy, busy }} onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-login-submit"><Text style={styles.btnText}>{busy ? "..." : t("تسجيل الدخول")}</Text></TouchableOpacity></>}
-                    {passwordAvailable && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("نسيت كلمة المرور؟")} onPress={() => go("ForgotPassword")} style={[styles.linkWrap, { marginTop: 2 }]} testID="mobile-forgot-link">
+                    <PressableScale accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} accessibilityState={{ disabled: busy, busy }} onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-login-submit"><Text style={styles.btnText}>{busy ? "..." : t("تسجيل الدخول")}</Text></PressableScale></>}
+                    {passwordAvailable && <PressableScale accessibilityRole="button" accessibilityLabel={t("نسيت كلمة المرور؟")} onPress={() => go("ForgotPassword")} style={[styles.linkWrap, { marginTop: 2 }]} testID="mobile-forgot-link">
                         <Text style={styles.linkStrong}>{t("نسيت كلمة المرور؟")}</Text>
-                    </TouchableOpacity>}
+                    </PressableScale>}
                     {emailOtpAvailable && otpMode ? <>{otpSent && <Text style={styles.enableBioText} testID="mobile-otp-destination">{t("أرسلنا رمزًا إلى")} {maskEmail(email)}</Text>}
                     {otpSent && <TextInput placeholder={t("رمز التحقق المرسل إلى بريدك")} placeholderTextColor={palette.textMuted} value={otpCode} maxLength={12} onChangeText={(v) => setOtpCode((typeof toLatinDigits === "function" ? toLatinDigits(textOf(v, 12)) : textOf(v, 12)).replace(/\D/g, ""))} autoCapitalize="none" autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t("رمز التحقق المرسل إلى بريدك")} keyboardType="number-pad" style={styles.input} testID="mobile-otp-code"
                         ref={otpRef} autoFocus returnKeyType="go" onSubmitEditing={submitOtp} />}
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={otpSent ? t("تأكيد الرمز والدخول") : t("إرسال رمز الدخول إلى بريدي")} accessibilityState={{ disabled: busy, busy }} onPress={submitOtp} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-otp-submit"><Text style={styles.btnText}>{busy ? "..." : otpSent ? t("تأكيد الرمز والدخول") : t("إرسال رمز الدخول إلى بريدي")}</Text></TouchableOpacity>
-                    {otpSent && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة إرسال الرمز")} accessibilityState={{ disabled: busy || otpCooldown > 0 }} onPress={resendOtp} disabled={busy || otpCooldown > 0} style={styles.linkWrap} testID="mobile-otp-resend"><Text style={styles.linkText}>{otpCooldown > 0 ? `${t("إعادة إرسال الرمز")} (${otpCooldown})` : t("إعادة إرسال الرمز")}</Text></TouchableOpacity>}</> : null}
-                    {passwordAvailable && emailOtpAvailable && <TouchableOpacity accessibilityRole="button" accessibilityLabel={otpMode ? t("الدخول بكلمة المرور") : t("الدخول برمز يصلك على بريدك")} onPress={() => { setOtpMode(!otpMode); setOtpSent(false); setOtpCode(""); setErr(""); }} style={styles.linkWrap} testID="mobile-otp-toggle"><Text style={styles.linkText}>{otpMode ? t("الدخول بكلمة المرور") : t("الدخول برمز يصلك على بريدك")}</Text></TouchableOpacity>}
-                    {passwordAvailable && bioEnabled && bioAvailable && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${t("الدخول بـ")}${bioLabel}`} accessibilityState={{ disabled: busy, busy }} onPress={doBiometricLogin} disabled={busy} style={[styles.bioBtn]} testID="mobile-biometric-btn"><Fingerprint size={22} color={palette.primary} /><Text style={styles.bioText}>{t("الدخول بـ")}{bioLabel}</Text></TouchableOpacity>}</>}
+                    <PressableScale accessibilityRole="button" accessibilityLabel={otpSent ? t("تأكيد الرمز والدخول") : t("إرسال رمز الدخول إلى بريدي")} accessibilityState={{ disabled: busy, busy }} onPress={submitOtp} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-otp-submit"><Text style={styles.btnText}>{busy ? "..." : otpSent ? t("تأكيد الرمز والدخول") : t("إرسال رمز الدخول إلى بريدي")}</Text></PressableScale>
+                    {otpSent && <PressableScale accessibilityRole="button" accessibilityLabel={t("إعادة إرسال الرمز")} accessibilityState={{ disabled: busy || otpCooldown > 0 }} onPress={resendOtp} disabled={busy || otpCooldown > 0} style={styles.linkWrap} testID="mobile-otp-resend"><Text style={styles.linkText}>{otpCooldown > 0 ? `${t("إعادة إرسال الرمز")} (${otpCooldown})` : t("إعادة إرسال الرمز")}</Text></PressableScale>}</> : null}
+                    {passwordAvailable && emailOtpAvailable && <PressableScale accessibilityRole="button" accessibilityLabel={otpMode ? t("الدخول بكلمة المرور") : t("الدخول برمز يصلك على بريدك")} onPress={() => { setOtpMode(!otpMode); setOtpSent(false); setOtpCode(""); setErr(""); }} style={styles.linkWrap} testID="mobile-otp-toggle"><Text style={styles.linkText}>{otpMode ? t("الدخول بكلمة المرور") : t("الدخول برمز يصلك على بريدك")}</Text></PressableScale>}
+                    {passwordAvailable && bioEnabled && bioAvailable && <PressableScale accessibilityRole="button" accessibilityLabel={`${t("الدخول بـ")}${bioLabel}`} accessibilityState={{ disabled: busy, busy }} onPress={doBiometricLogin} disabled={busy} style={[styles.bioBtn]} testID="mobile-biometric-btn"><Fingerprint size={22} color={palette.primary} /><Text style={styles.bioText}>{t("الدخول بـ")}{bioLabel}</Text></PressableScale>}</>}
 
                     {askEnable && <View style={styles.enableBioBox}>
                             <Text style={styles.enableBioText}>{t("تفعيل الدخول بـ")}{bioLabel}{t("في المرات القادمة؟")}</Text>
                             <View style={styles.enableBioRow}>
-                                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تفعيل")} onPress={doEnableBio} style={styles.enableBioYes} testID="mobile-enable-bio-yes">
+                                <PressableScale accessibilityRole="button" accessibilityLabel={t("تفعيل")} onPress={doEnableBio} style={styles.enableBioYes} testID="mobile-enable-bio-yes">
                                     <Text style={styles.enableBioYesText}>{t("تفعيل")}</Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("ليس الآن")} onPress={() => { setAskEnable(false); resumeOrHome(navigation, user, routeParams); }} style={styles.enableBioNo}>
+                                </PressableScale>
+                                <PressableScale accessibilityRole="button" accessibilityLabel={t("ليس الآن")} onPress={() => { setAskEnable(false); resumeOrHome(navigation, user, routeParams); }} style={styles.enableBioNo}>
                                     <Text style={styles.enableBioNoText}>{t("ليس الآن")}</Text>
-                                </TouchableOpacity>
+                                </PressableScale>
                             </View>
                         </View>}
 
@@ -712,12 +714,12 @@ export function LoginScreen(props) {
                     {stagingAvailable && <View testID="mobile-staging-login-form">
                         <Text style={[styles.enableBioText, { textAlign: "center", marginVertical: 8 }]}>{t("دخول حساب اختبار Staging (بيئة الاختبار فقط)")}</Text>
                         <TextInput placeholder={t("رمز دخول حساب الاختبار")} placeholderTextColor={palette.textMuted} value={stagingSecret} maxLength={512} onChangeText={(v) => setStagingSecret(textOf(v, 512))} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="off" accessibilityLabel={t("رمز دخول حساب الاختبار")} style={styles.input} testID="mobile-staging-login-secret" returnKeyType="go" onSubmitEditing={submitStaging} />
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("دخول حساب الاختبار")} accessibilityState={{ disabled: busy, busy }} onPress={submitStaging} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-staging-login-submit"><Text style={styles.btnText}>{busy ? "..." : t("دخول حساب الاختبار")}</Text></TouchableOpacity>
+                        <PressableScale accessibilityRole="button" accessibilityLabel={t("دخول حساب الاختبار")} accessibilityState={{ disabled: busy, busy }} onPress={submitStaging} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-staging-login-submit"><Text style={styles.btnText}>{busy ? "..." : t("دخول حساب الاختبار")}</Text></PressableScale>
                     </View>}
 
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إنشاء حساب")} onPress={() => go("Register", { returnTo: textOf(field(routeParams, "returnTo"), 80) || undefined, returnParams: paramsOf(field(routeParams, "returnParams")) })} style={styles.linkWrap}>
+                    <PressableScale accessibilityRole="button" accessibilityLabel={t("إنشاء حساب")} onPress={() => go("Register", { returnTo: textOf(field(routeParams, "returnTo"), 80) || undefined, returnParams: paramsOf(field(routeParams, "returnParams")) })} style={styles.linkWrap}>
                         <Text style={styles.linkText}>{t("ليس لديك حساب؟")} <Text style={styles.linkStrong}>{t("إنشاء حساب")}</Text></Text>
-                    </TouchableOpacity>
+                    </PressableScale>
                 </View>
             </ScrollView>
         </KeyboardAvoidingView>;
@@ -962,6 +964,7 @@ export function RegisterScreen(props) {
                         <Text style={styles.logoMain}>{t("شاري")}</Text>
                         <Text style={styles.logoSub}>{".net"}</Text>
                     </View>
+                    <Text style={styles.slogan}>{t("هتلاقي البايع والشاري")}</Text>
                     <Text style={styles.title}>{t("إنشاء حساب")}</Text>
 
                     {err ? <View accessibilityLiveRegion="polite" style={styles.errorBox}><Text style={styles.errorText}>{err}</Text></View> : null}
@@ -994,11 +997,11 @@ export function RegisterScreen(props) {
                         <Text style={styles.enableBioText} testID="register-otp-destination">{t("أرسلنا رمزًا إلى")} {maskEmail(form.email)}</Text>
                         <TextInput placeholder={t("رمز التحقق المرسل إلى بريدك")} placeholderTextColor={palette.textMuted} value={otpCode} maxLength={12} onChangeText={(v) => setOtpCode((typeof toLatinDigits === "function" ? toLatinDigits(textOf(v, 12)) : textOf(v, 12)).replace(/\D/g, ""))} autoCapitalize="none" autoComplete="one-time-code" textContentType="oneTimeCode" accessibilityLabel={t("رمز التحقق المرسل إلى بريدك")} keyboardType="number-pad" style={styles.input} testID="register-otp-code"
                         ref={registerOtpRef} autoFocus returnKeyType="go" onSubmitEditing={submit} />
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إعادة إرسال الرمز")} accessibilityState={{ disabled: busy || otpCooldown > 0 }} onPress={resendRegisterOtp} disabled={busy || otpCooldown > 0} style={styles.linkWrap} testID="register-otp-resend">
+                        <PressableScale accessibilityRole="button" accessibilityLabel={t("إعادة إرسال الرمز")} accessibilityState={{ disabled: busy || otpCooldown > 0 }} onPress={resendRegisterOtp} disabled={busy || otpCooldown > 0} style={styles.linkWrap} testID="register-otp-resend">
                             <Text style={styles.linkText}>{otpCooldown > 0 ? `${t("إعادة إرسال الرمز")} (${otpCooldown})` : t("إعادة إرسال الرمز")}</Text>
-                        </TouchableOpacity>
+                        </PressableScale>
                     </>}
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تفاصيل اختيارية (الجوال، المدينة، كود الدعوة)")} accessibilityState={{ expanded: optionalOpen }} onPress={() => setOptionalOpen(!optionalOpen)} style={styles.linkWrap} testID="register-optional-toggle"><Text style={styles.linkText}>{optionalOpen ? t("إخفاء التفاصيل الاختيارية") : t("تفاصيل اختيارية (الجوال، المدينة، كود الدعوة)")}</Text></TouchableOpacity>
+                    <PressableScale accessibilityRole="button" accessibilityLabel={t("تفاصيل اختيارية (الجوال، المدينة، كود الدعوة)")} accessibilityState={{ expanded: optionalOpen }} onPress={() => setOptionalOpen(!optionalOpen)} style={styles.linkWrap} testID="register-optional-toggle"><Text style={styles.linkText}>{optionalOpen ? t("إخفاء التفاصيل الاختيارية") : t("تفاصيل اختيارية (الجوال، المدينة، كود الدعوة)")}</Text></PressableScale>
                     {optionalOpen && <>
                     <TextInput placeholder={t("رقم الجوال (اختياري)") + (phoneExample ? ` (${phoneExample})` : "")} placeholderTextColor={palette.textMuted} value={form.phone} maxLength={20} onChangeText={v => setForm((prev) => ({ ...plainCopyOf(prev), phone: (() => { try { return textOf(typeof toLatinDigits === "function" ? toLatinDigits(textOf(v, 40)) : textOf(v, 40), 40).replace(/\D/g, "").slice(0, 20); } catch (_) { return textOf(v, 40).replace(/\D/g, "").slice(0, 20); } })() }))} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" accessibilityLabel={t("رقم الجوال (اختياري)")} style={styles.input} testID="register-phone-input" />
                     <CityPickerMobile country={form.country_code} value={form.city} testID="register-city-input"
@@ -1012,24 +1015,24 @@ export function RegisterScreen(props) {
                         register parity): each opens the complete
                         StaticPage; back returns to this form intact. */}
                     <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 16, marginBottom: 10 }}>
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("الشروط والأحكام")} onPress={() => go("StaticPage", { slug: "terms" })} style={styles.linkWrap} testID="register-terms-link">
+                        <PressableScale accessibilityRole="button" accessibilityLabel={t("الشروط والأحكام")} onPress={() => go("StaticPage", { slug: "terms" })} style={styles.linkWrap} testID="register-terms-link">
                             <Text style={styles.linkText}>{t("الشروط والأحكام")}</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("سياسة الخصوصية")} onPress={() => go("StaticPage", { slug: "privacy" })} style={styles.linkWrap} testID="register-privacy-link">
+                        </PressableScale>
+                        <PressableScale accessibilityRole="button" accessibilityLabel={t("سياسة الخصوصية")} onPress={() => go("StaticPage", { slug: "privacy" })} style={styles.linkWrap} testID="register-privacy-link">
                             <Text style={styles.linkText}>{t("سياسة الخصوصية")}</Text>
-                        </TouchableOpacity>
+                        </PressableScale>
                     </View>
 
-                    {(passwordAvailable || emailOtpAvailable) && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إنشاء حساب")} accessibilityState={{ disabled: busy, busy }} onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="register-submit">
+                    {(passwordAvailable || emailOtpAvailable) && <PressableScale accessibilityRole="button" accessibilityLabel={t("إنشاء حساب")} accessibilityState={{ disabled: busy, busy }} onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="register-submit">
                         <Text style={styles.btnText}>{busy ? "..." : (!passwordAvailable && emailOtpAvailable && !otpSent ? t("إرسال رمز إنشاء الحساب إلى بريدي") : t("إنشاء حساب"))}</Text>
-                    </TouchableOpacity>}
+                    </PressableScale>}
 
                     <View style={styles.divider}><View style={styles.line} /><Text style={styles.dividerText}>{t("أو")}</Text><View style={styles.line} /></View>
                     <SocialButtons navigation={navigation} providers={providers} mfaScreen="Login" onSuccess={() => asyncCallOf(refresh)} />
 
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => go("Login")} style={styles.linkWrap}>
+                    <PressableScale accessibilityRole="button" accessibilityLabel={t("تسجيل الدخول")} onPress={() => go("Login")} style={styles.linkWrap}>
                         <Text style={styles.linkText}>{t("لديك حساب بالفعل؟")} <Text style={styles.linkStrong}>{t("تسجيل الدخول")}</Text></Text>
-                    </TouchableOpacity>
+                    </PressableScale>
                 </View>
             </ScrollView>
         </KeyboardAvoidingView>;
@@ -1062,7 +1065,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   headerHomeText: {
     color: palette.primaryText,
-    fontWeight: "900",
+    fontWeight: "700",
     fontSize: 14
   },
   headerLangPill: {
@@ -1081,7 +1084,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   headerLangText: {
     color: palette.primaryDeep,
-    fontWeight: "800",
+    fontWeight: "700",
     fontSize: 14
   },
   langSheetBg: {
@@ -1105,7 +1108,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   langSheetTitle: {
     fontSize: 16,
-    fontWeight: "900",
+    fontWeight: "700",
     color: palette.text,
     textAlign: "center",
     marginBottom: 12
@@ -1150,8 +1153,14 @@ const makeStyles = (palette) => StyleSheet.create({
     color: palette.primaryText,
     marginStart: 6
   },
+  slogan: {
+    fontSize: 14,
+    textAlign: "center",
+    color: palette.textMuted,
+    marginBottom: 8
+  },
   title: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: "800",
     textAlign: "center",
     color: palette.text,
@@ -1194,7 +1203,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   btnText: {
     color: palette.primaryFg,
-    fontWeight: "900",
+    fontWeight: "700",
     fontSize: 16
   },
   bioBtn: {
@@ -1214,7 +1223,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   bioText: {
     color: palette.primaryText,
-    fontWeight: "800",
+    fontWeight: "700",
     fontSize: 14
   },
   enableBioBox: {
@@ -1245,7 +1254,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   enableBioYesText: {
     color: palette.primaryFg,
-    fontWeight: "900",
+    fontWeight: "700",
     fontSize: 14
   },
   enableBioNo: { minHeight: 44, justifyContent: "center",
@@ -1311,12 +1320,12 @@ const makeStyles = (palette) => StyleSheet.create({
     color: palette.primaryText,
     textAlign: "center",
     lineHeight: 24,
-    fontWeight: "900",
+    fontWeight: "700",
     fontSize: 14
   },
   googleText: {
     color: palette.text,
-    fontWeight: "800",
+    fontWeight: "700",
     fontSize: 14
   },
   appleBtn: {
@@ -1335,7 +1344,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   appleText: {
     color: palette.onMedia,
-    fontWeight: "800",
+    fontWeight: "700",
     fontSize: 14
   },
   xBtn: {
@@ -1348,7 +1357,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   xText: {
     color: palette.onMedia,
-    fontWeight: "900",
+    fontWeight: "700",
     fontSize: 14
   },
   snapBtn: {
@@ -1363,7 +1372,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   snapText: {
     color: palette.text,
-    fontWeight: "900",
+    fontWeight: "700",
     fontSize: 14
   },
   telegramBtn: {
@@ -1377,7 +1386,7 @@ const makeStyles = (palette) => StyleSheet.create({
   },
   telegramText: {
     color: palette.text,
-    fontWeight: "800",
+    fontWeight: "700",
     fontSize: 14
   }
 });

@@ -635,7 +635,7 @@ const styles = StyleSheet.create({
     alignItems: "center", justifyContent: "center", gap: 6,
     paddingHorizontal: 6, paddingVertical: 10,
   },
-  sheetItemLabel: { fontSize: 13, fontWeight: "700", textAlign: "center" },
+  sheetItemLabel: { fontSize: 14, fontWeight: "700", textAlign: "center" },
   wrap: {
     position: "absolute",
     left: 0,

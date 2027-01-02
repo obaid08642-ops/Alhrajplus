@@ -519,6 +519,7 @@ export function LoginPage() {
                     <span className="font-arabic font-black text-3xl tracking-tight text-[var(--text)] ">{tr("شاري")}</span>
                     <span className="font-arabic font-bold text-base text-[var(--primary-text)]">{".net"}</span>
                 </div>
+                <p className="text-sm text-center text-[var(--text-muted)] font-arabic-body mb-2">{tr("هتلاقي البايع والشاري")}</p>
                 <h1 className="font-arabic font-bold text-xl text-center text-[var(--text)] mb-1">{t("login")}</h1>
                 <p className="text-sm text-center text-[var(--text-muted)] mb-6 font-arabic-body">{tr("مرحباً بعودتك")}</p>
 
@@ -724,6 +725,7 @@ export function RegisterPage() {
                     <span className="font-arabic font-black text-3xl tracking-tight text-[var(--text)] ">{tr("شاري")}</span>
                     <span className="font-arabic font-bold text-base text-[var(--primary-text)]">{".net"}</span>
                 </div>
+                <p className="text-sm text-center text-[var(--text-muted)] font-arabic-body mb-2">{tr("هتلاقي البايع والشاري")}</p>
                 <h1 className="font-arabic font-bold text-xl text-center text-[var(--text)] mb-1">{t("register")}</h1>
                 <p className="text-sm text-center text-[var(--text-muted)] mb-6 font-arabic-body">{tr("انضم لمجتمع الخليج 🇸🇦🇦🇪🇰🇼🇶🇦🇧🇭🇴🇲")} 🇪🇬</p>
 

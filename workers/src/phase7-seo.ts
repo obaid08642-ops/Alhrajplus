@@ -2616,8 +2616,11 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
     if (!c.db) return dbNotConfigured();
     const ids = compareIds(url);
-    const rows: Row[] = [];
-    for (const id of ids) { const r = await findListing(c.db, c, id); if (r) rows.push(r); }
+    const db = c.db;
+    // Parallel (max 4 ids): same D1 reads, no serial round-trips.
+    const rows: Row[] = (await Promise.all(
+      ids.map((id) => findListing(db, c, id)))).filter(
+      (r): r is Row => r !== null);
     // S15: attribute table for shared compare links; any ids link
     // is noindex (user-chosen sets are not indexable content).
     let inner = '<h1>مقارنة</h1>';
@@ -3362,8 +3365,10 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     }
     if (path === '/api/seo/compare') {
       const ids = compareIds(url);
-      const rows: Row[] = [];
-      for (const id of ids) { const r = await findListing(c.db, c, id); if (r) rows.push(r); }
+      const db = c.db;
+      const rows: Row[] = (await Promise.all(
+        ids.map((id) => findListing(db, c, id)))).filter(
+        (r): r is Row => r !== null);
       // Backend parity: the 9 editorial comparison keys from
       // seo_s5.comparison_payload(lang) alongside the Workers-native
       // country_code/listings (ids) shape, both real.

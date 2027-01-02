@@ -209,7 +209,7 @@ export default function GuidePage() {
                     )}
                 </nav>
 
-                <h1 className="font-arabic font-black text-xl sm:text-3xl text-[var(--text)]">
+                <h1 className="font-arabic font-extrabold text-xl sm:text-3xl text-[var(--text)]">
                     {heading}
                 </h1>
 
@@ -223,7 +223,7 @@ export default function GuidePage() {
                             <li key={guide.slug}
                                 className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4">
                                 <Link to={guide.path}
-                                    className="font-arabic font-black text-base sm:text-lg text-[var(--text)] hover:text-[var(--primary-text)]">
+                                    className="font-arabic font-extrabold text-base sm:text-lg text-[var(--text)] hover:text-[var(--primary-text)]">
                                     {guide.title_ar}
                                 </Link>
                                 <p className="mt-1 font-arabic-body text-sm text-[var(--text-muted)]">
@@ -242,7 +242,7 @@ export default function GuidePage() {
 
                 {isIndex && priceGuides && (
                     <section data-testid="price-guides-hub" className="mt-8">
-                        <h2 className="font-arabic font-black text-lg sm:text-2xl text-[var(--text)]">
+                        <h2 className="font-arabic font-extrabold text-lg sm:text-2xl text-[var(--text)]">
                             {tr("أدلة أسعار حية من إعلانات المنصة")}
                         </h2>
                         <p className="mt-1 font-arabic-body text-xs sm:text-sm text-[var(--text-muted)]">
@@ -260,7 +260,7 @@ export default function GuidePage() {
                         ].map(([key, heading]) => (
                             (priceGuides[key] || []).length > 0 && (
                                 <div key={key} className="mt-5">
-                                    <h3 className="font-arabic font-black text-base text-[var(--text)] mb-2">
+                                    <h3 className="font-arabic font-extrabold text-base text-[var(--text)] mb-2">
                                         {tr(heading)}
                                     </h3>
                                     <ul className="space-y-2" dir="rtl" lang="ar">
@@ -307,7 +307,7 @@ export default function GuidePage() {
                         {(data.sections || []).map((section) => (
                             <section key={section.heading}
                                 className="mt-6">
-                                <h2 className="font-arabic font-black text-base sm:text-xl text-[var(--text)] mb-2">
+                                <h2 className="font-arabic font-extrabold text-base sm:text-xl text-[var(--text)] mb-2">
                                     {section.heading}
                                 </h2>
                                 {(section.paragraphs || []).map(
@@ -329,7 +329,7 @@ export default function GuidePage() {
                         ))}
                         {(data.steps || []).length > 0 && (
                             <section className="mt-6">
-                                <h2 className="font-arabic font-black text-base sm:text-xl text-[var(--text)] mb-2">
+                                <h2 className="font-arabic font-extrabold text-base sm:text-xl text-[var(--text)] mb-2">
                                     {tr("الخطوات باختصار")}
                                 </h2>
                                 <ol className="list-decimal ps-5 space-y-1.5 font-arabic-body text-sm sm:text-base text-[var(--text)]">
@@ -346,7 +346,7 @@ export default function GuidePage() {
                         )}
                         {(data.faqs || []).length > 0 && (
                             <section className="mt-6">
-                                <h2 className="font-arabic font-black text-base sm:text-xl text-[var(--text)] mb-2">
+                                <h2 className="font-arabic font-extrabold text-base sm:text-xl text-[var(--text)] mb-2">
                                     {tr("أسئلة شائعة")}
                                 </h2>
                                 {data.faqs.map(([question, answer]) => (
@@ -399,7 +399,7 @@ export default function GuidePage() {
                         aria-label={lang === "ar"
                             ? block.heading : tr(block.heading)}
                         className="mt-6">
-                        <h2 className="font-arabic font-black text-base sm:text-lg text-[var(--text)] mb-2">
+                        <h2 className="font-arabic font-extrabold text-base sm:text-lg text-[var(--text)] mb-2">
                             {lang === "ar"
                                 ? block.heading : tr(block.heading)}
                         </h2>

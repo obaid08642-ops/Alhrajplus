@@ -85,7 +85,7 @@ describe("mobile i18n dictionaries match the canonical web table", () => {
 
 describe("owner slogans (2027-01-02): main + supporting, literal", () => {
     const MAIN = "بنقرب البايع بالشاري";
-    const SUB = "عندنا هتلاقي";
+    const SUB = "عندنا البايع والشاري";
     test("web tagline, splash and footer carry both slogans", () => {
         expect(read("frontend/src/contexts/I18nContext.js"))
             .toContain(`tagline: "${MAIN}"`);
@@ -111,7 +111,9 @@ describe("owner slogans (2027-01-02): main + supporting, literal", () => {
             read("frontend/src/auto_translations.json"));
         expect(canonical[MAIN].en)
             .toBe("We bring the seller closer to the buyer");
-        expect(canonical[SUB].en).toBe("You'll find it with us");
+        expect(canonical[SUB].en).toContain("seller and the buyer");
+        expect(canonical["هتلاقي البايع والشاري"].en)
+            .toBe("You'll find the seller and the buyer");
         expect(canonical["بيع واشترِ أي شيء"]).toBeUndefined();
     });
 });

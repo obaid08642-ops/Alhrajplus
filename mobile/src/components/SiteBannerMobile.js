@@ -82,7 +82,7 @@ const styles = StyleSheet.create({
         flexDirection: "row", alignItems: "center", justifyContent: "center",
         gap: 8, paddingHorizontal: 12, paddingBottom: 6,
     },
-    text: { flexShrink: 1, fontSize: 13, fontWeight: "700", textAlign: "center" },
+    text: { flexShrink: 1, fontSize: 14, fontWeight: "700", textAlign: "center" },
     link: { flexShrink: 1, minHeight: 48, justifyContent: "center" },
     close: {
         minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center",

@@ -174,7 +174,7 @@ export default function MyTrustDataPanelMobile() {
           try { navigation?.navigate?.("StaticPage", { slug: "privacy" }); } catch { /* no nav host */ }
         }}
         style={{ minHeight: 48, justifyContent: "center", marginTop: 8 }}>
-        <Text style={{ color: colorOf(palette, "primaryText", safeGet(colors, "primary")), fontWeight: "900", fontSize: 13 }}>
+        <Text style={{ color: colorOf(palette, "primaryText", safeGet(colors, "primary")), fontWeight: "900", fontSize: 14 }}>
           {t("سياسة الخصوصية")}
         </Text>
       </TouchableOpacity>

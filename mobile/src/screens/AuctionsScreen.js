@@ -674,7 +674,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   },
   chipText: {
     fontSize: 12,
-    fontWeight: "800",
+    fontWeight: "700",
     color: palette.text
   },
   listHead: {
@@ -685,7 +685,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   },
   listTitle: {
     fontSize: 14,
-    fontWeight: "800",
+    fontWeight: "700",
     color: palette.text
   },
   muted: {
@@ -702,7 +702,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   createBtnText: {
     color: palette.onPrimary,
     fontSize: 12,
-    fontWeight: "800"
+    fontWeight: "700"
   },
   empty: {
     backgroundColor: palette.surface,
@@ -751,7 +751,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   liveText: {
     color: palette.onNotify,
     fontSize: 12,
-    fontWeight: "800"
+    fontWeight: "700"
   },
   bidsBadge: {
     position: "absolute",
@@ -768,11 +768,11 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   bidsText: {
     color: palette.onMedia,
     fontSize: 12,
-    fontWeight: "800"
+    fontWeight: "700"
   },
   cardTitle: {
     fontSize: 16,
-    fontWeight: "800",
+    fontWeight: "700",
     color: palette.text
   },
   cardCity: {
@@ -825,7 +825,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   },
   bidBtnText: {
     color: palette.onPrimary,
-    fontWeight: "800",
+    fontWeight: "700",
     fontSize: 12
   },
   modalBg: {
@@ -849,7 +849,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   },
   modalTitle: {
     fontSize: 14,
-    fontWeight: "900",
+    fontWeight: "700",
     color: palette.text
   },
   closeBtn: {
@@ -881,7 +881,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   },
   label: {
     fontSize: 12,
-    fontWeight: "800",
+    fontWeight: "700",
     color: palette.text
   },
   bidInput: {
@@ -890,7 +890,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 16,
-    fontWeight: "800",
+    fontWeight: "700",
     color: palette.text,
     borderWidth: 1,
     borderColor: palette.border
@@ -907,7 +907,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   submitBtnText: {
     color: palette.onPrimary,
     fontSize: 14,
-    fontWeight: "900"
+    fontWeight: "700"
   },
   bidRow: {
     flexDirection: "row",
@@ -929,7 +929,7 @@ const makeStyles_styles = (palette) => StyleSheet.create({
   },
   bidAmount: {
     fontSize: 14,
-    fontWeight: "800",
+    fontWeight: "700",
     color: palette.text
   }
 });

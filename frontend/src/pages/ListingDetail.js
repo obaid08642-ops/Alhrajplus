@@ -1370,7 +1370,7 @@ export default function ListingDetail() {
                 <div data-testid="listing-sticky-cta" className="fixed inset-x-0 bottom-0 z-40 bg-[var(--surface)]/96 backdrop-blur-md border-t border-[var(--border)] shadow-lg">
                     <div className="max-w-7xl mx-auto px-[14px] py-3 flex items-stretch gap-2" style={{ paddingBottom: "calc(var(--safe-bottom) + 12px)" }}>
                         <span className="hidden sm:inline-flex items-center"><DemoListingBadge listing={listing} /></span>
-                        <button type="button" data-testid="listing-sticky-contact-btn" onClick={startChat} className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[16px] shadow-lg shadow-[var(--primary)]/40 transition-all"><MessageCircle className="w-5 h-5" /> {tr("تواصل مع البائع")}</button>
+                        <button type="button" data-testid="listing-sticky-contact-btn" onClick={startChat} className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[16px] shadow-lg shadow-raised/40 transition-all"><MessageCircle className="w-5 h-5" /> {tr("تواصل مع البائع")}</button>
                         <Link to="/post" data-testid="demo-sticky-post-btn" className="flex-1 flex items-center justify-center gap-2 bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] min-h-12 py-3 rounded-full font-arabic font-bold text-[16px] transition-all">{tr("انشر إعلانك مجاناً")}</Link>
                     </div>
                 </div>
@@ -1394,7 +1394,7 @@ export default function ListingDetail() {
                             <button type="button"
                                 data-testid="listing-sticky-apply-btn"
                                 onClick={() => { if (!user) { goLoginForAction("apply"); return; } setShowApply(true); }}
-                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[16px] shadow-lg shadow-[var(--primary)]/40 transition-all"
+                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[16px] shadow-lg shadow-raised/40 transition-all"
                             >
                                 <Send className="w-5 h-5" /> {tr("قدّم الآن")}
                             </button>
@@ -1402,7 +1402,7 @@ export default function ListingDetail() {
                             <button type="button"
                                 data-testid="listing-sticky-bid-btn"
                                 onClick={() => document.getElementById("auction-panel")?.scrollIntoView({ behavior: "smooth", block: "center" })}
-                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--accent)] hover:opacity-95 text-[var(--on-lime)] min-h-12 py-3 rounded-full font-arabic font-bold text-[16px] shadow-lg shadow-[var(--accent)]/40 transition-all"
+                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--accent)] hover:opacity-95 text-[var(--on-lime)] min-h-12 py-3 rounded-full font-arabic font-bold text-[16px] shadow-lg shadow-raised/40 transition-all"
                             >
                                 <Gavel className="w-5 h-5" /> {tr("مزايدة الآن")}
                             </button>
@@ -1410,7 +1410,7 @@ export default function ListingDetail() {
                             <button type="button"
                                 data-testid="listing-sticky-contact-btn"
                                 onClick={startChat}
-                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[16px] shadow-lg shadow-[var(--primary)]/40 transition-all"
+                                className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] min-h-12 py-3 rounded-full font-arabic font-bold text-[16px] shadow-lg shadow-raised/40 transition-all"
                             >
                                 <MessageCircle className="w-5 h-5" /> {priceInfo.isService ? tr("تواصل") : (isSeekerListing(listing) ? tr("تواصل") : tr("تواصل مع البائع"))}
                             </button>
