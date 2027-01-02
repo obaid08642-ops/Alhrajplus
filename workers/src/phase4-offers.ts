@@ -1618,6 +1618,15 @@ async function offerToInterested(actor: Actor, listingId: string, body: Body): P
   }
   if (recipients.length === 0) return err(409, 'no_interested_users');
   const expiresAt = now + expiresHours * HOUR;
+  // A pending seller offer past its expiry must not silently swallow
+  // this send via the one-pending unique index (the per-recipient
+  // insert below skips conflicts): expire stale rows for this
+  // listing first, exactly as list/respond lazy expiry would.
+  await actor.db.prepare(
+    "UPDATE seller_offers SET status = 'expired', updated_at = ? " +
+    "WHERE listing_id = ? AND country_code = ? AND status = 'pending' " +
+    'AND expires_at <= ?',
+  ).bind(now, listingId, actor.country, now).run();
   let sent = 0;
   const pendingNotes: Array<Promise<void>> = [];
   for (const buyerId of recipients) {
@@ -2385,6 +2394,16 @@ async function createDealConfirmation(actor: Actor, listingId: string,
   ).bind(listingId).first<{ id: string }>();
   if (confirmed) return err(409, 'deal_already_confirmed'); // present row fails closed
   const now = Date.now();
+  // A pending deal past its 14-day expiry must not block a fresh
+  // confirmation forever via the one-pending unique index: expire
+  // it before inserting, exactly as list/load lazy expiry would.
+  await actor.db.prepare(
+    "UPDATE deal_confirmations SET status = 'expired', updated_at = ? " +
+    'WHERE listing_id = ? AND seller_id = ? AND buyer_id = ? ' +
+    "AND country_code = ? AND status = 'pending' " +
+    'AND expires_at IS NOT NULL AND expires_at <= ?',
+  ).bind(now, listingId, parties.sellerId, parties.buyerId,
+    actor.country, now).run();
   const id = crypto.randomUUID();
   try {
     await actor.db.prepare(
