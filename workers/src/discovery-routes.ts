@@ -1418,16 +1418,28 @@ async function addCollectionItem(
     fail(500, 'internal_error');
   }
   if (!existing) {
-    const countRow = firstRow(await actor.db.prepare(
-      'SELECT COUNT(*) AS n FROM collection_items WHERE collection_id = ? AND country_code = ?',
-    ).bind(collectionId, country).first());
+    // Count only live items -- the same join collectionView uses.
+    // Items whose listing sold/paused/expired/was deleted are
+    // invisible in both clients and their ids never surface there
+    // to remove, so counting them filled the cap forever with an
+    // empty-looking collection.
+    const liveCount =
+      'SELECT COUNT(*) AS n FROM collection_items ci ' +
+      'JOIN listings l ON l.id = ci.listing_id ' +
+      'AND l.country_code = ci.country_code ' +
+      "AND l.status = 'active' AND l.deleted_at IS NULL " +
+      'AND (l.expires_at IS NULL OR l.expires_at > ?) ' +
+      'WHERE ci.collection_id = ? AND ci.country_code = ?';
+    const countRow = firstRow(await actor.db.prepare(liveCount)
+      .bind(Date.now(), collectionId, country).first());
     if (countOf(countRow) >= COLLECTION_MAX_ITEMS) {
       return errorJson(409, 'collection_full', 'collection_full');
     }
     const added: unknown = await actor.db.prepare(
       'INSERT INTO collection_items (collection_id, country_code, listing_id, added_by, added_at) ' +
-      'SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM collection_items WHERE collection_id = ? AND country_code = ?) < ?',
-    ).bind(collectionId, country, listingId, actor.user.id, Date.now(), collectionId, country, COLLECTION_MAX_ITEMS).run();
+      'SELECT ?, ?, ?, ?, ? WHERE (' + liveCount + ') < ?',
+    ).bind(collectionId, country, listingId, actor.user.id, Date.now(),
+      Date.now(), collectionId, country, COLLECTION_MAX_ITEMS).run();
     const changes = metaChanges(added);
     if (changes === 0) {
       return errorJson(409, 'collection_full', 'collection_full');
