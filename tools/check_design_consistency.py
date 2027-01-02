@@ -55,6 +55,7 @@ BASELINES = {
     "web_font_black": 194,            # was 337; small text -> bold
     "web_lucide_direct_files": 69,    # was 116; 47 files via ui/Icon
     "web_glow_shadow": 0,             # shadow-[var(--primary|accent)]
+    "web_shadow_token_opacity": 0,    # shadow-<token>/NN: Tailwind emits no rule
     "web_bg_black_overlay": 0,        # bg-black/50|60 vs --overlay
     "web_emoji_code": 25,             # outside i18n dictionaries
     "mob_fontsize_offscale": 40,      # not 12/14/16/20/26 (hero >26 ok; owner scale 2027-01-01)
@@ -142,6 +143,9 @@ def metrics(root: Path = ROOT) -> dict[str, int]:
             sum(1 for t in web.values() if 'from "lucide-react"' in t),
         "web_glow_shadow":
             len(re.findall(r"shadow-\[var\(--(?:primary|accent)\)\]", wt)),
+        "web_shadow_token_opacity":
+            len(re.findall(
+                r"shadow-(?:card|raised|sheet|dialog)/\d+", wt)),
         "web_bg_black_overlay": len(re.findall(r"\bbg-black/", wt)),
         "web_emoji_code": sum(
             len(re.findall(r"[\U0001F300-\U0001FAFF]", t))
@@ -197,6 +201,24 @@ def structural(root: Path = ROOT) -> list[str]:
     ]:
         if needle not in css:
             problems.append(f"frontend/src/index.css missing {label}")
+    # Var-opacity classes (bg-[var(--x)]/NN etc.) get NO Tailwind
+    # rule; each distinct class used in web src must carry an
+    # explicit color-mix rule in index.css or it renders nothing.
+    web = _load(root, "frontend/src")
+    used = set()
+    for t in web.values():
+        for m in re.finditer(
+                r"((?:[a-z-]+:)*)(?:bg|border|ring|text)"
+                r"-\[var\(--[a-z0-9-]+\)\]/\d+", t):
+            used.add(m.group(0))
+    for cls in sorted(used):
+        sel = "." + (cls.replace(":", "\\:").replace("[", "\\[")
+                     .replace("]", "\\]").replace("(", "\\(")
+                     .replace(")", "\\)").replace("/", "\\/"))
+        if sel not in css:
+            problems.append(
+                f"var-opacity class {cls} has no color-mix rule "
+                "in frontend/src/index.css (Tailwind emits none)")
     # State/shadow tokens must exist in BOTH themes.
     for token in ("--state-disabled-opacity", "--shadow-card",
                   "--shadow-dialog"):
