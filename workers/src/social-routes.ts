@@ -135,6 +135,52 @@ const isPlainObj = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v);
 const changesOf = (run: unknown): number =>
   safeCount((run as { meta?: { changes?: unknown } } | null)?.meta?.changes);
+// Shared live-follow cap (seller + category + location): count only
+// follows the /api/following surface can actually show -- a live
+// in-country seller who is not blocked either way, an existing
+// category, an existing location. Dead rows (banned/deleted/blocked
+// seller, deleted category/location) are invisible in both clients
+// and their ids never surface there to unfollow, so counting them
+// filled the cap forever. Seller/category inserts previously also
+// ignored location follows entirely, so the shared cap the location
+// path enforced could be exceeded through the other two doors.
+// Binds: user, country, country, user, user, user, country, user,
+// country (see liveFollowBinds).
+const LIVE_FOLLOW_COUNT_SQL =
+  "((SELECT COUNT(*) FROM follows f JOIN users u " +
+  "ON u.id = f.target_id AND u.country_code = f.country_code " +
+  "AND u.status = 'active' AND u.deleted_at IS NULL " +
+  "WHERE f.follower_id = ? AND f.target_type = 'seller' " +
+  'AND f.country_code = ? ' +
+  'AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.country_code = ? ' +
+  'AND ((b.blocker_id = ? AND b.blocked_id = f.target_id) ' +
+  'OR (b.blocker_id = f.target_id AND b.blocked_id = ?)))) + ' +
+  '(SELECT COUNT(*) FROM follows f JOIN categories c ' +
+  'ON c.id = f.target_id AND c.country_code = f.country_code ' +
+  "WHERE f.follower_id = ? AND f.target_type = 'category' " +
+  'AND f.country_code = ?) + ' +
+  '(SELECT COUNT(*) FROM location_follows f JOIN locations loc ' +
+  'ON loc.id = f.location_id AND loc.country_code = f.country_code ' +
+  'WHERE f.follower_id = ? AND f.country_code = ?))';
+const liveFollowBinds = (userId: string, country: string): unknown[] => [
+  userId, country, country, userId, userId, userId, country, userId,
+  country,
+];
+// Pre-0060 D1 has no location_follows table: seller/category
+// follows must keep working there with the old follows-only cap
+// instead of failing every follow (same degrade pattern as the
+// following list's location section).
+async function cappedFollowInsert(
+  db: D1Database, liveSql: string, liveBinds: unknown[],
+  fallbackSql: string, fallbackBinds: unknown[],
+): Promise<unknown> {
+  try {
+    return await db.prepare(liveSql).bind(...liveBinds).run();
+  } catch {
+    return db.prepare(fallbackSql).bind(...fallbackBinds).run();
+  }
+}
+
 /** A session helper returning a malformed actor must fail closed, not
  *  bind an unbounded/foreign country or id into every query. */
 const actorSane = (actor: Actor): boolean =>
@@ -274,15 +320,17 @@ async function followSeller(
   if (!existing) {
     // Atomic cap: the insert only lands while under the legacy limit;
     // INSERT OR IGNORE makes concurrent/duplicate follows converge.
-    const inserted = await actor.db
-      .prepare(
-        "INSERT OR IGNORE INTO follows (follower_id, target_type, target_id, country_code, created_at) " +
-        "SELECT ?, 'seller', ?, ?, ? WHERE " +
-        '(SELECT COUNT(*) FROM follows WHERE follower_id = ? AND country_code = ?) < ?',
-      )
-      .bind(actor.user.id, sellerId, country, Date.now(),
-        actor.user.id, country, FOLLOW_MAX_PER_USER)
-      .run();
+    const inserted = await cappedFollowInsert(actor.db,
+      "INSERT OR IGNORE INTO follows (follower_id, target_type, target_id, country_code, created_at) " +
+      "SELECT ?, 'seller', ?, ?, ? WHERE " +
+      LIVE_FOLLOW_COUNT_SQL + ' < ?',
+      [actor.user.id, sellerId, country, Date.now(),
+        ...liveFollowBinds(actor.user.id, country), FOLLOW_MAX_PER_USER],
+      "INSERT OR IGNORE INTO follows (follower_id, target_type, target_id, country_code, created_at) " +
+      "SELECT ?, 'seller', ?, ?, ? WHERE " +
+      '(SELECT COUNT(*) FROM follows WHERE follower_id = ? AND country_code = ?) < ?',
+      [actor.user.id, sellerId, country, Date.now(),
+        actor.user.id, country, FOLLOW_MAX_PER_USER]);
     if (changesOf(inserted) === 0) {
       const raced = await actor.db
         .prepare(
@@ -550,15 +598,17 @@ async function followCategory(
   // Legacy 422 for a category that does not exist in the active country
   // (a foreign-only slug is indistinguishable from unknown here).
   if (!category) return errorJson(422, 'category_invalid', 'category_invalid');
-  const inserted = await actor.db
-    .prepare(
-      "INSERT OR IGNORE INTO follows (follower_id, target_type, target_id, country_code, created_at) " +
-      "SELECT ?, 'category', ?, ?, ? WHERE " +
-      '(SELECT COUNT(*) FROM follows WHERE follower_id = ? AND country_code = ?) < ?',
-    )
-    .bind(actor.user.id, category.id, country, Date.now(),
-      actor.user.id, country, FOLLOW_MAX_PER_USER)
-    .run();
+  const inserted = await cappedFollowInsert(actor.db,
+    "INSERT OR IGNORE INTO follows (follower_id, target_type, target_id, country_code, created_at) " +
+    "SELECT ?, 'category', ?, ?, ? WHERE " +
+    LIVE_FOLLOW_COUNT_SQL + ' < ?',
+    [actor.user.id, category.id, country, Date.now(),
+      ...liveFollowBinds(actor.user.id, country), FOLLOW_MAX_PER_USER],
+    "INSERT OR IGNORE INTO follows (follower_id, target_type, target_id, country_code, created_at) " +
+    "SELECT ?, 'category', ?, ?, ? WHERE " +
+    '(SELECT COUNT(*) FROM follows WHERE follower_id = ? AND country_code = ?) < ?',
+    [actor.user.id, category.id, country, Date.now(),
+      actor.user.id, country, FOLLOW_MAX_PER_USER]);
   if (changesOf(inserted) === 0) {
     const raced = await actor.db
       .prepare(
@@ -642,11 +692,9 @@ async function followLocation(
   const inserted = await actor.db.prepare(
     'INSERT OR IGNORE INTO location_follows (follower_id, location_id, ' +
     'country_code, created_at) SELECT ?, ?, ?, ? WHERE ' +
-    '((SELECT COUNT(*) FROM follows WHERE follower_id = ? ' +
-    'AND country_code = ?) + (SELECT COUNT(*) FROM location_follows ' +
-    'WHERE follower_id = ? AND country_code = ?)) < ?',
+    LIVE_FOLLOW_COUNT_SQL + ' < ?',
   ).bind(actor.user.id, locationId, country, Date.now(),
-    actor.user.id, country, actor.user.id, country,
+    ...liveFollowBinds(actor.user.id, country),
     FOLLOW_MAX_PER_USER).run();
   if (changesOf(inserted) === 0) {
     const raced: unknown = await actor.db.prepare(

@@ -826,8 +826,17 @@ async function foldersListRoute(
     'WHERE user_id = ? AND country_code = ?',
   ).bind(actor.user.id, country).first();
   const found = await actor.db.prepare(
+    // item_count matches the folder-items surface: items whose
+    // listing was deleted (or left the visible statuses and is not
+    // the owner's own) are invisible there, so they must not inflate
+    // the count the clients show next to the folder name.
     'SELECT f.*, (SELECT COUNT(*) FROM favorite_folder_items i ' +
-    'WHERE i.folder_id = f.id) AS item_count FROM favorite_folders f ' +
+    'JOIN listings l ON l.id = i.listing_id ' +
+    'WHERE i.folder_id = f.id AND i.country_code = f.country_code ' +
+    'AND l.country_code = f.country_code AND l.deleted_at IS NULL ' +
+    "AND (l.status IN ('active','sold','paused','expired') " +
+    'OR l.seller_id = f.user_id)) AS item_count ' +
+    'FROM favorite_folders f ' +
     'WHERE f.user_id = ? AND f.country_code = ? ' +
     'ORDER BY f.created_at DESC, f.id DESC LIMIT ? OFFSET ?',
   ).bind(actor.user.id, country, page.limit, page.offset).all<Row>();
@@ -853,23 +862,25 @@ async function folderCreateRoute(
     ? stripInvisible(body.name).trim().slice(0, 80) : '';
   if (name.length < 1) return validationError(['name']);
   const country = actor.user.country_code;
-  const countRow: unknown = await actor.db.prepare(
-    'SELECT COUNT(*) AS n FROM favorite_folders ' +
-    'WHERE user_id = ? AND country_code = ?',
-  ).bind(actor.user.id, country).first();
-  if (isPlainObj(countRow) && typeof countRow.n === 'number' &&
-      countRow.n >= FOLDER_MAX) {
-    return errorJson(422, 'folder_limit', 'folder_limit');
-  }
   const now = Date.now();
   const id = crypto.randomUUID();
+  // Cap inside the insert (same pattern as collections/saved
+  // searches): concurrent creates cannot race past FOLDER_MAX, and
+  // a garbage count can never bypass it.
+  let inserted: unknown;
   try {
-    await actor.db.prepare(
+    inserted = await actor.db.prepare(
       'INSERT INTO favorite_folders (id, user_id, country_code, name, ' +
-      'created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-    ).bind(id, actor.user.id, country, name, now, now).run();
+      'created_at, updated_at) SELECT ?, ?, ?, ?, ?, ? ' +
+      'WHERE (SELECT COUNT(*) FROM favorite_folders ' +
+      'WHERE user_id = ? AND country_code = ?) < ?',
+    ).bind(id, actor.user.id, country, name, now, now,
+      actor.user.id, country, FOLDER_MAX).run();
   } catch {
     return errorJson(409, 'folder_name_exists', 'folder_name_exists');
+  }
+  if (changesOf(inserted) === 0) {
+    return errorJson(422, 'folder_limit', 'folder_limit');
   }
   return jsonNoStore(folderView(
     { id, name, country_code: country, created_at: now, updated_at: now },
@@ -973,16 +984,26 @@ async function folderItemWriteRoute(
   if (!isPlainObj(listing) || listing.id !== listingId) {
     return listingNotFound();
   }
-  const countRow: unknown = await actor.db.prepare(
-    'SELECT COUNT(*) AS n FROM favorite_folder_items WHERE folder_id = ?',
-  ).bind(folderId).first();
-  if (isPlainObj(countRow) && typeof countRow.n === 'number' &&
-      countRow.n >= FOLDER_ITEM_MAX) {
-    const existing: unknown = await actor.db.prepare(
-      'SELECT 1 AS x FROM favorite_folder_items ' +
-      'WHERE folder_id = ? AND listing_id = ?',
-    ).bind(folderId, listingId).first();
-    if (!isPlainObj(existing)) {
+  // Count only visible items -- the same join folderItemsRoute
+  // uses. Items whose listing was deleted (or left the visible
+  // statuses) never surface in either client, so counting them
+  // filled the cap forever with an empty-looking folder.
+  const visibleCount =
+    'SELECT COUNT(*) AS n FROM favorite_folder_items i ' +
+    'JOIN listings l ON l.id = i.listing_id ' +
+    'WHERE i.folder_id = ? AND i.country_code = ? ' +
+    'AND l.country_code = ? AND l.deleted_at IS NULL ' +
+    "AND (l.status IN ('active','sold','paused','expired') " +
+    'OR l.seller_id = ?)';
+  const existing: unknown = await actor.db.prepare(
+    'SELECT 1 AS x FROM favorite_folder_items ' +
+    'WHERE folder_id = ? AND listing_id = ? AND country_code = ?',
+  ).bind(folderId, listingId, country).first();
+  if (!isPlainObj(existing)) {
+    const countRow: unknown = await actor.db.prepare(visibleCount)
+      .bind(folderId, country, country, actor.user.id).first();
+    if (!isPlainObj(countRow) || typeof countRow.n !== 'number' ||
+        countRow.n >= FOLDER_ITEM_MAX) {
       return errorJson(422, 'folder_item_limit', 'folder_item_limit');
     }
   }
@@ -992,10 +1013,20 @@ async function folderItemWriteRoute(
     'INSERT OR IGNORE INTO favorites (user_id, listing_id, ' +
     'country_code, created_at) VALUES (?, ?, ?, ?)',
   ).bind(actor.user.id, listingId, country, Date.now()).run();
+  // Atomic cap re-check inside the insert: concurrent adds cannot
+  // race past FOLDER_ITEM_MAX visible items.
   const res = await actor.db.prepare(
     'INSERT OR IGNORE INTO favorite_folder_items (folder_id, ' +
-    'listing_id, country_code, added_at) VALUES (?, ?, ?, ?)',
-  ).bind(folderId, listingId, country, Date.now()).run();
+    'listing_id, country_code, added_at) SELECT ?, ?, ?, ? ' +
+    'WHERE EXISTS (SELECT 1 FROM favorite_folder_items ' +
+    'WHERE folder_id = ? AND listing_id = ? AND country_code = ?) ' +
+    'OR (' + visibleCount + ') < ?',
+  ).bind(folderId, listingId, country, Date.now(),
+    folderId, listingId, country,
+    folderId, country, country, actor.user.id, FOLDER_ITEM_MAX).run();
+  if (changesOf(res) === 0 && !isPlainObj(existing)) {
+    return errorJson(422, 'folder_item_limit', 'folder_item_limit');
+  }
   return jsonNoStore(
     { ok: true, added: changesOf(res) > 0, favorited: true },
     changesOf(res) > 0 ? 201 : 200);

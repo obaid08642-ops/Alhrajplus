@@ -1194,9 +1194,16 @@ async function collectionView(
   db: D1Database, row: Record<string, unknown>, viewerId?: string,
 ): Promise<Record<string, unknown>> {
   const country = row.country_code as string;
+  // Live members only: a member since banned/deleted (or whose
+  // account left the country) cannot open the collection, so they
+  // must not inflate member_count/member_ids or fill the join cap.
   const membersResult: unknown = await db.prepare(
-    'SELECT user_id FROM collection_members WHERE collection_id = ? AND country_code = ? ' +
-    'ORDER BY joined_at ASC, user_id ASC LIMIT ?',
+    'SELECT m.user_id FROM collection_members m ' +
+    'JOIN users u ON u.id = m.user_id ' +
+    'AND u.country_code = m.country_code ' +
+    "AND u.status = 'active' AND u.deleted_at IS NULL " +
+    'WHERE m.collection_id = ? AND m.country_code = ? ' +
+    'ORDER BY m.joined_at ASC, m.user_id ASC LIMIT ?',
   ).bind(row.id, country, COLLECTION_MAX_MEMBERS).all();
   const memberIds: string[] = [];
   for (const m of rowsOf(membersResult, COLLECTION_MAX_MEMBERS)) {
@@ -1364,15 +1371,20 @@ async function joinCollection(
       return errorJson(403, 'collection_invite_invalid',
         'collection_invite_invalid');
     }
-    const countRow = firstRow(await actor.db.prepare(
-      'SELECT COUNT(*) AS n FROM collection_members WHERE collection_id = ? AND country_code = ?',
-    ).bind(collectionId, country).first());
+    const liveMembers =
+      'SELECT COUNT(*) AS n FROM collection_members m ' +
+      'JOIN users u ON u.id = m.user_id ' +
+      'AND u.country_code = m.country_code ' +
+      "AND u.status = 'active' AND u.deleted_at IS NULL " +
+      'WHERE m.collection_id = ? AND m.country_code = ?';
+    const countRow = firstRow(await actor.db.prepare(liveMembers)
+      .bind(collectionId, country).first());
     if (countOf(countRow) >= COLLECTION_MAX_MEMBERS) {
       return errorJson(409, 'collection_full', 'collection_full');
     }
     const joined: unknown = await actor.db.prepare(
       'INSERT INTO collection_members (collection_id, country_code, user_id, joined_at) ' +
-      'SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM collection_members WHERE collection_id = ? AND country_code = ?) < ?',
+      'SELECT ?, ?, ?, ? WHERE (' + liveMembers + ') < ?',
     ).bind(collectionId, country, actor.user.id, Date.now(), collectionId, country, COLLECTION_MAX_MEMBERS).run();
     const changes = metaChanges(joined);
     if (changes === 0) {

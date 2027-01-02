@@ -979,11 +979,25 @@ async function createInspectionRoute(
   if (await blockedBetween(actor.db, sellerId, buyerId, country)) {
     return forbidden('interaction_blocked');
   }
+  // Count only pending checklists the mine list can show: rows
+  // whose other party is blocked (hidden there) or banned/deleted
+  // cannot be signed or surfaced to resolve, so counting them
+  // filled the open cap until expiry with an empty-looking list.
   const open = await actor.db.prepare(
-    'SELECT COUNT(*) AS n FROM inspection_checklists ' +
-    "WHERE country_code = ? AND status = 'pending_signatures' " +
-    'AND expires_at > ? AND (seller_id = ? OR buyer_id = ?)',
-  ).bind(country, now, actor.user.id, actor.user.id).first<{ n: number }>();
+    'SELECT COUNT(*) AS n FROM inspection_checklists i ' +
+    'JOIN users o ON o.id = CASE WHEN i.seller_id = ? ' +
+    'THEN i.buyer_id ELSE i.seller_id END ' +
+    'AND o.country_code = i.country_code ' +
+    "AND o.status = 'active' AND o.deleted_at IS NULL " +
+    'WHERE i.country_code = ? AND i.status = ? ' +
+    'AND i.expires_at > ? AND (i.seller_id = ? OR i.buyer_id = ?) ' +
+    'AND NOT EXISTS (SELECT 1 FROM blocks b ' +
+    'WHERE b.country_code = i.country_code ' +
+    'AND ((b.blocker_id = ? AND b.blocked_id = o.id) ' +
+    'OR (b.blocker_id = o.id AND b.blocked_id = ?)))',
+  ).bind(actor.user.id, country, 'pending_signatures', now,
+    actor.user.id, actor.user.id, actor.user.id, actor.user.id)
+    .first<{ n: number }>();
   if (countOf(open) >= INSPECTION_MAX_OPEN) {
     return errorJson(422, 'inspection_open_limit', 'inspection_open_limit');
   }
@@ -1688,10 +1702,21 @@ async function respondBuyRequestRoute(
       return forbidden(DEMO_LISTING_CODE);
     }
   }
+  // Count only responses the owner can actually see: responders
+  // since banned/deleted, or blocked with the owner, are filtered
+  // out of the owner's list, so counting them filled the response
+  // cap with invisible rows no one could clear.
   const count = await actor.db.prepare(
-    'SELECT COUNT(*) AS n FROM buy_request_responses WHERE request_id = ? ' +
-    'AND country_code = ?',
-  ).bind(id, country).first<{ n: number }>();
+    'SELECT COUNT(*) AS n FROM buy_request_responses r ' +
+    'JOIN users u ON u.id = r.responder_id ' +
+    'AND u.country_code = r.country_code ' +
+    "AND u.status = 'active' AND u.deleted_at IS NULL " +
+    'WHERE r.request_id = ? AND r.country_code = ? ' +
+    'AND NOT EXISTS (SELECT 1 FROM blocks b ' +
+    'WHERE b.country_code = r.country_code ' +
+    'AND ((b.blocker_id = ? AND b.blocked_id = r.responder_id) ' +
+    'OR (b.blocker_id = r.responder_id AND b.blocked_id = ?)))',
+  ).bind(id, country, req.user_id, req.user_id).first<{ n: number }>();
   if (countOf(count) >= 200) {
     return errorJson(422, 'buy_request_response_limit', 'buy_request_response_limit');
   }
@@ -1796,11 +1821,21 @@ async function buyRequestResponsesRoute(
   const blocked = isOwner
     ? await blockedIds(actor.db, actor.user.id, country)
     : new Set<string>();
+  // Total must match the items filter below: blocked responders
+  // are skipped there, so counting them made total exceed every
+  // page the owner could ever see (broken has-more/pagination).
   const totalRow: unknown = await actor.db.prepare(
-    'SELECT COUNT(*) AS n FROM buy_request_responses ' +
-    'WHERE request_id = ? AND country_code = ?' +
-    (isOwner ? '' : ' AND responder_id = ?'),
-  ).bind(...(isOwner ? [id, country] : [id, country, actor.user.id]))
+    'SELECT COUNT(*) AS n FROM buy_request_responses r ' +
+    'WHERE r.request_id = ? AND r.country_code = ?' +
+    (isOwner
+      ? ' AND NOT EXISTS (SELECT 1 FROM blocks b ' +
+        'WHERE b.country_code = r.country_code ' +
+        'AND ((b.blocker_id = ? AND b.blocked_id = r.responder_id) ' +
+        'OR (b.blocker_id = r.responder_id AND b.blocked_id = ?)))'
+      : ' AND r.responder_id = ?'),
+  ).bind(...(isOwner
+    ? [id, country, actor.user.id, actor.user.id]
+    : [id, country, actor.user.id]))
     .first();
   const results = safeRows<Record<string, unknown>>(
     (await actor.db.prepare(

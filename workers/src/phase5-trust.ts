@@ -1393,12 +1393,28 @@ async function handleVouch(request: Request, env: Env, url: URL): Promise<Respon
   if (isPlainObj(blocked) && blocked.x === 1) {
     return errorJson(403, 'vouch_not_allowed', 'vouch_not_allowed');
   }
+  // Count only vouches to live, unblocked targets -- the same rows
+  // that can surface as a trust signal. A vouch to a since-banned,
+  // deleted or blocked user is invisible and (for a deleted target)
+  // could not even be withdrawn, so counting it filled the cap
+  // forever. Existing-row lookup is country-scoped like every
+  // other vouch query: a row from before a country transfer must
+  // not masquerade as this country's vouch.
   const given = await actor.db.prepare(
-    'SELECT COUNT(*) AS n FROM trust_vouches WHERE country_code = ? AND voucher_id = ?',
+    'SELECT COUNT(*) AS n FROM trust_vouches v ' +
+    'JOIN users u ON u.id = v.vouched_id ' +
+    'AND u.country_code = v.country_code ' +
+    "AND u.status = 'active' AND u.deleted_at IS NULL " +
+    'WHERE v.country_code = ? AND v.voucher_id = ? ' +
+    'AND NOT EXISTS (SELECT 1 FROM blocks b ' +
+    'WHERE b.country_code = v.country_code ' +
+    'AND ((b.blocker_id = v.voucher_id AND b.blocked_id = v.vouched_id) ' +
+    'OR (b.blocker_id = v.vouched_id AND b.blocked_id = v.voucher_id)))',
   ).bind(country, actor.user.id).first<{ n: number }>();
   const existing = await actor.db.prepare(
-    'SELECT 1 AS x FROM trust_vouches WHERE voucher_id = ? AND vouched_id = ?',
-  ).bind(actor.user.id, targetId).first<{ x: number }>();
+    'SELECT 1 AS x FROM trust_vouches WHERE voucher_id = ? ' +
+    'AND vouched_id = ? AND country_code = ?',
+  ).bind(actor.user.id, targetId, country).first<{ x: number }>();
   const hasExisting = isPlainObj(existing) && existing.x === 1;
   if (!hasExisting && countLimit(given) >= 200) {
     return errorJson(429, 'vouch_limit_reached', 'vouch_limit_reached');
@@ -1420,10 +1436,11 @@ async function handleUnvouch(
   const guard = countrySwitchError(actor, ...countryRaws(null, url));
   if (guard) return guard;
   const country = actor.user.country_code;
-  const target = await actor.db.prepare(
-    'SELECT id FROM users WHERE id = ? AND country_code = ? AND deleted_at IS NULL',
-  ).bind(vouchedId, country).first<{ id: string }>();
-  if (!isPlainObj(target) || target.id !== vouchedId) return notFound('user');
+  // Withdrawing your own vouch must work even after the target was
+  // deleted/banned: the old existence check made those rows
+  // unremovable while they still counted against the vouch cap.
+  // The delete is scoped to the actor's own row in their country,
+  // so no target lookup is needed (removed:false when none).
   const deleted = await actor.db.prepare(
     'DELETE FROM trust_vouches WHERE voucher_id = ? AND vouched_id = ? AND country_code = ?',
   ).bind(actor.user.id, vouchedId, country).run();
