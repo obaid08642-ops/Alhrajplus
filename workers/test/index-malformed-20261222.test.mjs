@@ -154,7 +154,9 @@ test('scheduled: cleanup garbage changes stops statement, summary sanitized', as
     if (cleanupSql.test(sql)) runs++;
     return { meta: { changes: '0' } };
   } }) }) };
-  const summary = await handleScheduled({ DB: db }, '0 * * * *');
+  // Retention deletes are daily-tier since 2027-01-02 (usage
+  // reduction); the garbage-changes guard is exercised there.
+  const summary = await handleScheduled({ DB: db }, '0 3 * * *');
   assert.equal(summary.dbs, 1);
   assert.equal(runs, 1); // malformed result stops the statement, not 20 loops
   assert.ok(Array.isArray(summary.errors));

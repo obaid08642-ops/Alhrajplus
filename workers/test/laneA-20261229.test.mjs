@@ -253,7 +253,7 @@ test('expo DeviceNotRegistered ticket revokes token and records failed', async (
     ['failed', 'device_not_registered']);
 });
 
-test('hourly cron retention clears old auth tokens, revoked push, deliveries', async () => {
+test('daily cron retention clears old auth tokens, revoked push, deliveries', async () => {
   const db = makeDb();
   const now = Date.now();
   const day = 86400000;
@@ -273,7 +273,9 @@ test('hourly cron retention clears old auth tokens, revoked push, deliveries', a
     (id,user_id,country_code,channel,status,created_at)
     VALUES ('d-old','u1','EG','push','sent',?),('d-new','u1','EG','push','sent',?)`)
     .run(now - 200 * day, now);
-  await handleScheduled(envFor(db), '0 * * * *');
+  // Day-to-month retention windows run on the daily tier
+  // since 2027-01-02 (usage reduction).
+  await handleScheduled(envFor(db), '0 3 * * *');
   assert.deepEqual(db.prepare('SELECT id FROM auth_tokens').all().map((r) => r.id),
     ['t-live']);
   assert.deepEqual(db.prepare('SELECT id FROM push_subscriptions').all().map((r) => r.id),

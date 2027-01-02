@@ -211,9 +211,13 @@ export async function loadSynonymMap(db, country, options = {}) {
   const hit = perDb?.get(cacheKey);
   // Return a copy: the cached map is shared across requests, and a
   // caller mutating its result must not poison later searches.
-  // 30min (was 5): one load scans ~930 synonym rows (D1 analytics
-  // 2027-01-02); synonyms change by seed/admin edit, not per minute.
-  if (hit && Date.now() - hit.atMs < 30 * 60 * 1000) {
+  // Empty-table results cache for 60s only: long enough to stop a
+  // D1 probe on every search while unseeded, short enough that a
+  // fresh seed is visible within a minute. Non-empty: 30min (was
+  // 5; one load scans ~930 synonym rows, D1 analytics 2027-01-02;
+  // synonyms change by seed/admin edit, not per minute).
+  const hitTtlMs = hit?.empty ? 60 * 1000 : 30 * 60 * 1000;
+  if (hit && Date.now() - hit.atMs < hitTtlMs) {
     return mergeSynonymMaps(hit.map);
   }
   let rows;
@@ -228,13 +232,8 @@ export async function loadSynonymMap(db, country, options = {}) {
     throw err;
   }
   const map = mergeSynonymMaps(defaults, buildSynonymMap(rows, code));
-  // Cache only non-empty results: an empty table may be seeded a
-  // moment later, and a cached empty map would hide new synonyms
-  // for the full TTL.
-  if (rows.length > 0) {
-    if (!perDb) { perDb = new Map(); synonymCache.set(db, perDb); }
-    perDb.set(cacheKey, { atMs: Date.now(), map });
-  }
+  if (!perDb) { perDb = new Map(); synonymCache.set(db, perDb); }
+  perDb.set(cacheKey, { atMs: Date.now(), map, empty: rows.length === 0 });
   return mergeSynonymMaps(map);
 }
 
