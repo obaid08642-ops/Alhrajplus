@@ -2918,6 +2918,16 @@ async function createRentalRoute(
     'AND start_date <= ? AND end_date >= ?',
   ).bind(listingId, country, endDate, startDate).first<{ x: number }>();
   if (overlap) return conflict('rental_period_unavailable');
+  // A requested row whose start date already passed is expired in
+  // every read path (expireRental in mine/respond), so it must not
+  // fill the pending cap here either: expire the renter's own stale
+  // rows first, same condition, or 10 stale requests block fresh
+  // creation until the renter happens to open the list.
+  await actor.db.prepare(
+    "UPDATE rental_requests SET status = 'expired', updated_at = ? " +
+    'WHERE renter_id = ? AND country_code = ? ' +
+    "AND status = 'requested' AND start_date < ?",
+  ).bind(now, actor.user.id, country, todayUtc(now)).run();
   const pending = await actor.db.prepare(
     'SELECT COUNT(*) AS n FROM rental_requests WHERE renter_id = ? ' +
     "AND country_code = ? AND status = 'requested'",
