@@ -26,6 +26,7 @@ import {
 } from './chat.mjs';
 import {
   advanceReceipts,
+  blockedWithPeer,
   buyNow,
   deleteMessageForAll,
   editMessage,
@@ -566,7 +567,10 @@ export class ChatDO extends SerializedRoom {
       if (upgraded.status === 101) {
         ctx.now = Date.now();
         await this.heartbeat(ctx);
-        if (await presenceBroadcastAllowed(ctx.db, base.actorId)) this.broadcast([{
+        if (await presenceBroadcastAllowed(ctx.db, base.actorId)
+          && !(await blockedWithPeer(
+            ctx.db, base.country, conversationId, base.actorId).catch(
+            () => true))) this.broadcast([{
           to: 'others',
           event: {
             type: 'presence', conversation_id: conversationId,
@@ -766,6 +770,15 @@ export class ChatDO extends SerializedRoom {
           return badOp('typing_invalid');
         }
         const isTypingNow = body.typing !== false;
+        if (isTypingNow && await blockedWithPeer(
+          ctx.db, ctx.country, ctx.conversationId, ctx.actorId)) {
+          this.typing.delete(ctx.actorId);
+          return {
+            status: 200,
+            body: { typing: false, hidden: true },
+            events: [],
+          };
+        }
         if (isTypingNow && !(await this.privacyFlag(ctx, 'typing_visible'))) {
           return {
             status: 200,
@@ -1062,6 +1075,8 @@ export class ChatDO extends SerializedRoom {
       const db = isSupportedCountry(country)
         ? dbForCountry(this.env, country) : null;
       if (db && !(await presenceBroadcastAllowed(db, actorId))) return;
+      if (db && conversationId && await blockedWithPeer(
+        db, country, conversationId, actorId).catch(() => true)) return;
       this.broadcast([{
         to: 'others',
         event: {

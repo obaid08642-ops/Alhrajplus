@@ -1627,8 +1627,17 @@ async function handlePresence(
     'WHERE p1.user_id = ? AND p2.user_id = ? LIMIT 1',
   ).bind(actor.user.country_code, actor.user.id, userId).first());
   const now = Date.now();
+  // Post-772 audit: a block either way hides presence completely,
+  // exactly like online_visible=0 (send/call already refuse).
+  const pairBlocked = userId !== actor.user.id
+    && (await actor.db.prepare(
+      'SELECT 1 AS x FROM blocks WHERE country_code = ? AND ' +
+      '((blocker_id = ? AND blocked_id = ?) OR ' +
+      '(blocker_id = ? AND blocked_id = ?)) LIMIT 1',
+    ).bind(actor.user.country_code, actor.user.id, userId,
+      userId, actor.user.id).first()) != null;
   // S11: online_visible=0 hides online + last-seen from everyone else.
-  const onlineHidden = target.online_visible === 0
+  const onlineHidden = (target.online_visible === 0 || pairBlocked)
     && userId !== actor.user.id;
   const view: unknown = presenceView({
     visibility: onlineHidden ? 'nobody'
