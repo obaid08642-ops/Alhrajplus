@@ -3,11 +3,15 @@ import { tr, useI18n } from "@/contexts/I18nContext";
 import { ShaaryMark } from "@/components/ui";
 
 /**
- * Desktop footer (batch-4 design proposal, implemented): on large
- * screens the floating bottom bar is hidden (BottomNav is lg:hidden)
- * and this footer carries the same primary destinations plus the
+ * Footer (batch-4 design proposal, implemented): on large screens
+ * the floating bottom bar is hidden (BottomNav is lg:hidden) and
+ * this footer carries the same primary destinations plus the
  * legal/safety/company links that previously lived only inside the
- * profile menu. Mobile keeps the app-style bottom bar and no footer.
+ * profile menu. Mobile keeps the app-style bottom bar AND gets this
+ * footer in a compact two-column form above it — browser inspection
+ * found legal/company links unreachable from mobile pages without
+ * opening the profile menu. App.js withholds it on own-CTA routes
+ * (map/post/chat/reels/listing) where it would push their frames.
  * The honest intermediary line mirrors the terms: the platform
  * never receives or holds deal money.
  */
@@ -60,10 +64,10 @@ export default function Footer() {
         <footer
             data-testid="desktop-footer"
             dir={isRTL ? "rtl" : "ltr"}
-            className="hidden lg:block mt-12 border-t border-[var(--border)] bg-[var(--surface)]"
+            className="block mt-12 border-t border-[var(--border)] bg-[var(--surface)] overflow-x-clip"
         >
-            <div className="mx-auto max-w-7xl px-6 py-10 grid grid-cols-5 gap-8">
-                <div className="col-span-1">
+            <div className="mx-auto max-w-7xl px-4 sm:px-6 py-8 lg:py-10 grid grid-cols-2 lg:grid-cols-5 gap-x-4 gap-y-8 lg:gap-8">
+                <div className="col-span-2 lg:col-span-1 min-w-0">
                     <Link to="/" className="flex min-h-[48px] items-center gap-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]" data-testid="footer-logo">
                         <ShaaryMark size={36} />
                         <span className="font-arabic font-black text-lg text-[var(--text)]">{tr("شاري")}</span>
@@ -75,14 +79,14 @@ export default function Footer() {
                     </p>
                 </div>
                 {COLUMNS.map((col) => (
-                    <nav key={col.title} aria-label={tr(col.title)}>
+                    <nav key={col.title} aria-label={tr(col.title)} className="min-w-0">
                         <h2 className="font-arabic font-bold text-sm text-[var(--text)] mb-3">{tr(col.title)}</h2>
                         <ul>
                             {col.links.map(([to, label]) => (
                                 <li key={to}>
                                     <Link
                                         to={to}
-                                        className="flex min-h-[48px] items-center rounded-lg text-sm font-arabic-body text-[var(--text-muted)] hover:text-[var(--primary-text)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                                        className="flex min-h-[48px] items-center rounded-lg text-sm font-arabic-body text-[var(--text-muted)] hover:text-[var(--primary-text)] transition-colors break-words [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                                     >
                                         {tr(label)}
                                     </Link>
@@ -93,10 +97,10 @@ export default function Footer() {
                 ))}
             </div>
             <div className="border-t border-[var(--border)]">
-                <div className="mx-auto max-w-7xl px-6 py-4 flex items-center justify-between gap-4 text-xs font-arabic-body text-[var(--text-muted)]">
-                    <span>© {new Date().getFullYear()} {tr("شاري")} — {tr("جميع الحقوق محفوظة")}</span>
-                    <span>{tr("النشر مجاني وغير محدود")}</span>
-                    <span data-testid="data-attribution">
+                <div className="mx-auto max-w-7xl px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs font-arabic-body text-[var(--text-muted)]">
+                    <span className="min-w-0 break-words">© {new Date().getFullYear()} {tr("شاري")} — {tr("جميع الحقوق محفوظة")}</span>
+                    <span className="min-w-0 break-words">{tr("النشر مجاني وغير محدود")}</span>
+                    <span data-testid="data-attribution" className="min-w-0 break-words [overflow-wrap:anywhere]">
                         {tr("بيانات الخرائط والمواقع")}: ©{" "}
                         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">OpenStreetMap</a>
                         {" "}(ODbL) ·{" "}

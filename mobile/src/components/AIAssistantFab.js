@@ -360,6 +360,10 @@ const makeStyles_styles = (palette) => StyleSheet.create({
     restorePillText: {
         color: palette.onPrimary,
         fontWeight: "900",
-        fontSize: 12
+        fontSize: 12,
+        // Long translations must shrink inside the pill's maxWidth
+        // instead of overflowing past the screen edge.
+        flexShrink: 1,
+        minWidth: 0
     }
 });

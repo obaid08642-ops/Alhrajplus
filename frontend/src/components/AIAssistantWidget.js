@@ -489,7 +489,7 @@ export default function AIAssistantWidget() {
                             <button type="button" data-testid="ai-close-btn" onClick={() => setOpen(false)} aria-label={tr("إغلاق")} className="w-12 h-12 shrink-0 rounded-full bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-muted)]"><X className="w-4 h-4" /></button>
                         </div>
 
-                        <div ref={listRef} className="flex-1 overflow-y-auto p-3 space-y-3 min-h-0">
+                        <div ref={listRef} className="flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-3 min-h-0 min-w-0">
                             {messages.length === 0 ? (
                                 <div className="text-center py-10 px-4">
                                     <Sparkles className="w-10 h-10 mx-auto text-[var(--primary-text)] mb-3 opacity-50" />
@@ -503,7 +503,7 @@ export default function AIAssistantWidget() {
                             ) : (
                                 messages.map((m, i) => (
                                     <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`} data-testid={`ai-msg-${m.role}-${i}`}>
-                                        <div className={`max-w-[80%] rounded-2xl px-3 py-2 font-arabic-body text-sm whitespace-pre-wrap leading-relaxed ${m.role === "user" ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border border-[var(--border)]"}`}>{m.text}</div>
+                                        <div className={`max-w-[80%] min-w-0 rounded-2xl px-3 py-2 font-arabic-body text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed ${m.role === "user" ? "bg-[var(--primary)] text-[var(--primary-fg)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border border-[var(--border)]"}`}>{m.text}</div>
                                     </div>
                                 ))
                             )}
