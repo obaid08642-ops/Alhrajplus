@@ -104,7 +104,7 @@ test('guest-write ledger surfaces carry burst caps', () => {
   assert.equal(abuseRateLimitFor('POST', '/api/listings'), null);
 });
 
-test('hourly cron retention bounds guest-write ledgers, keeps live rows', async () => {
+test('daily cron retention bounds guest-write ledgers, keeps live rows', async () => {
   const db = makeDb();
   const now = Date.now();
   const ins = (sql, ...v) => db.prepare(sql).run(...v);
@@ -134,7 +134,9 @@ test('hourly cron retention bounds guest-write ledgers, keeps live rows', async 
               ('in-new','EG','https://www.shaary.net/d','hd','submitted',1,?,?)`,
     now - 120 * DAY, now - 120 * DAY, now - 120 * DAY,
     now - 120 * DAY, now, now);
-  await handleScheduled(envFor(db), '0 * * * *');
+  // Day-to-month retention windows run on the daily tier
+  // since 2027-01-02 (usage reduction).
+  await handleScheduled(envFor(db), '0 3 * * *');
   const ids = (t) => db.prepare(`SELECT id FROM ${t} ORDER BY id`).all()
     .map((r) => r.id);
   assert.deepEqual(ids('analytics_events'), ['ae-new']);

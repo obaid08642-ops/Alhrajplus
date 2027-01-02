@@ -144,7 +144,12 @@ queue = "shaary-jobs"
 queue = "shaary-jobs"
 max_batch_size = 10
 max_batch_timeout = 5
-max_retries = 5
+# Usage audit 2027-01-02: 3 retries (30s/60s/120s backoff in the
+# consumer), down from 5. Wake-ups are disposable signals -- the
+# durable rows stay in D1 and the minute/hourly cron is the fallback
+# drain -- so a poison/failing message reaching the DLQ sooner loses
+# no work and saves 2 consumer invocations + queue ops per failure.
+max_retries = 3
 # S33b backpressure: unset max_concurrency autoscales to the
 # documented 250 concurrent consumer invocations (Cloudflare
 # Queues limits), each draining up to 10 wake-ups sequentially
@@ -203,6 +208,21 @@ new_sqlite_classes = ["AuctionDO"]
 #            drains broadcast chunks between ticks; the D1
 #            notification_broadcast_jobs table stays the durable queue.
 # Phase 7: browse snapshot rebuild to R2.
+# Cadence tiers (2027-01-02 usage reduction, docs/
+# cron-queue-inventory-s25.md): minute = phase6 drain only;
+# hourly = time-sensitive set (expiry flip, erasure, price-drop/
+# saved-search/alert sweeps, phase5 hourly, digest enqueue in each
+# country's local midnight hour, IndexNow drain); daily 03:00 UTC =
+# day-scale set only (retention deletes, demand/price-drop digests,
+# archive/purge, reminders, phase5 daily, digest force-fallback,
+# snapshot regeneration) and does NOT repeat the hourly set. The
+# daily tick is REQUIRED: day-scale jobs run only there (they
+# previously ran 25x/day), so removing it would stop them, not
+# dedupe them. Floor = 1,440 minute + 24 hourly + 1 daily
+# = 1,465 invocations/day = 1.465% of the 100,000/day Workers
+# free cap. The minute tick is NOT reducible config-only: missed
+# calls (45s), ended auctions, scheduled notifications and
+# deferred pushes are minute-granular product behavior.
 [triggers]
 crons = ["* * * * *", "0 * * * *", "0 3 * * *"]
 
@@ -248,7 +268,7 @@ queue = "shaary-jobs-staging"
 queue = "shaary-jobs-staging"
 max_batch_size = 10
 max_batch_timeout = 5
-max_retries = 5
+max_retries = 3
 max_concurrency = 7
 dead_letter_queue = "shaary-jobs-staging-dlq"
 [[env.staging.r2_buckets]]
@@ -266,3 +286,11 @@ new_sqlite_classes = ["ChatDO"]
 [[env.staging.migrations]]
 tag = "v2"
 new_sqlite_classes = ["AuctionDO"]
+# Usage audit 2027-01-02: explicit empty cron list. Staging must
+# never silently inherit/attach the production triggers -- that
+# would add another 1,465 invocations/day against the same account
+# free cap and sweep the staging D1 every minute. Staging cron
+# proof stays the branch test suite + manual handleScheduled calls
+# (workers/docs/cron-queue-inventory-s25.md).
+[env.staging.triggers]
+crons = []

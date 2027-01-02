@@ -126,9 +126,10 @@ test('cron retention bounds remaining ledgers, keeps in-window rows', async () =
               ('pc-new','EG','l1','seller-eg',?)`,
     now - 120 * DAY, now - 30 * DAY, now);
 
+  // Daily tier since 2027-01-02 (usage reduction).
   await handleScheduled(
     { DB: d1Shim(db), SESSION_SIGNING_KEY: 'test-key', DEFAULT_COUNTRY: 'EG' },
-    '0 * * * *');
+    '0 3 * * *');
 
   const ids = (t, col = 'id') => db.prepare(
     `SELECT ${col} AS v FROM ${t} ORDER BY ${col}`).all().map((r) => r.v);
