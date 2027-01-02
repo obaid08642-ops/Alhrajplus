@@ -2267,6 +2267,15 @@ async function createBundleRoute(
   }
   const openKey = await sha256Hex(
     [actor.user.id, sellerId, country, ...[...listingIds].sort()].join('|'));
+  // A pending/countered bundle past its expiry must not block a
+  // fresh bundle on the same set forever via the open_key unique
+  // index: expire it before inserting, exactly as list/respond
+  // lazy expiry would.
+  await actor.db.prepare(
+    "UPDATE bundle_offers SET status = 'expired', updated_at = ? " +
+    "WHERE open_key = ? AND country_code = ? " +
+    "AND status IN ('pending', 'countered') AND expires_at <= ?",
+  ).bind(now, openKey, country, now).run();
   const row: BundleRow = {
     id: crypto.randomUUID(), country_code: country, buyer_id: actor.user.id,
     seller_id: sellerId, listing_ids_json: JSON.stringify(listingIds),
