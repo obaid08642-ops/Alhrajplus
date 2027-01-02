@@ -45,6 +45,24 @@ if (typeof window !== "undefined") {
 
 const ACCESS_KEY = "hp_access";
 const REFRESH_KEY = "hp_refresh";
+// Session hint (quota audit post-757): "1" = a session was proven on
+// this browser, "0" = the server proved guest (401) or logout ran,
+// absent = unknown (first visit / pre-hint deploy / storage cleared).
+// The hint is NOT a credential: it only lets a proven guest skip the
+// /auth/me + doomed /auth/refresh pair on every page load (mobile
+// already fast-paths guests with no stored credential). Absent
+// always probes, so existing cookie sessions survive the deploy.
+export const SESSION_HINT_KEY = "hp_session_hint";
+export function readSessionHint() {
+    try {
+        const v = localStorage.getItem(SESSION_HINT_KEY);
+        return v === "1" || v === "0" ? v : null;
+    } catch (_) { return null; }
+}
+export function writeSessionHint(hasSession) {
+    try { localStorage.setItem(SESSION_HINT_KEY, hasSession ? "1" : "0"); }
+    catch (_) { /* storage unavailable: probe path still works */ }
+}
 export const CLIENT_CONTRACT_VERSION = "2026.08.19.1";
 export const CLIENT_PLATFORM = "web";
 
@@ -86,10 +104,12 @@ export const tokenStore = {
     save: (tokens) => {
         sessionGeneration += 1;
         writeTokens(tokens);
+        writeSessionHint(true);
     },
     clear: () => {
         sessionGeneration += 1;
         memoryAccess = "";
+        writeSessionHint(false);
         try { localStorage.removeItem(ACCESS_KEY); } catch (_) {}
         try { localStorage.removeItem(REFRESH_KEY); } catch (_) {}
     },
@@ -463,6 +483,7 @@ function performRefresh() {
             if (at != null && !validToken(at)) {
                 return { ok: false, authRejected: false };
             }
+            writeSessionHint(true);
             if (validToken(at)) {
                 writeTokens({ access_token: at });
             } else {
@@ -477,6 +498,7 @@ function performRefresh() {
             if (authRejected && gen === sessionGeneration) {
                 sessionGeneration += 1;
                 memoryAccess = "";
+                writeSessionHint(false);
                 try { localStorage.removeItem(ACCESS_KEY); } catch (_) {}
                 try { localStorage.removeItem(REFRESH_KEY); } catch (_) {}
             }
@@ -551,6 +573,9 @@ api.interceptors.response.use(
                     // session now.
                     if (data.token_type === "cookie" && !validToken(data.access_token)) {
                         memoryAccess = "";
+                        // Cookie session proven: a stale guest hint
+                        // must not suppress the next 401 refresh.
+                        writeSessionHint(true);
                     }
                     writeTokens({
                         access_token: data.access_token,
@@ -569,7 +594,8 @@ api.interceptors.response.use(
             status = err?.response?.status;
         } catch (_) { /* hostile error object */ }
         const url = configUrl(original);
-        if (status === 401 && !original._retry && !AUTH_NO_REFRESH_URL.test(url)) {
+        if (status === 401 && !original._retry && !AUTH_NO_REFRESH_URL.test(url)
+            && readSessionHint() !== "0") {
             original._retry = true;
             const { ok } = await performRefresh();
             if (ok) {

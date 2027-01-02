@@ -247,7 +247,23 @@ export function CountryProvider(props) {
                 const pick = (v) => { const c = normalizeCountryCode(v); return supportedCodes.includes(c) ? c : ""; };
                 const gps = pick(await detectCountryByGPS());
                 let ip = "";
+                // Geo-detect cache (web parity, quota audit
+                // post-757): reuse a supported IP result for 6h
+                // instead of one detect request per cold start.
                 if (!gps) {
+                    const rawCache = await safeAwait(
+                        () => AsyncStorage.getItem("hp_geo_detect_cache"), null);
+                    try {
+                        const cached = rawCache ? JSON.parse(rawCache) : null;
+                        if (cached && pick(cached.code)
+                            && Number.isFinite(cached.at)
+                            && cached.at <= Date.now()
+                            && Date.now() - cached.at < 6 * 60 * 60 * 1000) {
+                            ip = pick(cached.code);
+                        }
+                    } catch (_) {}
+                }
+                if (!gps && !ip) {
                     const det = await safeAwait(() => api.get("/geo/detect-country"), null);
                     ip = pick(safeGet(safeGet(det, "data"), "country"))
                         || pick(safeGet(safeGet(det, "data"), "country_code"));
@@ -256,6 +272,11 @@ export function CountryProvider(props) {
                     const det = await safeAwait(() => api.get("/locations/detect-country"), null);
                     ip = pick(safeGet(safeGet(det, "data"), "country"))
                         || pick(safeGet(safeGet(det, "data"), "country_code"));
+                }
+                if (ip) {
+                    await safeAwait(() => AsyncStorage.setItem(
+                        "hp_geo_detect_cache",
+                        JSON.stringify({ code: ip, at: Date.now() })), null);
                 }
                 let device = "";
                 try {

@@ -111,10 +111,10 @@ export async function getAnalyticsConsent() {
 }
 
 // Batched delivery (request budget 2027-01-01): events queue and
-// flush every 10s, at 20 events, or when the app backgrounds — one
+// flush every 30s, at 20 events, or when the app backgrounds — one
 // POST { events: [...] } instead of one POST per event.
 // session_end flushes immediately (see endAnalyticsSession).
-const ANALYTICS_FLUSH_MS = 10000;
+const ANALYTICS_FLUSH_MS = 30000; // was 10s: hide/session_end still flush at once
 const ANALYTICS_BATCH_MAX = 20;
 const analyticsQueue = [];
 let analyticsTimer = null;

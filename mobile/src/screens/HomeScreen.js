@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Plus, ChevronDown, Search as SearchIcon, Flame, Gavel, Film, MapPinned, Megaphone, CarFront, House, Smartphone, Gift } from "lucide-react-native";
 import { hapticSelection } from "../haptics";
 import api from "../api";
+import { fetchHomeProbes } from "../homeProbes";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
@@ -460,19 +461,16 @@ function HomeCarousel(props) {
     navRef.current = now;
     navigateOf(nav, route, params);
   };
+  const probeCountry = textOf(field(plainCopyOf(
+    safeHookValue(useCountry)), "country"), 8);
   useEffect(() => {
     let cancelled = false;
-    const countOf = (data) => {
-      const rows = Array.isArray(data) ? data
-        : (data && Array.isArray(data.items) ? data.items : []);
-      return rows.length;
-    };
-    api.get("/deals/today", { params: { limit: 1 } })
-      .then((r) => { if (!cancelled) setHasDeals(countOf(field(r, "data")) > 0); })
-      .catch(() => {});
-    api.get("/auctions/active", { params: { limit: 1 } })
-      .then((r) => { if (!cancelled) setHasAuctions(countOf(field(r, "data")) > 0); })
-      .catch(() => {});
+    // Cached probes (web parity, homeProbes.js), keyed by country.
+    fetchHomeProbes(api, probeCountry).then(({ hasDeals, hasAuctions }) => {
+      if (cancelled) return;
+      setHasDeals(hasDeals);
+      setHasAuctions(hasAuctions);
+    }).catch(() => {});
     AccessibilityInfo.isReduceMotionEnabled()
       .then((v) => { if (!cancelled) setReducedMotion(v === true); })
       .catch(() => {});
@@ -491,7 +489,7 @@ function HomeCarousel(props) {
       try { motionSub?.remove?.(); } catch (_) {}
       try { appSub?.remove?.(); } catch (_) {}
     };
-  }, []);
+  }, [probeCountry]);
   useEffect(() => {
     const id = progress.addListener(({ value }) => {
       progressValueRef.current = Math.min(1, Math.max(0, finiteOf(value, 0)));

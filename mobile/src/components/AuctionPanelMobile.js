@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { showFeedback } from "../feedbackStore";
 import { toLatinDigits } from "../latinDigits";
-import { bidSummary, confirmWith } from "../bidGuard";
+import { bidSummary, confirmWith, auctionPollMs } from "../bidGuard";
 import { View, Text, TouchableOpacity, TextInput, StyleSheet, AppState } from "react-native";
 import { Gavel, Clock, Users, Zap, ShieldCheck, ShieldAlert, BadgeCheck } from "lucide-react-native";
 import api from "../api";
@@ -321,7 +321,7 @@ export default function AuctionPanelMobile(props) { const { palette } = useTheme
     if (!listingId) return undefined;
     refresh();
     if (ended) return undefined;
-    const timer = setInterval(refresh, live.connected ? 30000 : 4000);
+    const timer = setInterval(refresh, auctionPollMs(live.connected, endAt));
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listingId, ended, live.connected, live.lastEventAt]);

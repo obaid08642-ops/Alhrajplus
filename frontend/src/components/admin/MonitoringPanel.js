@@ -45,10 +45,17 @@ export default function MonitoringPanel() {
     const [ops, setOps] = useState(null);
     const [error, setError] = useState("");
     const seqRef = useRef(0); const runningRef = useRef(false); const alertRef = useRef(false);
+    const loadCountRef = useRef(0);
     const load = useCallback(async () => {
         const seq = ++seqRef.current;
         setLoading(true);
-        try { const [main, mon, turn] = await Promise.allSettled([api.get("/admin/monitoring"), api.get("/admin/ops/monitoring-status"), api.get("/admin/ops/turn-status")]); if (seq !== seqRef.current) return; if (main.status !== "fulfilled") throw main.reason; setData(main.value?.data && typeof main.value.data === "object" && !Array.isArray(main.value.data) ? main.value.data : {}); setOps({ monitoring: mon.status === "fulfilled" && mon.value?.data && typeof mon.value.data === "object" ? mon.value.data : null, turn: turn.status === "fulfilled" && turn.value?.data && typeof turn.value.data === "object" ? turn.value.data : null }); setError(""); }
+        // Ops/TURN status change rarely: fetch them on the first
+        // load and every 5th minute tick, not 3 requests/min
+        // (mobile panel already polls the main endpoint only).
+        loadCountRef.current += 1;
+        const withOps = loadCountRef.current === 1
+            || loadCountRef.current % 5 === 0;
+        try { const [main, mon, turn] = await Promise.allSettled([api.get("/admin/monitoring"), withOps ? api.get("/admin/ops/monitoring-status") : Promise.resolve(null), withOps ? api.get("/admin/ops/turn-status") : Promise.resolve(null)]); if (seq !== seqRef.current) return; if (main.status !== "fulfilled") throw main.reason; setData(main.value?.data && typeof main.value.data === "object" && !Array.isArray(main.value.data) ? main.value.data : {}); if (withOps) setOps({ monitoring: mon.status === "fulfilled" && mon.value?.data && typeof mon.value.data === "object" ? mon.value.data : null, turn: turn.status === "fulfilled" && turn.value?.data && typeof turn.value.data === "object" ? turn.value.data : null }); setError(""); }
         catch (e) { if (seq !== seqRef.current) return; setError(safeDetail(e) || tr("تعذر تحميل حالة المراقبة")); }
         finally { if (seq === seqRef.current) setLoading(false); }
     }, []);

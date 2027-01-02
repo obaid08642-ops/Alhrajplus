@@ -848,6 +848,23 @@ export function registerForNotifications(options) {
         // bind this device token to the (now signed-out) account.
         if (gen !== pushGeneration) return null;
 
+        // Same token already registered recently (quota audit
+        // post-757): every cold start re-POSTed /push/register (a
+        // D1 write) for an unchanged binding. Logout unregisters
+        // and clears the stored token, so a same-token record can
+        // only belong to the current account; re-register weekly
+        // as a self-heal, and immediately on token rotation.
+        try {
+            const prevToken = await AsyncStorage.getItem(PUSH_TOKEN_KEY);
+            const prevAt = Number(await AsyncStorage.getItem(
+                "hp_expo_push_registered_at"));
+            if (prevToken === expoToken && Number.isFinite(prevAt)
+                && prevAt <= Date.now()
+                && Date.now() - prevAt < 7 * 24 * 60 * 60 * 1000) {
+                cancelPushRegisterRetry();
+                return expoToken;
+            }
+        } catch (_) { /* fall through to register */ }
         // Remember the token so logout can unregister exactly this device
         // (DELETE /push/unregister?expo_token=...) even if the OS token rotates.
         try { await AsyncStorage.setItem(PUSH_TOKEN_KEY, expoToken); } catch (_) {}
@@ -865,6 +882,10 @@ export function registerForNotifications(options) {
             schedulePushRegisterRetry(gen);
             return expoToken;
         }
+        try {
+            await AsyncStorage.setItem("hp_expo_push_registered_at",
+                String(Date.now()));
+        } catch (_) {}
         cancelPushRegisterRetry();
         return expoToken;
     } catch (e) {
@@ -916,6 +937,7 @@ export async function unregisterForNotifications() {
         try {
             const current = await AsyncStorage.getItem(PUSH_TOKEN_KEY);
             if (current === expoToken) await AsyncStorage.removeItem(PUSH_TOKEN_KEY);
+            await AsyncStorage.removeItem("hp_expo_push_registered_at");
         } catch (_) {}
     }
 }

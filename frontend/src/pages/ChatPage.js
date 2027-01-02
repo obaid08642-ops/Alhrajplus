@@ -831,7 +831,9 @@ export default function ChatPage() {
     // Signature Shaary sound — see /lib/notificationSound.js
     const playPing = () => { playNotificationSound(); };
 
-    // Presence heartbeat: online window is 60s server-side.
+    // Presence heartbeat: online window is 60s server-side, so a
+    // 45s beat keeps a 15s margin at 80 beats/h instead of 120
+    // (each beat is a Workers request + 2 D1 writes).
     useEffect(() => {
         if (!user) return undefined;
         // Hidden tabs issue no heartbeat (presence window is 60s,
@@ -843,7 +845,7 @@ export default function ChatPage() {
         };
         const onVisible = () => { if (!document.hidden) beat(); };
         beat();
-        const timer = setInterval(beat, 30000);
+        const timer = setInterval(beat, 45000);
         if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisible);
         return () => {
             clearInterval(timer);
@@ -1496,12 +1498,27 @@ export default function ChatPage() {
             if (owner === "mine") {
                 if (!navigator.geolocation) continue;
                 let lastSent = 0;
+                let lastLat = null;
+                let lastLng = null;
                 const watchId = navigator.geolocation.watchPosition((pos) => {
                     const now = Date.now();
                     if (cancelled || now - lastSent < 10000) return;
-                    lastSent = now;
                     const lat = safeLat(pos && pos.coords && pos.coords.latitude), lng = safeLng(pos && pos.coords && pos.coords.longitude);
                     if (lat == null || lng == null) return;
+                    // Stationary sender (quota audit post-757): a
+                    // PATCH every 10s to report the same spot is a
+                    // D1 write for nothing. Skip while moved <25m
+                    // and the last send is <60s old; the 60s
+                    // heartbeat still proves the share is alive.
+                    if (lastLat != null && now - lastSent < 60000) {
+                        const dLat = (lat - lastLat) * 111320;
+                        const dLng = (lng - lastLng) * 111320
+                            * Math.cos(lat * Math.PI / 180);
+                        if (dLat * dLat + dLng * dLng < 25 * 25) return;
+                    }
+                    lastSent = now;
+                    lastLat = lat;
+                    lastLng = lng;
                     setMessages((prev) => cleanMessages(prev).map((x) => x.location && x.location.live_share_id === shareId
                         ? { ...x, location: { ...x.location, lat, lng } } : x));
                     api.patch(`/chat/location-share/${shareId}`, { lat, lng })

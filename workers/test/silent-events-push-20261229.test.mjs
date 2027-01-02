@@ -204,10 +204,13 @@ test('question/comment/answer/reply notify the other party with push', async () 
     .every((n) => n.deep_link === '/listing/lst-eg-1'));
   // Phone push actually attempted for each inbox row.
   assert.ok(sent.length >= 4, `expo calls: ${sent.length}`);
+  // Quota audit 2027-01-02: no write-only inbox delivery row;
+  // the notifications row itself is the inbox record and push
+  // transport rows are the delivery ledger.
   const deliveries = db.prepare(
-    "SELECT COUNT(*) n FROM notification_deliveries WHERE channel='inbox' AND status='sent'",
+    "SELECT COUNT(*) n FROM notification_deliveries WHERE channel='inbox'",
   ).get().n;
-  assert.equal(deliveries, 4);
+  assert.equal(deliveries, 0);
 });
 
 test('pending comment/question stay silent until moderator release; reject reaches author', async () => {

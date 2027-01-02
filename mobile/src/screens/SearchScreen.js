@@ -26,7 +26,7 @@ import { zeroResultActionsMobile } from "../searchRecovery";
 import { toLatinDigits } from "../latinDigits";
 import { majorToMinor } from "../currency";
 import { cleanFacets, conditionLabelAr, facetCategoryTarget, CONDITION_VALUES } from "../searchFacets";
-import { fetchSuggestions } from "../searchSuggest";
+import { fetchSuggestions, fetchSearchPanel, clearSearchPanelCache } from "../searchSuggest";
 import { queueSearchLog } from "../searchLog";
 import { createPendingAction, PENDING_ACTION_KEY } from "../guestGate";
 import { savePublicSnapshot, loadPublicSnapshot, snapshotAgeLabel } from "../publicSnapshot";
@@ -172,23 +172,33 @@ export default function SearchScreen({
   const [history, setHistory] = useState([]);
   const [trending, setTrending] = useState([]);
   useEffect(() => {
-    api.get("/search/trending", { params: { limit: 8 } })
-      .then((res) => { const data = recOf(res).data; setTrending(arrOf(Array.isArray(data) ? data : recOf(data).items).slice(0, 20)); }) // alive/sequence race guard via seq refs below
-      .catch(() => setTrending([]));
-    if (user) {
-      api.get("/search/history", { params: { limit: 8 } })
-        .then((res) => { const data = recOf(res).data; setHistory(arrOf(Array.isArray(data) ? data : recOf(data).items).slice(0, 20)); })
-        .catch(() => setHistory([]));
-    }
-  }, [user]);
+    // Cached panel (web parity): remounting search within the TTL
+    // costs zero requests instead of trending+history each time.
+    let alive = true;
+    fetchSearchPanel(api, {
+      country: country?.code, lang,
+      userKey: user ? String(recOf(user).id || "") : "",
+    }).then((panel) => {
+      if (!alive) return;
+      if (panel.trending != null) {
+        setTrending(arrOf(Array.isArray(panel.trending)
+          ? panel.trending : recOf(panel.trending).items).slice(0, 20));
+      }
+      if (user && panel.history != null) {
+        setHistory(arrOf(Array.isArray(panel.history)
+          ? panel.history : recOf(panel.history).items).slice(0, 20));
+      }
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [user, country?.code, lang]);
   const removeHistoryItem = async (item) => {
     const id = textOf(recOf(item).id || recOf(item).query || (typeof item === "string" ? item : ""), 200); if (!id) return;
-    try { await api.delete("/search/history", { data: { query: id } }); }
+    try { await api.delete("/search/history", { data: { query: id } }); clearSearchPanelCache(); }
     catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الطلب.")); return; }
     setHistory(h => arrOf(h).filter(x => textOf(recOf(x).id || recOf(x).query || (typeof x === "string" ? x : ""), 200) !== id));
   };
   const clearHistory = async () => {
-    try { await api.delete("/search/history", { data: { all: true } }); }
+    try { await api.delete("/search/history", { data: { all: true } }); clearSearchPanelCache(); }
     catch (_) { showFeedback(t("خطأ"), t("تعذر تنفيذ الطلب.")); return; }
     setHistory([]);
   };

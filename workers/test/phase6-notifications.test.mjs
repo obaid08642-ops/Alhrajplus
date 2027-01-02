@@ -284,7 +284,8 @@ test('quiet hours: country-local wrap, push deferred then cron flush, high bypas
   const r = await notifyUser(env, d1Shim(db), { userId: 'u-eg', country: 'EG', kind: 'broadcast', category: 'broadcast', dedupeKey: 'quiet1' });
   assert.equal(r.status, 'sent'); // inbox lands during quiet hours
   let rows = db.prepare("SELECT channel, status FROM notification_deliveries WHERE notification_id = ? ORDER BY channel").all(r.id);
-  assert.deepEqual(rows.map((x) => `${x.channel}:${x.status}`), ['inbox:sent', 'push:deferred_quiet']);
+  // Quota audit 2027-01-02: no write-only inbox delivery row.
+  assert.deepEqual(rows.map((x) => `${x.channel}:${x.status}`), ['push:deferred_quiet']);
   // High priority bypasses quiet (attempted: unconfigured without VAPID).
   const hi = await notifyUser(env, d1Shim(db), { userId: 'u-eg', country: 'EG', kind: 'missed_call', category: 'call', priority: 'high', dedupeKey: 'quiet-hi' });
   rows = db.prepare("SELECT channel, status FROM notification_deliveries WHERE notification_id = ?").all(hi.id);

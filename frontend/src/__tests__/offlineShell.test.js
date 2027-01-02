@@ -27,7 +27,11 @@ function loadWorker(fetchImpl) {
     const handlers = {};
     const store = new Map();
     const cache = {
-        async match(key) { return store.get(typeof key === "string" ? key : key.url); },
+        async match(key) {
+            const hit = store.get(typeof key === "string" ? key : key.url);
+            // Real Cache Storage hands back a fresh Response per match.
+            return hit && hit.clone ? hit.clone() : hit;
+        },
         async put(key, res) { store.set(typeof key === "string" ? key : key.url, res); },
     };
     const sandbox = {
@@ -206,7 +210,7 @@ test("S21 SW declares capped public read + image caches and purge", () => {
     expect(SW).toContain("authorization");
 });
 
-test("semi-static API GET is stale-while-revalidate inside READ_TTL_MS", async () => {
+test("semi-static API GET is cache-fresh inside 5 min, SWR after", async () => {
     let calls = 0;
     const { handlers } = loadWorker(async () => {
         calls++;
@@ -225,13 +229,14 @@ test("semi-static API GET is stale-while-revalidate inside READ_TTL_MS", async (
     };
     const first = await dispatchFetch(handlers, req);
     expect(await first.text()).toContain("[1]");
-    // Inside the TTL the cached copy answers; one background
-    // revalidation refreshes it for the next reader.
+    // Inside the fresh window (<5 min) the cached copy answers with
+    // NO network at all (post-757 quota audit); background
+    // revalidation only starts after that window.
     const second = await dispatchFetch(handlers, req);
     expect(await second.text()).toContain("[1]");
     const third = await dispatchFetch(handlers, req);
-    expect(await third.text()).toContain("[2]");
-    expect(calls).toBe(3);
+    expect(await third.text()).toContain("[1]");
+    expect(calls).toBe(1);
     // Authorization-bearing and private variants never enter it.
     const authed = {
         ...req,

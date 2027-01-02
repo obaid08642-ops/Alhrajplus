@@ -1649,14 +1649,33 @@ export type AuthState =
 // Session check for the guest-first gate. 'unverifiable' (bearer present but
 // no signing key configured) is distinct from 'invalid' so the router can
 // answer an honest 501 instead of pretending the token was checked.
+// Per-request memo (quota audit 2027-01-02): several handlers
+// authenticate, then call requireActor which authenticates the
+// same Request again -- two session point-reads per request.
+// Keyed by the Request object + env identity, so a reused
+// request under a different env (tests) never inherits a verdict.
+const authMemo = new WeakMap<object, { env: unknown; verdict: Promise<AuthState> }>();
+
 export async function authenticateRequest(request: Request, env: Env): Promise<AuthState> {
-  try {
-    return await authenticateRequestInner(request, env);
-  } catch {
-    // Containment: a DB/crypto failure is never a valid session and
-    // never throws into the router.
-    return { state: 'invalid' };
+  const memoizable = request !== null
+    && (typeof request === 'object' || typeof request === 'function');
+  if (memoizable) {
+    const hit = authMemo.get(request as object);
+    if (hit && hit.env === env) return hit.verdict;
   }
+  const verdict = (async (): Promise<AuthState> => {
+    try {
+      return await authenticateRequestInner(request, env);
+    } catch {
+      // Containment: a DB/crypto failure is never a valid session and
+      // never throws into the router.
+      return { state: 'invalid' };
+    }
+  })();
+  if (memoizable) {
+    try { authMemo.set(request as object, { env, verdict }); } catch { /* unmemoized */ }
+  }
+  return verdict;
 }
 
 async function authenticateRequestInner(request: Request, env: Env): Promise<AuthState> {

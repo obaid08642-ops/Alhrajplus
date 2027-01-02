@@ -403,6 +403,10 @@ self.addEventListener("fetch", (event) => {
     }
 
     if (/^\/(favicon|apple-touch-icon|logo-|og-image|manifest\.)/.test(url.pathname)) {
+        // Icons/logo/manifest: a stamped copy younger than 1h is
+        // served with no network at all (below); older copies
+        // stale-while-revalidate, so a replaced logo still lands
+        // within the hour even on an unstamped URL.
         event.respondWith((async () => {
             const cache = await caches.open(SHELL_CACHE);
             const hit = await cache.match(req);

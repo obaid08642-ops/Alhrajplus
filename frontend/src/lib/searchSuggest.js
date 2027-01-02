@@ -81,3 +81,68 @@ export function clearSuggestionCache() {
         inFlight = null;
     }
 }
+
+// Trending + history panel cache (quota audit post-757): focusing
+// the web search field refetched /search/trending (+ /search/history
+// signed-in) on EVERY focus, and the mobile search screen refetched
+// both on every mount. Trending is country+lang shaped and changes
+// slowly (5 min); history is per-account (60s, keyed by userKey so
+// an account switch can never serve the previous account's rows).
+// Deletes must call clearSearchPanelCache() so a removed row does
+// not reappear from cache on the next focus.
+const TRENDING_TTL_MS = 5 * 60 * 1000;
+const HISTORY_TTL_MS = 60 * 1000;
+const panelCache = new Map(); // key -> { at, data }
+const panelInFlight = new Map(); // key -> Promise<data>
+
+async function panelFetch(key, ttlMs, fetcher) {
+    const hit = panelCache.get(key);
+    if (hit && Date.now() - hit.at < ttlMs) return hit.data;
+    if (panelInFlight.has(key)) return panelInFlight.get(key);
+    const promise = (async () => {
+        try {
+            const res = await fetcher();
+            const data = res?.data ?? null;
+            panelCache.set(key, { at: Date.now(), data });
+            return data;
+        } catch (_) {
+            return null; // caller keeps previous rows
+        } finally {
+            if (panelInFlight.get(key) === promise) {
+                panelInFlight.delete(key);
+            }
+        }
+    })();
+    panelInFlight.set(key, promise);
+    return promise;
+}
+
+// Returns { trending, history } raw payloads (null = keep previous).
+export async function fetchSearchPanel(api, opts = {}) {
+    const cc = typeof opts.country === "string"
+        && /^[A-Za-z]{2}$/.test(opts.country.trim())
+        ? opts.country.trim().toUpperCase() : "";
+    const lg = typeof opts.lang === "string"
+        && /^[A-Za-z]{2}(-[A-Za-z]{2})?$/.test(opts.lang.trim())
+        ? opts.lang.trim().toLowerCase() : "";
+    const userKey = typeof opts.userKey === "string" && opts.userKey
+        ? opts.userKey.slice(0, 128) : "";
+    const [trending, history] = await Promise.all([
+        panelFetch(`t|${cc}|${lg}`, TRENDING_TTL_MS,
+            () => api.get("/search/trending", {
+                params: { limit: 8 }, retry: false,
+            })),
+        userKey
+            ? panelFetch(`h|${userKey}`, HISTORY_TTL_MS,
+                () => api.get("/search/history", {
+                    params: { limit: 8 }, retry: false,
+                }))
+            : Promise.resolve(null),
+    ]);
+    return { trending, history };
+}
+
+export function clearSearchPanelCache() {
+    panelCache.clear();
+    panelInFlight.clear();
+}

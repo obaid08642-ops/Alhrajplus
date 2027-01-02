@@ -941,11 +941,16 @@ export async function notifyUser(env: Env, db: D1Database, input: NotifyInput): 
     ).bind(id, userId, country, kind, titleKey, bodyKey, JSON.stringify(params),
       deepLink, dedupeKey, category, priority, now).run();
     if (changesOf(res) === 0) return { status: 'duplicate', id: null };
-    await recordDelivery(db, id, userId, country, 'inbox', 'sent', 'inbox');
+    // No inbox delivery row (quota audit 2027-01-02): the
+    // notifications row itself is the inbox record, and every
+    // delivery reader filters channel <> 'inbox' or a transport
+    // channel -- the extra row (+ its indexes) was write-only,
+    // one per notification. Chat inbox rows never wrote one.
     if (input.push !== false && prefAllows(prefs, category, 'push', kind)) {
       try {
         await pushToUser(env, db, userId, country, id,
-          { userId, country, kind, category, titleKey, bodyKey, params, deepLink, dedupeKey, priority });
+          { userId, country, kind, category, titleKey, bodyKey, params, deepLink, dedupeKey, priority },
+          { prefs });
       } catch { /* push transport is best-effort; inbox already landed */ }
     }
     try {
@@ -1364,7 +1369,8 @@ export async function sweepEndedAuctions(
 
 export async function pushToUser(
   env: Env, db: D1Database, userId: string, country: string, nId: string | null,
-  input?: NotifyInput, opts: { bypassQuiet?: boolean; now?: number } = {},
+  input?: NotifyInput,
+  opts: { bypassQuiet?: boolean; now?: number; prefs?: Row | null } = {},
 ): Promise<{ sent: number; failed: number; unconfigured: number; deferred: number }> {
   const zero = { sent: 0, failed: 0, unconfigured: 0, deferred: 0 };
   if (!validDb(db) || !cleanId(userId) || !safeSupported(country)) return zero;
@@ -1385,9 +1391,14 @@ export async function pushToUser(
   // locale — never the raw kind token ('listing_expired') as body.
   let pushTitle = 'Shaary';
   let pushBody = cleanToken(input?.kind, 64) ?? 'notification';
-  let pushPrefs: Row | null = null;
+  // Callers that already loaded prefs (notifyUser, deferred
+  // flush) pass them in; re-reading the same row per push was a
+  // wasted point query on every notification.
+  let pushPrefs: Row | null = opts.prefs ?? null;
   if (subs.length > 0 && input) {
-    try { pushPrefs = await getPrefs(db, userId); } catch { pushPrefs = null; }
+    if (opts.prefs === undefined) {
+      try { pushPrefs = await getPrefs(db, userId); } catch { pushPrefs = null; }
+    }
     const rendered = renderNotificationText(input.kind, input.titleKey,
       input.params ?? {}, pushPrefs?.locale);
     pushTitle = rendered.title || pushTitle;
@@ -1413,8 +1424,12 @@ export async function pushToUser(
   if (input?.priority !== 'high' &&
       subs.some((sub) => sub.platform === 'android' || sub.platform === 'ios')) {
     try {
+      // Badge caps at 999, so count at most 999 unread rows
+      // instead of scanning a heavy user's whole unread backlog
+      // on every push.
       const row: unknown = await db.prepare(
-        'SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND country_code = ? AND read_at IS NULL',
+        'SELECT COUNT(*) AS n FROM (SELECT 1 FROM notifications ' +
+        'WHERE user_id = ? AND country_code = ? AND read_at IS NULL LIMIT 999)',
       ).bind(userId, country).first<Row>();
       const n = isPlainObject(row) ? safeInt(row.n) : null;
       if (typeof n === 'number' && Number.isFinite(n) && n >= 0) {
@@ -1607,9 +1622,15 @@ export async function pushChatMessage(
   const country = input.country;
   let rows: Row[];
   try {
+    // dedupe_key range probe on its UNIQUE index: the LIKE shape
+    // ranged idx_notifications_country (country, kind) and
+    // filtered, scanning the country's chat notifications until
+    // 10 matches -- per chat message. ':'+1 = ';' bounds the
+    // exact prefix; country/kind are re-checked in JS below.
+    const prefix = `chat-msg:${messageId}:`;
     const res: unknown = await db.prepare(
-      "SELECT * FROM notifications WHERE country_code = ? AND kind = 'chat_message' AND dedupe_key LIKE ? LIMIT 10",
-    ).bind(country, `chat-msg:${messageId}:%`).all<Row>();
+      'SELECT * FROM notifications WHERE dedupe_key >= ? AND dedupe_key < ? LIMIT 10',
+    ).bind(prefix, `${prefix.slice(0, -1)};`).all<Row>();
     rows = isPlainObject(res) && Array.isArray(res.results)
       ? res.results.filter((r): r is Row => isPlainObject(r) &&
           r.country_code === country && r.kind === 'chat_message' &&
@@ -1766,7 +1787,7 @@ export async function flushDeferredPushes(
         deepLink: validDeepLink(validN.deep_link),
         params: parseJson(validN.params_json),
         priority: validN.priority === 'high' ? 'high' : 'normal',
-      }, { bypassQuiet: true, now });
+      }, { bypassQuiet: true, now, prefs });
       await db.prepare(
         "UPDATE notification_deliveries SET status = ?, error = ?, attempts = attempts + 1, sent_at = ? WHERE id = ?",
       ).bind(
@@ -2024,17 +2045,57 @@ export async function processBroadcastJobChunk(
           cleanId(r.id) !== null && validTs(r.created_at) !== null).slice(0, limit)
       : [];
   }
+  // Digest counts precomputed once per chunk (quota audit
+  // 2027-01-02): the per-recipient fresh COUNT re-scanned every
+  // fresh listing of the country for every user (users x fresh
+  // rows read). freshN(user) = freshTotal - ownFresh(user) is
+  // exact; own/saved counts batch by the chunk's user ids.
+  let digestFreshTotal = Number.POSITIVE_INFINITY;
+  const digestOwn = new Map<string, number>();
+  const digestSaved = new Map<string, number>();
+  if (job.kind === 'digest' && rows.length > 0) {
+    try {
+      const total: unknown = await db.prepare(
+        "SELECT COUNT(*) AS n FROM listings WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL AND created_at >= ?",
+      ).bind(country, now - DAY).first<{ n: number }>();
+      digestFreshTotal = countLimit(total);
+      const ids = JSON.stringify(rows.map((r) => r.id));
+      const own: unknown = await db.prepare(
+        'SELECT seller_id AS uid, COUNT(*) AS n FROM listings ' +
+        "WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL " +
+        'AND created_at >= ? AND seller_id IN (SELECT value FROM json_each(?)) ' +
+        'GROUP BY seller_id',
+      ).bind(country, now - DAY, ids).all<Row>();
+      if (isPlainObject(own) && Array.isArray(own.results)) {
+        for (const r of own.results) {
+          if (isPlainObject(r) && cleanId(r.uid) !== null) {
+            digestOwn.set(r.uid as string, countLimit(r));
+          }
+        }
+      }
+      const savedRows: unknown = await db.prepare(
+        'SELECT user_id AS uid, COUNT(*) AS n FROM saved_searches ' +
+        'WHERE country_code = ? AND user_id IN (SELECT value FROM json_each(?)) ' +
+        'GROUP BY user_id',
+      ).bind(country, ids).all<Row>();
+      if (isPlainObject(savedRows) && Array.isArray(savedRows.results)) {
+        for (const r of savedRows.results) {
+          if (isPlainObject(r) && cleanId(r.uid) !== null) {
+            digestSaved.set(r.uid as string, countLimit(r));
+          }
+        }
+      }
+    } catch {
+      digestFreshTotal = Number.POSITIVE_INFINITY;
+    }
+  }
   let recipients = 0; let skipped = 0;
   for (const u of rows) {
     const userId = u.id as string;
     try {
       if (job.kind === 'digest') {
-        const fresh: unknown = await db.prepare(
-          "SELECT COUNT(*) AS n FROM listings WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL AND created_at >= ? AND seller_id <> ?",
-        ).bind(country, now - DAY, userId).first<{ n: number }>();
-        const saved: unknown = await db.prepare('SELECT COUNT(*) AS n FROM saved_searches WHERE user_id = ? AND country_code = ?')
-          .bind(userId, country).first<{ n: number }>();
-        const freshN = countLimit(fresh); const savedN = countLimit(saved);
+        const freshN = digestFreshTotal - (digestOwn.get(userId) ?? 0);
+        const savedN = digestSaved.get(userId) ?? 0;
         // Garbage counts fail closed: no digest on unproven activity.
         if (!Number.isFinite(freshN) || !Number.isFinite(savedN) ||
           (freshN === 0 && savedN === 0)) { skipped += 1; continue; }
@@ -2227,7 +2288,13 @@ export async function runPhase6Cron(
             title: '', body: '', category: 'digest', segment: {}, kind: 'digest',
             dedupePrefix: `digest:${cc}:${localDayKey(cc, now)}`,
           });
-          if (!('error' in job) && job.inserted === true) {
+          // Wake only when work is actually pending: the hourly
+          // re-enqueue of an already-done daily digest used to
+          // mint 7 queue messages + consumer drains every hour
+          // (quota audit 2027-01-02). The minute cron remains the
+          // fallback drain either way.
+          if (!('error' in job)
+              && (job.status === 'pending' || job.status === 'running')) {
             await enqueueJobWake(env, 'broadcast_drain', cc);
           }
         } catch { /* tables pending */ }

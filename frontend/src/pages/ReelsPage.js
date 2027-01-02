@@ -155,7 +155,13 @@ export default function ReelsPage() {
     useEffect(() => {
         const reel = reels[active];
         const id = safeId(reel?.id);
-        if (!id || viewedRef.current.has(id)) return;
+        if (!id || viewedRef.current.has(id)) return undefined;
+        // Dwell gate (quota audit post-757): scrolling past a reel
+        // in under 1.5s is not a view and must not spend a POST +
+        // D1 write. The timer is cancelled when the active reel
+        // changes, so only a settled reel counts.
+        const dwell = setTimeout(() => {
+        if (viewedRef.current.has(id)) return;
         viewedRef.current.add(id);
         let deviceId = "";
         try {
@@ -174,6 +180,8 @@ export default function ReelsPage() {
                     setViewCounts((v) => ({ ...v, [id]: data.reel_view_count }));
                 }
             }).catch(() => {});
+        }, 1500);
+        return () => clearTimeout(dwell);
     }, [active, reels, country]);
 
     // U-017: reason menu only opens the confirm dialog (reason +

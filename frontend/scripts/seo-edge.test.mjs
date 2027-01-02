@@ -298,7 +298,7 @@ test("security.txt served from static asset, other .well-known proxied", async (
 test("cache-safety + security headers preserved, etag dropped", async () => {
   const { res } = await get("/sa");
   assert.equal(res.headers.get("cache-control"),
-    "public, max-age=0, must-revalidate");
+    "public, max-age=0, must-revalidate, s-maxage=60, stale-while-revalidate=300");
   assert.equal(res.headers.get("x-content-type-options"), "nosniff");
   assert.equal(res.headers.get("etag"), null);
 });
@@ -328,7 +328,7 @@ test("noindex/admin/404 shells are private-cache, indexable stay public, no ACAO
   assert.equal(head404.res.headers.get("cache-control"), "private, no-cache");
   const home = await get("/");
   assert.equal(home.res.headers.get("cache-control"),
-    "public, max-age=0, must-revalidate");
+    "public, max-age=0, must-revalidate, s-maxage=60, stale-while-revalidate=300");
   assert.equal(home.res.headers.get("access-control-allow-origin"), null);
 });
 

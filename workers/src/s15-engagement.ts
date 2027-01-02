@@ -667,12 +667,23 @@ export async function recordRecentView(
     ).bind(userId, country).first();
     if (isPlainObj(pref) && pref.enabled === 0) return;
     const now = Date.now();
+    // Repeat views inside a minute need no rewrite, and the
+    // prune-to-100 scan only matters when a NEW row landed --
+    // both used to run on every signed-in listing view (quota
+    // audit 2027-01-02). The existence probe is one PK read.
+    const existing: unknown = await db.prepare(
+      'SELECT viewed_at FROM recent_views WHERE user_id = ? AND listing_id = ?',
+    ).bind(userId, listingId).first();
+    const isNew = !(isPlainObj(existing)
+      && typeof existing.viewed_at === 'number');
+    if (!isNew && (existing.viewed_at as number) > now - 60_000) return;
     await db.prepare(
       'INSERT INTO recent_views (user_id, listing_id, country_code, ' +
       'viewed_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, listing_id) ' +
       'DO UPDATE SET viewed_at = excluded.viewed_at, ' +
       'country_code = excluded.country_code',
     ).bind(userId, listingId, country, now).run();
+    if (!isNew) return;
     // Prune to newest 100 for this user/country.
     await db.prepare(
       'DELETE FROM recent_views WHERE user_id = ? AND country_code = ? ' +

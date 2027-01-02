@@ -583,7 +583,9 @@ export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
         setRoom(normRoom(listing?.live_room));
         setMessages([]);
         load();
-        const timer = window.setInterval(load, 15000);
+        // 30s room poll (was 15s): room chat is additive to the
+        // auction socket; 120 req/h instead of 240.
+        const timer = window.setInterval(load, 30000);
         const onVisible = () => { if (!document.hidden) load(); };
         document.addEventListener("visibilitychange", onVisible);
         return () => {
@@ -607,7 +609,7 @@ export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
             .catch(() => {});
         };
         beat();
-        const timer = window.setInterval(beat, 30000);
+        const timer = window.setInterval(beat, 45000);
         const onVisible = () => { if (!document.hidden) beat(); };
         document.addEventListener("visibilitychange", onVisible);
         return () => {

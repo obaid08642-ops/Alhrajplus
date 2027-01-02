@@ -456,6 +456,22 @@ const badOp = (code: string): EngineResult => ({
 
 export class ChatDO extends SerializedRoom {
   private typing = new Map<string, number>();
+  // Last meta persisted by THIS instance: storage.put on every
+  // op (typing included) billed a DO storage write per event.
+  // Hibernation eviction clears the cache, so the first op after
+  // a wake re-persists -- exactly when repair may be needed.
+  private persistedMetaKey = '';
+
+  private async persistMeta(
+    country: string, conversationId: string, allowedHosts: string[],
+  ): Promise<void> {
+    const key = `${country}|${conversationId}|${allowedHosts.join(',')}`;
+    if (key === this.persistedMetaKey) return;
+    await this.state.storage.put('meta', {
+      country, conversationId, allowedHosts,
+    });
+    this.persistedMetaKey = key;
+  }
 
   private typingUserIds(now: number): string[] {
     const out: string[] = [];
@@ -510,10 +526,8 @@ export class ChatDO extends SerializedRoom {
       // On upgrade a storage failure fails closed instead of leaving
       // stale meta in place for the new socket.
       try {
-        await this.state.storage.put('meta', {
-          country: base.country, conversationId,
-          allowedHosts: base.allowedHosts,
-        });
+        await this.persistMeta(
+          base.country, conversationId, base.allowedHosts);
       } catch {
         return errorJson(503, 'storage_unavailable', 'storage_unavailable');
       }
@@ -548,10 +562,8 @@ export class ChatDO extends SerializedRoom {
       'sync', 'receipts', 'typing', 'edit', 'delete_for_all', 'react',
       'call_start', 'call_respond', 'call_signal'].includes(body.op)) {
       try {
-        await this.state.storage.put('meta', {
-          country: base.country, conversationId,
-          allowedHosts: base.allowedHosts,
-        });
+        await this.persistMeta(
+          base.country, conversationId, base.allowedHosts);
       } catch { /* op itself does not need meta; upgrade fails closed */ }
     }
     return this.runExclusive(async () => {
@@ -567,11 +579,14 @@ export class ChatDO extends SerializedRoom {
 
   private async heartbeat(ctx: ChatCtx): Promise<void> {
     try {
+      // Throttled like the REST heartbeat: 25s pings against a
+      // 60s window rewrite only inside 30s of expiry.
       await ctx.db.prepare(
         'INSERT INTO user_presence (user_id, country_code, online_until, last_seen_at, updated_at) ' +
         'VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET ' +
         'country_code = excluded.country_code, online_until = excluded.online_until, ' +
-        'last_seen_at = excluded.last_seen_at, updated_at = excluded.updated_at',
+        'last_seen_at = excluded.last_seen_at, updated_at = excluded.updated_at ' +
+        'WHERE user_presence.online_until <= excluded.online_until - 30000',
       ).bind(ctx.actorId, ctx.country, ctx.now + 60_000, ctx.now, ctx.now).run();
     } catch { /* presence is best-effort; chat itself must not fail on it */ }
   }

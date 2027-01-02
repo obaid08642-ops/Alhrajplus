@@ -2009,7 +2009,11 @@ async function cleanupDb(
     // Earned-upgrade expiry: clear elapsed upgrades and any legacy
     // boost/showcase marker in bounded batches. A live upgrade
     // (boost_kind set, boosted_until in the future) is never touched.
-    ['UPDATE listings SET boost_rank = 0, boosted_until = NULL, showcase_until = NULL, boost_kind = NULL, boost_product_id = NULL, boost_strength = 0 WHERE id IN (SELECT id FROM listings WHERE showcase_until IS NOT NULL OR (boosted_until IS NOT NULL AND (boost_kind IS NULL OR boosted_until <= ?)) OR (boost_rank = 1 AND (boosted_until IS NULL OR boosted_until <= ?)) LIMIT 500)', [now, now]],
+    // UNION of three partial-index probes (0085): the OR shape
+    // full-scanned listings every hour. Each arm ranges only the
+    // currently-boosted rows; semantics identical (same three
+    // conditions, same 500 batch, loop above drains the rest).
+    ['UPDATE listings SET boost_rank = 0, boosted_until = NULL, showcase_until = NULL, boost_kind = NULL, boost_product_id = NULL, boost_strength = 0 WHERE id IN (SELECT id FROM listings WHERE showcase_until IS NOT NULL UNION SELECT id FROM listings WHERE boosted_until IS NOT NULL AND (boost_kind IS NULL OR boosted_until <= ?) UNION SELECT id FROM listings WHERE boost_rank = 1 AND (boosted_until IS NULL OR boosted_until <= ?) LIMIT 500)', [now, now]],
     // Ledgers with no retention at all (usage audit 2027-01-02):
     // search_term_votes only dedupes within its UTC day (a vote
     // older than 7 days can never block a recount -- the day is

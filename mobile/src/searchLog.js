@@ -17,7 +17,7 @@
 // only when the settled search returned nothing. Fire-and-forget:
 // logging must never block or break search itself.
 
-const FLUSH_DELAY_MS = 1500;
+const FLUSH_DELAY_MS = 5000; // was 1.5s: wider coalescing of rapid refinements
 const DEDUPE_WINDOW_MS = 60 * 1000;
 
 let pending = null; // { api, payload, key }

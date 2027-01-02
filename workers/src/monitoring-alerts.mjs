@@ -36,6 +36,14 @@
 export const MONITORING_COOLDOWN_SECONDS = 6 * 60 * 60;
 const ACTIVE_MARKER_TTL_SECONDS = 7 * 24 * 60 * 60;
 const ACTIVE_KEY = 'monitoring:alert:active';
+// Healthy-tick KV probe cache (quota audit 2027-01-02): the
+// minute tick read ACTIVE_KEY from KV every minute (1,440
+// reads/day) just to learn nothing was outstanding. After a
+// healthy probe this isolate skips re-probing for 5 minutes;
+// a recovery email can lag by that much at most, and any
+// alert this isolate sends clears the cache immediately.
+let healthyProbeAt = 0;
+const HEALTHY_PROBE_CACHE_MS = 5 * 60 * 1000;
 const ISSUE_CODE = /^[a-z0-9][a-z0-9_:-]{0,127}$/i;
 const MAX_ISSUES = 50;
 
@@ -317,13 +325,21 @@ export async function dispatchMonitoringAlert(env, summary, deps = {}) {
         return { ...base, status: 'healthy' };
       }
       if (!kv) return { ...base, status: 'healthy' };
+      if (deps.now === undefined
+          && now - healthyProbeAt < HEALTHY_PROBE_CACHE_MS
+          && healthyProbeAt > 0) {
+        return { ...base, status: 'healthy' };
+      }
       let active = null;
       try {
         active = await kv.get(ACTIVE_KEY);
       } catch {
         return { ...base, status: 'healthy' };
       }
-      if (!active) return { ...base, status: 'healthy' };
+      if (!active) {
+        healthyProbeAt = now;
+        return { ...base, status: 'healthy' };
+      }
       let emailed = false;
       let emailId = null;
       if (cfg.emailConfigured) {
@@ -336,6 +352,7 @@ export async function dispatchMonitoringAlert(env, summary, deps = {}) {
         emailed = sent.ok;
         emailId = sent.id;
       }
+      healthyProbeAt = now;
       try {
         await kv.delete(ACTIVE_KEY);
       } catch { /* marker TTL clears it eventually */ }
@@ -386,6 +403,7 @@ export async function dispatchMonitoringAlert(env, summary, deps = {}) {
     const emailed = emailResult.ok;
     const sentried = sentryResult.ok;
     const delivered = emailed || sentried;
+    if (delivered) healthyProbeAt = 0;
     if (delivered && kv) {
       try {
         await kv.put(`monitoring:alert:${fingerprint}`, String(now), {

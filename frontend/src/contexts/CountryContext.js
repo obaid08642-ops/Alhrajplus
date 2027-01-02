@@ -254,9 +254,31 @@ export function CountryProvider({ children }) {
                     || normalizeCountryCode(safeGet(data, "country_code"));
                 return isSupportedCountry(code) ? code : "";
             };
-            try { ip = fromPayload((await api.get("/geo/detect-country")).data); } catch (_) {}
+            // Geo-detect cache (quota audit post-757): auto-country
+            // revalidation fired /geo/detect-country on EVERY start.
+            // A supported result is reused for 6h (travel revalidates
+            // the same day; manual/link choices never reach here).
+            // The key carries the geo residue word, so a country
+            // switch purges it with the other previous-country data.
+            try {
+                const rawCache = localStorage.getItem("hp_geo_detect_cache");
+                const cached = rawCache ? JSON.parse(rawCache) : null;
+                if (cached && isSupportedCountry(cached.code)
+                    && Number.isFinite(cached.at)
+                    && Date.now() - cached.at < 6 * 60 * 60 * 1000
+                    && cached.at <= Date.now()) ip = cached.code;
+            } catch (_) {}
+            if (!ip) {
+                try { ip = fromPayload((await api.get("/geo/detect-country")).data); } catch (_) {}
+            }
             if (!ip) {
                 try { ip = fromPayload((await api.get("/locations/detect-country")).data); } catch (_) {}
+            }
+            if (ip) {
+                try {
+                    localStorage.setItem("hp_geo_detect_cache",
+                        JSON.stringify({ code: ip, at: Date.now() }));
+                } catch (_) {}
             }
             if (cancelled) return;
             // A manual choice may have landed while detection was in

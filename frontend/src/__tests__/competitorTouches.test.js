@@ -30,8 +30,9 @@ describe("home carousel is always multi-slide", () => {
     test("deals/auctions stay conditional on real content", () => {
         expect(carousel).toContain('...(hasDeals ? [{ key: "deals"');
         expect(carousel).toContain('...(hasAuctions ? [{ key: "auctions"');
-        expect(carousel).toContain('api.get("/deals/today"');
-        expect(carousel).toContain('api.get("/auctions/active"');
+        // Probes run through the shared 10-min homeProbes cache
+        // (post-757 quota audit); the endpoints live there.
+        expect(carousel).toContain("fetchHomeProbes(api, country)");
     });
 
     test("original SVG/Lucide artwork, no external images, translated subtitles", () => {
