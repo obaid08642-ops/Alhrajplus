@@ -6,6 +6,7 @@ import { tr } from "./I18nContext";
 import { arabicErrorKey } from "./accountJourney";
 import { applyBrowseCountry } from "./browseCountry";
 import { createSemiStaticCache, isSemiStaticGet } from "./semiStaticCache";
+import { createPublicReadCache, isPublicReadGet } from "./publicReadCache";
 
 function validBackendUrl(raw) {
     try {
@@ -191,7 +192,7 @@ export function planRetry(err, config, opts = {}) {
     } catch (_) { return null; }
 }
 
-const NO_THROTTLE_RETRY_RE = /(^|\/)(search\/(suggest|trending)|meta\/[^/?]+(\/[^/?]+)?|locations\/(children|get\/[^/?]+|path\/[^/?]+)|site\/banner|voice\/calls\/[^/]+\/signals|notifications|chat\/(conversations|messages)|auctions\/[^/]+\/bids)(\/|$|\?)/;
+const NO_THROTTLE_RETRY_RE = /(^|\/)(search\/(suggest|trending)|meta\/[^/?]+(\/[^/?]+)?|locations\/(children|get\/[^/?]+|path\/[^/?]+)|site\/banner|voice\/calls\/[^/]+\/signals|notifications|chat\/(conversations|messages|presence)|auctions\/([^/]+\/bids|active)|listings(\/(trending|stories|recent|recommended))?|discovery\/listings|deals\/today)(\/|$|\?)/;
 function isNoRetryOnThrottle(config) {
     try {
         return typeof config?.url === "string"
@@ -466,8 +467,12 @@ const semiStaticCache = createSemiStaticCache({
 // request. In-flight only (never cached), keyed by session
 // generation so a login/logout can never join a stale flight.
 let authMeInFlight = null;
+// Public-read dedupe + 30s TTL (publicReadCache.js, web parity).
+const publicReadCache = createPublicReadCache({
+    fetchFresh: (url, cfg) => rawApiGet(url, cfg),
+});
 api.get = async (url, config) => {
-    if (isSemiStaticGet(url, config)) {
+    if (isSemiStaticGet(url, config) || isPublicReadGet(url, config)) {
         let cc = "";
         let lang = "ar";
         try {
@@ -482,7 +487,9 @@ api.get = async (url, config) => {
                 lang = rawLang.trim().toLowerCase().split(/[-_]/)[0];
             }
         } catch (_) { /* key falls back to params-only */ }
-        return semiStaticCache.get(url, config, cc, lang);
+        return isSemiStaticGet(url, config)
+            ? semiStaticCache.get(url, config, cc, lang)
+            : publicReadCache.get(url, config, cc, lang, sessionGeneration);
     }
     if (url === "/auth/me" && !(config && typeof config === "object"
         && (config.params || config.signal))) {
@@ -503,6 +510,23 @@ api.get = async (url, config) => {
 // Admin theme/banner saves and logout hygiene: drop every cached
 // semi-static copy so the next read is network-fresh.
 export const clearSemiStaticCache = () => semiStaticCache.clear();
+// Successful content mutations clear the public-read TTL (own
+// post/edit/favorite visible immediately); telemetry/presence/view
+// beacons keep it. Web parity: frontend/src/lib/api.js.
+const CACHE_KEEP_MUTATION_RE = /(^|\/)(analytics\/events|chat\/presence|search\/(log|event|empty)|users\/me\/search-event)(\/|$|\?)|\/(view|click|open|receipts)(\?|$)/;
+for (const method of ["post", "put", "patch", "delete"]) {
+    const raw = api[method].bind(api);
+    api[method] = async (url, ...rest) => {
+        const res = await raw(url, ...rest);
+        try {
+            if (typeof url !== "string" || !CACHE_KEEP_MUTATION_RE.test(url)) {
+                publicReadCache.clear();
+            }
+        } catch (_) { /* cache hygiene never fails a mutation */ }
+        return res;
+    };
+}
+export const clearPublicReadCache = () => publicReadCache.clear();
 
 const BAN_APPEAL_TOKEN_KEY = "shaary_ban_appeal_token";
 export async function saveBanAppealToken(token) {

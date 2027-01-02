@@ -167,6 +167,7 @@ export default function HomeScreen() { const { palette } = useThemeMode();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [showAllCats, setShowAllCats] = useState(false);
+  const [discoveryReady, setDiscoveryReady] = useState(false);
   const [page, setPage] = useState(1);
   // Keyset cursor from the last /listings page (next_cursor); null
   // means load-more falls back to offset ?page= (see cursorPaging).
@@ -294,7 +295,7 @@ export default function HomeScreen() { const { palette } = useThemeMode();
             <CategoriesStrip cats={visibleCats} nav={nav} lang={lang} expanded={showAllCats} onToggle={() => setShowAllCats(s => !s)} total={liveCategories.length || FALLBACK_CATEGORIES.length} loading={catsLoading} error={catsError} onRetry={() => fetchCategories()} />
             <HomeChips nav={nav} />
             <InterestsOnboarding />
-            <HomeDiscovery />
+            <HomeDiscovery deferred={!discoveryReady} />
             {snapshotAge !== null && <Text testID="home-snapshot-age" style={[styles.sectionSub, { color: safePalette.textMuted, paddingHorizontal: 14 }]}>{snapshotAgeLabel(snapshotAge, t)}</Text>}
             <View style={styles.sectionHead}>
                 <View>
@@ -302,7 +303,7 @@ export default function HomeScreen() { const { palette } = useThemeMode();
                     <Text style={[styles.sectionSub, { color: safePalette.textMuted }]}>{t("إعلانات في مدينتك ومدن قريبة")}</Text>
                 </View>
             </View>
-        </View>, [nav, insets, visibleCats, liveCategories.length, showAllCats, lang, t, catsLoading, catsError, fetchCategories]);
+        </View>, [nav, insets, visibleCats, liveCategories.length, showAllCats, lang, t, catsLoading, catsError, fetchCategories, discoveryReady]);
   return <View style={{
     flex: 1,
     backgroundColor: safePalette.bg
@@ -325,11 +326,11 @@ export default function HomeScreen() { const { palette } = useThemeMode();
                             <Plus size={18} color={safePalette.onLime} strokeWidth={3} />
                             <Text style={{ color: safePalette.onLime, fontWeight: "700" }}>{t("أضف إعلانك")}</Text>
                         </TouchableOpacity>
-                    </View>} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => fetchAll(true)} accessibilityLabel={t("تحديث")} tintColor={palette.primary} />} onEndReached={loadMore} onEndReachedThreshold={0.6} ListFooterComponent={loadingMore ? <ActivityIndicator color={palette.primary} style={{
+                    </View>} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setDiscoveryReady(true); fetchAll(true); }} accessibilityLabel={t("تحديث")} tintColor={palette.primary} />} onEndReached={loadMore} onEndReachedThreshold={0.6} ListFooterComponent={loadingMore ? <ActivityIndicator color={palette.primary} style={{
       marginVertical: 16
     }} /> : !hasMore && safeListings.length > 0 ? <Text style={[styles.mutedCenter, {
       marginVertical: 16, color: safePalette.textMuted
-    }]}>{t("وصلت لنهاية القائمة")}</Text> : !user && !loading ? <CTASection nav={nav} /> : null} showsVerticalScrollIndicator={false} onScroll={(e) => reportChromeScroll(e?.nativeEvent?.contentOffset?.y)} scrollEventThrottle={64} />
+    }]}>{t("وصلت لنهاية القائمة")}</Text> : !user && !loading ? <CTASection nav={nav} /> : null} showsVerticalScrollIndicator={false} onScroll={(e) => { const y = e?.nativeEvent?.contentOffset?.y; if (typeof y === "number" && y > 120) setDiscoveryReady(true); reportChromeScroll(y); }} scrollEventThrottle={64} />
         </View>;
 }
 

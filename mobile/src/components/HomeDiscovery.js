@@ -126,11 +126,12 @@ function discoveryColorOf(v) {
     && !/[\u0000-\u001f\u007f]/.test(v) ? v.trim() : undefined;
 }
 
-function useSection(loader, deps) {
+function useSection(loader, deps, enabled = true) {
   const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
+    if (!enabled) { safeCall(setLoading, false); return; }
     safeCall(setLoading, true);
     safeCall(setFailed, false);
     try {
@@ -143,7 +144,7 @@ function useSection(loader, deps) {
       safeCall(setLoading, false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, Array.isArray(deps) ? deps.slice(0, 10) : []);
+  }, [...(Array.isArray(deps) ? deps.slice(0, 10) : []), enabled]);
   useEffect(() => { safeCall(load); }, [load]);
   return { items, loading, failed, load };
 }
@@ -229,7 +230,11 @@ function ListingRail(props) {
   );
 }
 
-export default function HomeDiscovery() {
+export default function HomeDiscovery(props) {
+  // Deferred until the user scrolls toward the rails (web
+  // IntersectionObserver parity): bounce sessions pay no rail
+  // requests. Default (no prop) loads immediately.
+  const deferred = safeGet(props, "deferred") === true;
   const t = safeGet(useI18n(), "t");
   const tr = (key) => discoveryTextOf(t, key);
   const authUser = discoveryRecordOf(safeGet(useAuth(), "user"));
@@ -246,33 +251,45 @@ export default function HomeDiscovery() {
     return safeGet(res, "data");
   };
 
-  const stories = useSection(() => fetchData("/listings/stories", 20), [dataVersion]);
-  const trending = useSection(() => fetchData("/listings/trending", 10), [dataVersion]);
+  const stories = useSection(() => fetchData("/listings/stories", 20), [dataVersion], !deferred);
+  const trending = useSection(() => fetchData("/listings/trending", 10), [dataVersion], !deferred);
   const [personalize, setPersonalize] = useState(true);
+  const [personalizeReady, setPersonalizeReady] = useState(false);
   useEffect(() => {
-    AsyncStorage.getItem("hp_personalize").then((v) => { if (v === "0") setPersonalize(false); }).catch(() => {});
+    AsyncStorage.getItem("hp_personalize")
+      .then((v) => { if (v === "0") setPersonalize(false); })
+      .catch(() => {})
+      .finally(() => setPersonalizeReady(true));
   }, []);
   // Guest onboarding interests (AsyncStorage, per country) feed the
   // recommended rail without an account; signed-in interests live
   // on the account server-side.
   const countryCode = safeGet(safeGet(useCountry(), "country"), "code");
   const [guestInterests, setGuestInterests] = useState([]);
+  const [interestsReady, setInterestsReady] = useState(false);
   useEffect(() => {
     if (signedIn || typeof countryCode !== "string") {
       setGuestInterests([]);
+      setInterestsReady(true);
       return;
     }
     AsyncStorage.getItem(interestsStorageKey(countryCode))
       .then((raw) => setGuestInterests(
         cleanInterestSlugs(raw ? JSON.parse(raw) : [])))
-      .catch(() => setGuestInterests([]));
+      .catch(() => setGuestInterests([]))
+      .finally(() => setInterestsReady(true));
   }, [signedIn, countryCode, dataVersion]);
+  // Web parity: guests without interests never fetch recommended,
+  // and nobody fetches it before personalize/interests hydration
+  // (which used to refetch with the settled params moments later).
   const recommended = useSection(
     () => fetchData("/listings/recommended", 10,
       !personalize ? { personalize: "0" }
         : guestInterests.length
           ? { interests: guestInterests.join(",") } : {}),
-    [dataVersion, personalize, guestInterests.join(",")]);
+    [dataVersion, personalize, guestInterests.join(",")],
+    !deferred && personalizeReady && interestsReady
+      && (signedIn || guestInterests.length > 0));
   const [recentCleared, setRecentCleared] = useState(false);
   const [storyViewer, setStoryViewer] = useState(null);
   const openStory = (item) => {
@@ -280,11 +297,12 @@ export default function HomeDiscovery() {
     const id = discoveryIdOf(safeGet(item, "id"));
     if (id) api.post(`/listings/stories/${encodeURIComponent(id)}/view`).catch(() => {});
   };
-  const latest = useSection(() => fetchData("/discovery/listings", 10), [dataVersion]);
+  const latest = useSection(() => fetchData("/discovery/listings", 10), [dataVersion], !deferred);
   const recent = useSection(async () => {
     if (!signedIn) return [];
     return fetchData("/listings/recent", 10);
-  }, [dataVersion, discoveryIdOf(safeGet(authUser, "id"))]);
+  }, [dataVersion, discoveryIdOf(safeGet(authUser, "id"))],
+  !deferred && signedIn);
 
   return (
     <View testID="home-discovery">
