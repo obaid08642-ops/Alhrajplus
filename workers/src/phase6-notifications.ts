@@ -605,8 +605,40 @@ const GENERIC_NOTIF: Record<string, [string, string]> = {
  *  fallback, so car_document_expiry rows (template car_document_*)
  *  and plain kinds both resolve. Unknown kinds get a generic localized
  *  text — clients must never render a blank title or a raw kind token. */
+// Stored admin templates (post-766 audit): the panel CRUD wrote
+// notification_templates rows that NO sender or inbox render ever
+// read -- every notification rendered the built-in text, so
+// editing/deactivating a template silently did nothing. Active
+// stored rows for the country now overlay the built-ins (exact
+// locale first, then ar) in inbox list, push and email renders.
+export type StoredTemplates = Map<string, [string, string]>;
+export async function loadStoredTemplates(
+  db: D1Database, country: string,
+): Promise<StoredTemplates> {
+  const out: StoredTemplates = new Map();
+  try {
+    if (!validDb(db) || !safeSupported(country)) return out;
+    const res: unknown = await db.prepare(
+      'SELECT key, locale, title, body FROM notification_templates ' +
+      'WHERE country_code = ? AND active = 1 LIMIT 500',
+    ).bind(country).all<Row>();
+    const rows = isPlainObject(res) && Array.isArray(res.results)
+      ? res.results : [];
+    for (const r of rows) {
+      if (!isPlainObject(r) || !cleanToken(r.key, 100) ||
+          !(LOCALES as readonly string[]).includes(r.locale as string) ||
+          typeof r.title !== 'string' || r.title.length > 200 ||
+          BAD_CHARS.test(r.title) ||
+          typeof r.body !== 'string' || r.body.length > 1000 ||
+          BAD_CHARS.test(r.body.replace(/\n/g, ''))) continue;
+      out.set(`${r.key}:${r.locale}`, [r.title, r.body]);
+    }
+  } catch { /* storage failure renders built-ins, never blanks */ }
+  return out;
+}
 export function renderNotificationText(
   kind: unknown, titleKey: unknown, params: unknown, locale: unknown,
+  stored?: StoredTemplates | null,
 ): { title: string; body: string } {
   const loc = typeof locale === 'string' &&
     (LOCALES as readonly string[]).includes(locale) ? locale : 'ar';
@@ -616,7 +648,16 @@ export function renderNotificationText(
     ? fromKey
     : (typeof kind === 'string' &&
         Object.prototype.hasOwnProperty.call(BUILTIN_TEMPLATES, kind) ? kind : '');
-  const tpl = (key ? BUILTIN_TEMPLATES[key]?.[loc] ?? BUILTIN_TEMPLATES[key]?.ar : undefined)
+  let storedTpl: [string, string] | undefined;
+  if (stored && stored.size > 0) {
+    for (const cand of [fromKey, typeof kind === 'string' ? kind : '']) {
+      if (!cand) continue;
+      storedTpl = stored.get(`${cand}:${loc}`) ?? stored.get(`${cand}:ar`);
+      if (storedTpl) break;
+    }
+  }
+  const tpl = storedTpl
+    ?? (key ? BUILTIN_TEMPLATES[key]?.[loc] ?? BUILTIN_TEMPLATES[key]?.ar : undefined)
     ?? GENERIC_NOTIF[loc] ?? GENERIC_NOTIF.ar!;
   const safeParams = isPlainObject(params) ? params : {};
   return {
@@ -861,7 +902,8 @@ async function emailNotifyUser(
   }
   const locale = prefs && (LOCALES as readonly string[]).includes(prefs.locale as string)
     ? prefs.locale as string : 'ar';
-  const rendered = renderNotificationText(kind, titleKey, params, locale);
+  const rendered = renderNotificationText(kind, titleKey, params, locale,
+    await loadStoredTemplates(db, country));
   const link = deepLink && deepLink.startsWith('/') && !deepLink.startsWith('//')
     ? `https://www.shaary.net${deepLink}` : null;
   const text = [rendered.body, link ?? '', EMAIL_FOOTER[locale] ?? EMAIL_FOOTER.ar]
@@ -1400,7 +1442,8 @@ export async function pushToUser(
       try { pushPrefs = await getPrefs(db, userId); } catch { pushPrefs = null; }
     }
     const rendered = renderNotificationText(input.kind, input.titleKey,
-      input.params ?? {}, pushPrefs?.locale);
+      input.params ?? {}, pushPrefs?.locale,
+      await loadStoredTemplates(db, country));
     pushTitle = rendered.title || pushTitle;
     pushBody = rendered.body || pushBody;
   }
@@ -2314,7 +2357,7 @@ function cronAuthorized(request: Request, env: Env): Response | null {
   }
   return diff === 0 ? null : errorJson(401, 'cron_unauthorized', 'cron_unauthorized');
 }
-function notifView(r: Row, userId: string, country: string, locale: string = 'ar'): Row | null {
+function notifView(r: Row, userId: string, country: string, locale: string = 'ar', stored?: StoredTemplates | null): Row | null {
   if (!isPlainObject(r) || !cleanId(r.id) || r.user_id !== userId ||
     r.country_code !== country || !cleanToken(r.kind, 64) ||
     !cleanToken(r.title_key, 200) || !cleanToken(r.body_key, 200) ||
@@ -2329,7 +2372,7 @@ function notifView(r: Row, userId: string, country: string, locale: string = 'ar
   // body_key/params stay for existing consumers. Without these fields
   // every inbox row rendered blank with a fallback link.
   const params = parseJson(r.params_json);
-  const rendered = renderNotificationText(r.kind, r.title_key, params, locale);
+  const rendered = renderNotificationText(r.kind, r.title_key, params, locale, stored);
   let deepLink = r.deep_link == null ? null : validDeepLink(r.deep_link);
   // S13: legacy support rows stored '/support' (list) while carrying
   // the ticket id in params; heal on read so a tap opens that ticket.
@@ -2618,7 +2661,9 @@ async function handlePhase6RouteInner(request: Request, env: Env, url: URL): Pro
       const rawRows = isPlainObject(rows) && Array.isArray(rows.results)
         ? rows.results : [];
       const hasMore = rawRows.length > limit;
-      const items = rawRows.map((r) => notifView(r as Row, user.id, country, locale))
+      const storedTemplates = await loadStoredTemplates(db, country);
+      const items = rawRows.map((r) => notifView(
+        r as Row, user.id, country, locale, storedTemplates))
         .filter((x): x is Row => x !== null).slice(0, limit);
       const last = items[items.length - 1];
       const nextCursor = hasMore && last && validTs(last.created_at) !== null

@@ -32,7 +32,7 @@
 // anywhere are contained as a generic 500 with no leaked detail;
 // country echoes are bounded; the body cap is a streaming BYTE cap.
 import type { Env } from './env.ts';
-import { resolveAiProviderKey } from './ai-provider.mjs';
+import { resolveAiProviderForCountry } from './ai-provider.mjs';
 import { jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
 import { authenticateRequest } from './auth-routes.ts';
 import {
@@ -532,7 +532,8 @@ async function aiAssistant(
   // depends on the history table being migrated.
   const tool = await assistantTools(db, country, message)
     .catch(() => null);
-  const apiKeyEarly = resolveAiProviderKey(env)?.key;
+  const apiKeyEarly = (await resolveAiProviderForCountry(
+    env, db, country))?.key;
   if (!tool?.reply && typeof apiKeyEarly !== 'string') {
     return errorJson(501, 'provider_not_configured', 'provider_not_configured', {
       feature: 'ai_assistant', configured: false,
@@ -607,7 +608,7 @@ async function aiAssistant(
     await recordAiToolUse(db, { country, actorId,
       feature: `assistant_${tool.tool}` });
   } else {
-  const apiKey = resolveAiProviderKey(env)?.key;
+  const apiKey = apiKeyEarly;
   if (typeof apiKey !== 'string') {
     // Honest 501: no provider and no tool answer, no invented
     // reply, nothing persisted. Manual browsing/posting is free.

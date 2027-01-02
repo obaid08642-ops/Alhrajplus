@@ -35,7 +35,7 @@ import {
   DEMO_LISTING_CODE, isDemoListing, isMissingDemoColumn,
 } from './demo-guard.ts';
 import type { Env } from './env.ts';
-import { resolveAiProviderKey } from './ai-provider.mjs';
+import { resolveAiProviderForCountry } from './ai-provider.mjs';
 import { json, jsonNoStore, errorJson, methodNotAllowed, notImplemented } from './http.ts';
 import {
   dbNotConfigured, listingNotFound, optionalActor,
@@ -2137,7 +2137,8 @@ async function translateRoute(
     return jsonNoStore(
       { text: cachedText, cached: true, target_lang: target });
   }
-  const apiKey = resolveAiProviderKey(env)?.key;
+  const apiKey = (await resolveAiProviderForCountry(
+    env, actor.db, country))?.key;
   if (typeof apiKey !== 'string') {
     // Honest 501: no provider configured, no fake translation.
     return notImplemented(2, 'listing_translate_provider');

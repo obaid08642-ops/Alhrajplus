@@ -12,7 +12,10 @@
 import { applyAdminMfaDowngrade } from './admin-gate.ts';
 import { isMissingDemoColumn } from './demo-guard.ts';
 import type { Env } from './env.ts';
-import { aiProviderStatus, resolveAiProviderKey } from './ai-provider.mjs';
+import {
+  aiProviderStatusWithConfig, loadAiConfig,
+  resolveAiProviderForCountry,
+} from './ai-provider.mjs';
 import { decodeImagePixels } from './image-decode.mjs';
 import { detectPrivacyRegions } from './privacy-detect.mjs';
 import { json, jsonNoStore, errorJson, methodNotAllowed } from './http.ts';
@@ -2191,13 +2194,18 @@ async function aiAutofill(
   }
   const quality = cleanImageQuality(body.image_quality,
     image ? { width: image.width, height: image.height } : null);
-  const resolvedKey = resolveAiProviderKey(env);
+  // Stored admin ai_config governs (enabled/order/primary/
+  // per-provider enabled); env order is only the fallback.
+  const aiConfig = await loadAiConfig(db, country);
+  const resolvedKey = await resolveAiProviderForCountry(env, db, country);
   if (!resolvedKey) {
-    const status = aiProviderStatus(env);
+    const status = aiProviderStatusWithConfig(env, aiConfig);
     return jsonNoStore(manualBody(base,
-      status.emergent_proxy_key_present
-        ? 'emergent_proxy_key_unusable_on_workers'
-        : 'ai_provider_not_configured',
+      status.admin_disabled
+        ? 'ai_disabled_by_admin'
+        : status.emergent_proxy_key_present
+          ? 'emergent_proxy_key_unusable_on_workers'
+          : 'ai_provider_not_configured',
       { image_quality: quality }));
   }
   if (!db) return dbNotConfigured();
@@ -2720,13 +2728,20 @@ async function routeDiscovery(
     // same resolver the moderation/assistant/translate/autofill
     // call sites use. An sk-emergent- proxy key is reported
     // present but unusable on Workers, never as configured.
-    const ai = aiProviderStatus(env);
+    const resolvedCountry = resolveRequestCountry(request, url, env);
+    const ai = 'error' in resolvedCountry
+      ? aiProviderStatusWithConfig(env, null)
+      : aiProviderStatusWithConfig(env, await loadAiConfig(
+          dbFor(env, resolvedCountry.country), resolvedCountry.country));
     return jsonNoStore({
       configured: ai.configured,
+      admin_disabled: ai.admin_disabled,
       reason: ai.configured ? null
-        : ai.emergent_proxy_key_present
-          ? 'emergent_proxy_key_unusable_on_workers'
-          : 'ai_provider_not_configured',
+        : ai.admin_disabled
+          ? 'ai_disabled_by_admin'
+          : ai.emergent_proxy_key_present
+            ? 'emergent_proxy_key_unusable_on_workers'
+            : 'ai_provider_not_configured',
       providers: ai.providers, rotation: ai.rotation,
       source: ai.source,
       gemini_key_present: ai.gemini_key_present,
