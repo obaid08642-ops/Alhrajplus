@@ -733,7 +733,8 @@ const KIND_PREF_KEYS: Record<string, string> = {
   bundle_offer: 'deals', bundle_update: 'deals',
   price_drop: 'price_alerts', price_alert: 'price_alerts',
   price_drop_digest: 'price_alerts',
-  saved_search: 'category_alerts', seller_demand: 'category_alerts',
+  saved_search: 'category_alerts', saved_search_match: 'category_alerts',
+  wanted_match: 'category_alerts', seller_demand: 'category_alerts',
   buy_request_match: 'category_alerts',
   follow_new_listing: 'category_alerts', buy_request_response: 'category_alerts',
   listing_comment: 'comments', comment_reply: 'comments',
@@ -765,6 +766,19 @@ export function notificationPrefKey(kind: unknown, category: unknown): string | 
   }
   return null;
 }
+// Legacy watchlist gate (backend alert_dispatch/server price-drop):
+// the web+mobile 'watchlist' toggle governed saved-search matches
+// and watched-listing price drops. Workers remapped those kinds to
+// category_alerts/price_alerts and never consulted 'watchlist'
+// again, so the toggle shown in both clients was dead (post-767
+// audit). It stays a second gate: either toggle off silences.
+const WATCHLIST_KINDS = new Set([
+  'saved_search', 'saved_search_match', 'wanted_match',
+  'price_drop', 'price_alert', 'price_drop_digest',
+]);
+export function watchlistGateApplies(kind: unknown): boolean {
+  return typeof kind === 'string' && WATCHLIST_KINDS.has(kind);
+}
 function prefAllows(prefs: Row | null, category: string, channel: string, kind?: string): boolean {
   if (!prefs) return true;
   const cats = boolMapFromJson(prefs.categories_json);
@@ -775,6 +789,7 @@ function prefAllows(prefs: Row | null, category: string, channel: string, kind?:
   if (cats[category] === false) return false;
   const prefKey = notificationPrefKey(kind, category);
   if (prefKey && cats[prefKey] === false) return false;
+  if (watchlistGateApplies(kind) && cats.watchlist === false) return false;
   // Split-out fallbacks mirror legacyPushPrefs: a stored comments=false
   // from before listing_questions existed still silences questions.
   const fallback = prefKey ? PREF_FALLBACKS[prefKey] : undefined;

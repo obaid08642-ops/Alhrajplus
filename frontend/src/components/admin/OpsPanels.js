@@ -30,7 +30,12 @@ const safeDate=(v)=>{if(typeof v==="number"&&Number.isFinite(v)){const d=new Dat
 
 // Earned-only coins/referral flags are live features; payment-economy flags stay hidden.
 const ECONOMY_FLAG_RE=/wallet|showcase|stake|wager|affiliate|share_reward|meetup|\bads\b|payment|premium|subscription/i;
-const normFlagsMap=(v)=>{if(!isObj(v))return{};const out={};for(const[k,val]of Object.entries(v).slice(0,200)){const name=safeText(k,80).trim();if(/^[A-Za-z0-9_.-]+$/.test(name)&&name!=="__proto__"&&!ECONOMY_FLAG_RE.test(name))out[name]=safeBool(val);}return out;};
+// Non-actionable flags stay hidden: image_search has no provider
+// (S14, enabling it changed nothing) and kyc_identity_verification
+// is env-only under the S09 legal lock (stored values are ignored
+// server-side) -- presenting either as a working toggle was false.
+const NON_ACTIONABLE_FLAGS=new Set(["image_search","kyc_identity_verification"]);
+const normFlagsMap=(v)=>{if(!isObj(v))return{};const out={};for(const[k,val]of Object.entries(v).slice(0,200)){const name=safeText(k,80).trim();if(/^[A-Za-z0-9_.-]+$/.test(name)&&name!=="__proto__"&&!ECONOMY_FLAG_RE.test(name)&&!NON_ACTIONABLE_FLAGS.has(name))out[name]=safeBool(val);}return out;};
 const normFeatureFlags=(data)=>({flags:normFlagsMap(data?.flags),updated_at:safeDate(data?.updated_at)||null});
 const normLiveInfra=(d)=>isObj(d)?{streaming:d.streaming==="configured"?"configured":"not_configured",state:safeText(d.state,80)}:null;
 const normScan=(d)=>{
