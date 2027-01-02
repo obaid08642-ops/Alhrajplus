@@ -7107,11 +7107,30 @@ const OPTION_ROWS_TTL_MS = 6 * 3600_000;
 
 async function loadDbOptionMap(
   db: ReturnType<typeof dbForCountry>, country: string, lang: string,
+  rootSlug: string | null = null,
 ): Promise<DbOptionMap> {
   const map: DbOptionMap = new Map();
   if (!db) return map;
   try {
-    const hit = optionRowsCache.get(db as object)?.get(country);
+    // Scoped reads (usage audit 2027-01-02): enrichFieldOptions only
+    // ever looks up `${rootSlug}.${field}`, so a category=/parent_id=
+    // request needs only that root's sets. The unscoped query reads
+    // 2,266 rows (EG seed) for every origin hit; the largest root
+    // (cars) is 541 and the median root ~59. The set_key prefix
+    // range rides idx_taxonomy_options_kind_cover
+    // (country_code, kind, set_key, ...) per country x kind.
+    // '/' is the byte after '.', so [slug+'.', slug+'/') is exactly
+    // the `slug.` prefix. rootSlug is a validated category slug
+    // from the country's own categories rows, never raw input.
+    // In-isolate cache (post-756 quota audit) is keyed by scope:
+    // a scoped row set must never answer an unscoped request; an
+    // unscoped set is a superset and may answer a scoped one.
+    const scoped = rootSlug !== null
+      && /^[a-z0-9_-]{1,64}$/.test(rootSlug);
+    const cacheKey = scoped ? `${country}|${rootSlug}` : `${country}|*`;
+    const perDbCache = optionRowsCache.get(db as object);
+    const hit = perDbCache?.get(cacheKey)
+      ?? (scoped ? perDbCache?.get(`${country}|*`) : undefined);
     let results: Record<string, unknown>[];
     if (hit && Date.now() - hit.at < OPTION_ROWS_TTL_MS) {
       results = hit.rows;
@@ -7122,15 +7141,18 @@ async function loadDbOptionMap(
       'is_active FROM taxonomy_options ' +
       "WHERE country_code IN (?, '*') " +
       "AND kind IN ('select', 'multi', 'year', 'manual') " +
+      (scoped ? 'AND set_key >= ? AND set_key < ? ' : '') +
       'ORDER BY sort_order ASC, value_key ASC LIMIT 8000',
-    ).bind(country).all<Record<string, unknown>>();
+    ).bind(country,
+      ...(scoped ? [`${rootSlug}.`, `${rootSlug}/`] : []))
+      .all<Record<string, unknown>>();
     results = Array.isArray(res.results) ? res.results : [];
     // Cache only non-empty: an unseeded table may be seeded a
     // moment later and must not hide options for 6h.
     if (results.length) {
       let perDb = optionRowsCache.get(db as object);
       if (!perDb) { perDb = new Map(); optionRowsCache.set(db as object, perDb); }
-      perDb.set(country, { at: Date.now(), rows: results });
+      perDb.set(cacheKey, { at: Date.now(), rows: results });
     }
     }
     const bySet = new Map<string, Record<string, unknown>[]>();
@@ -7255,6 +7277,18 @@ async function metaCategories(
   if (parentRaw && parentId === null) {
     return errorJson(400, 'filter_invalid', 'filter_invalid');
   }
+  // category=<root slug> (additive, usage audit 2027-01-02): return
+  // only that root's tree and scope the taxonomy_options read to
+  // its sets (see loadDbOptionMap). Posting/search callers that
+  // know the category stop paying the full-tree 2,266-row option
+  // read + ~4MB body; callers without the parameter are unchanged.
+  // Unknown/malformed slugs 400 (never a silent full tree), which
+  // also bounds the semi-static KV variant set to real roots.
+  const categoryRaw = url.searchParams.get('category');
+  if (categoryRaw !== null
+      && !/^[a-z0-9_-]{1,64}$/.test(categoryRaw)) {
+    return errorJson(400, 'filter_invalid', 'filter_invalid');
+  }
   const langRaw = url.searchParams.get('lang') ?? 'ar';
   const lang = /^[a-z]{2}(-[A-Za-z]{2})?$/.test(langRaw) ? langRaw.slice(0, 2) : 'ar';
   // view=summary (home grid / interests / waitlist callers, D1 read
@@ -7284,15 +7318,44 @@ async function metaCategories(
       (r.icon === null || r.icon === undefined ||
         (typeof r.icon === 'string' && r.icon.length <= 128)) &&
       optFinite(r.sort_order));
-  const optionMap = summary
-    ? new Map<string, Array<Record<string, unknown>>>()
-    : await loadDbOptionMap(db, country, lang);
   const slugById = new Map<string, string>();
   for (const r of rows) {
     if (r.parent_id == null && typeof r.slug === 'string') {
       slugById.set(String(r.id), r.slug);
     }
   }
+  // Resolve the option-read scope BEFORE loading options: the old
+  // parent_id path loaded every country's options and only then
+  // sliced the tree, so a one-parent request cost the full read.
+  // Scope is the root slug of the requested category/parent node,
+  // taken from this country's validated rows only.
+  let scopeRoot: string | null = null;
+  if (categoryRaw !== null) {
+    const root = rows.find((r) => r.parent_id == null
+      && r.slug === categoryRaw);
+    if (!root) {
+      return errorJson(400, 'category_not_in_country',
+        'category_not_in_country', { country });
+    }
+    scopeRoot = categoryRaw;
+  }
+  if (parentId !== null && parentId !== '') {
+    const parentRow = rows.find((r) => String(r.id) === parentId);
+    if (!parentRow) {
+      return errorJson(400, 'parent_not_in_country',
+        'parent_not_in_country', { country });
+    }
+    const parentRoot = parentRow.parent_id == null
+      ? String(parentRow.slug)
+      : slugById.get(String(parentRow.parent_id)) ?? null;
+    if (scopeRoot !== null && parentRoot !== scopeRoot) {
+      return errorJson(400, 'filter_invalid', 'filter_invalid');
+    }
+    scopeRoot = parentRoot;
+  }
+  const optionMap = summary
+    ? new Map<string, Array<Record<string, unknown>>>()
+    : await loadDbOptionMap(db, country, lang, scopeRoot);
   const byId = new Map<string, Record<string, unknown>>();
   for (const r of rows) {
     const parentSlug = r.parent_id != null
@@ -7320,9 +7383,12 @@ async function metaCategories(
       });
     }
     items = parent.subcategories as Record<string, unknown>[];
+  } else if (categoryRaw !== null) {
+    items = roots.filter((n) => n.slug === categoryRaw);
   }
   return json(
     { items, country,
+      ...(categoryRaw !== null ? { category: categoryRaw } : {}),
       options_source: summary ? 'summary'
         : optionMap.size ? 'db' : 'fallback' },
     200,
