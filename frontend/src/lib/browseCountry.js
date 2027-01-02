@@ -36,6 +36,7 @@
 const ACCOUNT_PREFIXES = new Set([
   "account", "barter", "blocks", "bundle-offers", "buy-requests",
   "chat", "coins", "deal-confirmations", "deal-ratings", "deal-receipts",
+  "deal-stories", "real-estate", "trust-circle",
   "economy", "favorites", "follow", "following", "hidden-listings",
   "inbox", "inspections", "job-applications", "listing-offers",
   "media", "notification-mutes", "notifications", "offers",
@@ -79,7 +80,7 @@ const PUBLIC_PREFIXES = new Set([
   "compare", "countries", "deals", "discovery", "employers",
   "entities", "entity", "free-section", "geo", "giveaway", "home",
   "listing-comments", "listing-questions", "listings", "locations",
-  "market", "meta", "search", "seller-ratings", "sellers", "seo",
+  "market", "meta", "search", "seller-ratings", "sellers", "seo", "site",
   "sold-prices", "static-pages", "stores", "taxonomy", "trust",
   "users",
 ]);

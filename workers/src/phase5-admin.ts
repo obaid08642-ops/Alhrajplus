@@ -1298,6 +1298,78 @@ function aiConfigView(env: Env, stored: unknown): Row {
   };
 }
 
+// Site banner: ONE canonical control. The admin panel saves key
+// 'banner' with {enabled,text_ar,text_en,url,level}; the legacy
+// Workers key is 'site_banner' with {text,is_active,link_url,
+// starts_at,ends_at}; the public clients render the flat admin
+// shape. Before this unification the three shapes never met: an
+// admin-saved banner was stored under a key/shape no public reader
+// consumed, so the maintenance banner could never appear on web or
+// mobile. Stored value now carries both alias sets; reads accept
+// either legacy row ('site_banner' wins) in one indexed query.
+const BANNER_LEVELS = ['info', 'warning', 'success', 'danger', 'error'];
+function normalizeBannerControl(raw: unknown): Row | null {
+  if (!isPlainObj(raw)) return null;
+  if (raw.is_active !== undefined && typeof raw.is_active !== 'boolean') return null;
+  if (raw.enabled !== undefined && typeof raw.enabled !== 'boolean') return null;
+  const enabled = raw.enabled !== undefined ? raw.enabled
+    : raw.is_active !== undefined ? raw.is_active : true;
+  const textAr = str(raw.text_ar, 300) ?? str(raw.text, 500) ?? '';
+  const textEn = str(raw.text_en, 300) ?? '';
+  // An enabled banner with no copy is a save error; a disabled one
+  // may be cleared to empty (the admin panel's off switch).
+  if (enabled && !textAr && !textEn) return null;
+  if ((raw.text_ar !== undefined && raw.text_ar !== '' && raw.text_ar !== null && !str(raw.text_ar, 300))
+      || (raw.text_en !== undefined && raw.text_en !== '' && raw.text_en !== null && !str(raw.text_en, 300))
+      || (raw.text !== undefined && raw.text !== '' && raw.text !== null && !str(raw.text, 500))) {
+    return null;
+  }
+  const level = typeof raw.level === 'string' && BANNER_LEVELS.includes(raw.level)
+    ? raw.level : 'info';
+  if (raw.level !== undefined && raw.level !== null
+      && !(typeof raw.level === 'string' && BANNER_LEVELS.includes(raw.level))) return null;
+  const linkRaw = raw.url !== undefined && raw.url !== '' ? raw.url : raw.link_url;
+  let link = '';
+  if (linkRaw !== undefined && linkRaw !== null && linkRaw !== '') {
+    const v = validUrl(linkRaw);
+    // Operational notice only: never an affiliate/payment banner.
+    if (v === 'invalid' || v === null
+        || /(affiliate|checkout|payment|wallet|showcase|topup)/i.test(v)) return null;
+    link = v;
+  }
+  const clean: Row = {
+    text: textAr || textEn, text_ar: textAr, text_en: textEn,
+    is_active: enabled, enabled, level, link_url: link, url: link,
+  };
+  for (const k of ['starts_at', 'ends_at'] as const) {
+    if (raw[k] === undefined || raw[k] === null) continue;
+    const n = intIn(raw[k], 0, 4_102_444_800_000);
+    if (n === null) return null;
+    clean[k] = n;
+  }
+  return clean;
+}
+async function getBannerControl(db: D1Database, country: string): Promise<Row | null> {
+  try {
+    const res: unknown = await db.prepare(
+      "SELECT key, value_json FROM admin_controls WHERE country_code = ? AND key IN ('site_banner', 'banner')",
+    ).bind(country).all();
+    const rows = isPlainObj(res) && Array.isArray(res.results) ? res.results : [];
+    let legacy: Row | null = null;
+    for (const row of rows) {
+      if (!isPlainObj(row) || typeof row.value_json !== 'string'
+          || row.value_json.length > 65_536) continue;
+      let parsed: unknown = null;
+      try { parsed = JSON.parse(row.value_json) as unknown; } catch { continue; }
+      const clean = normalizeBannerControl(parsed);
+      if (!clean) continue;
+      if (row.key === 'site_banner') return clean;
+      legacy = clean;
+    }
+    return legacy;
+  } catch { return null; }
+}
+
 async function configGet(ctx: Ctx, env: Env, key: string): Promise<Response> {
   if (key === 'referrals_config') return removedEconomyResponse();
   if (key === 'economy_config') {
@@ -1326,6 +1398,12 @@ async function configGet(ctx: Ctx, env: Env, key: string): Promise<Response> {
       flags: rolloutFlags(env, meta.value),
       env_overrides: flagEnvOverrides(env),
       updated_at: meta.updated_at,
+    });
+  }
+  if (key === 'banner' || key === 'site_banner') {
+    const banner = await getBannerControl(ctx.db, ctx.country);
+    return jsonNoStore({
+      country: ctx.country, key, value: banner, configured: banner !== null,
     });
   }
   const stored = await getControl(ctx.db, ctx.country, key);
@@ -1487,36 +1565,17 @@ async function configPut(
       clean[k] = v;
     }
     value = clean;
-  } else if (key === 'site_banner') {
+  } else if (key === 'site_banner' || key === 'banner') {
     const raw: unknown = body.value ?? body;
-    if (!isPlainObj(raw)) return bad('banner_invalid');
-    const text = str(raw.text, 500);
-    if (!text) return bad('banner_invalid');
-    if (raw.is_active !== undefined && typeof raw.is_active !== 'boolean') {
-      return bad('banner_invalid');
-    }
-    const clean: Row = { text, is_active: raw.is_active !== false };
-    for (const k of ['starts_at', 'ends_at'] as const) {
-      if (raw[k] === undefined || raw[k] === null) continue;
-      const n = intIn(raw[k], 0, 4_102_444_800_000);
-      if (n === null) return bad('banner_invalid');
-      clean[k] = n;
-    }
-    if (raw.link_url !== undefined && raw.link_url !== null) {
-      const link = validUrl(raw.link_url);
-      if (link === 'invalid' || link === null) return bad('banner_invalid');
-      // Operational notice only: never an affiliate/payment banner.
-      if (/(affiliate|checkout|payment|wallet|showcase|topup)/i.test(link)) {
-        return bad('banner_invalid');
-      }
-      clean.link_url = link;
-    }
+    const clean = normalizeBannerControl(raw);
+    if (!clean) return bad('banner_invalid');
     value = clean;
   }
   if (JSON.stringify(value).length > 16_384) return bad('value_too_large');
   const previousFlags = key === 'feature_flags'
     ? await getControl(ctx.db, ctx.country, key) : null;
-  await putControl(ctx, key, value);
+  // Banner aliases share the canonical row (see normalizeBannerControl).
+  await putControl(ctx, key === 'banner' ? 'site_banner' : key, value);
   await audit(ctx, action, 'admin_control', key, str(body.reason, 500) ?? action);
   if (key === 'feature_flags') {
     const meta = await getControlMeta(ctx.db, ctx.country, key);
@@ -5108,28 +5167,29 @@ async function metaRoute(request: Request, env: Env, url: URL, pathname: string)
       ...flat,
     }, 200, headers);
   }
-  // /api/site/banner: only the known, bounded banner shape is public.
-  const banner = await getControl(db, country, 'site_banner');
+  // /api/site/banner: only the known, bounded banner shape is
+  // public. Flat text_ar/text_en/level/url are what the web and
+  // mobile banners render; the nested banner object stays for
+  // older readers. Disabled/expired answers the empty flat shape.
+  const storedBanner = await getBannerControl(db, country);
   const now = Date.now();
-  let active: Row | null = null;
-  if (isPlainObj(banner)) {
-    const text = str(banner.text, 500);
-    const startsOk = banner.starts_at === undefined || banner.starts_at === null ||
-      (typeof banner.starts_at === 'number' &&
-        Number.isSafeInteger(banner.starts_at) && banner.starts_at <= now);
-    const endsOk = banner.ends_at === undefined || banner.ends_at === null ||
-      (typeof banner.ends_at === 'number' &&
-        Number.isSafeInteger(banner.ends_at) && banner.ends_at > now);
-    const linkOk = banner.link_url === undefined || banner.link_url === null ||
-      validUrl(banner.link_url) !== 'invalid';
-    if (text && banner.is_active === true && startsOk && endsOk && linkOk) {
-      active = { text, is_active: true };
-      if (typeof banner.starts_at === 'number') active.starts_at = banner.starts_at;
-      if (typeof banner.ends_at === 'number') active.ends_at = banner.ends_at;
-      if (typeof banner.link_url === 'string') active.link_url = banner.link_url;
-    }
-  }
-  return json({ country, banner: active }, 200, headers);
+  const startsOk = storedBanner === null || storedBanner.starts_at === undefined
+    || (typeof storedBanner.starts_at === 'number' && storedBanner.starts_at <= now);
+  const endsOk = storedBanner === null || storedBanner.ends_at === undefined
+    || (typeof storedBanner.ends_at === 'number' && storedBanner.ends_at > now);
+  const active = storedBanner !== null && storedBanner.enabled === true
+    && startsOk && endsOk
+    && (storedBanner.text_ar !== '' || storedBanner.text_en !== '')
+    ? storedBanner : null;
+  return json({
+    country,
+    banner: active,
+    enabled: active !== null,
+    text_ar: active ? active.text_ar : '',
+    text_en: active ? active.text_en : '',
+    level: active ? active.level : 'info',
+    url: active ? active.url : '',
+  }, 200, headers);
 }
 
 

@@ -34,7 +34,9 @@
     "postbuild": "node scripts/stamp-static-assets.mjs && node scripts/csp-inline-hashes.mjs",
     "prebuild": "node ../tools/generate-logo-assets.mjs",
     "prestart": "node ../tools/generate-logo-assets.mjs",
-    "pretest": "node ../tools/generate-logo-assets.mjs"
+    "pretest": "node ../tools/generate-logo-assets.mjs",
+    "pages:worker": "node scripts/build-pages-worker.mjs",
+    "pages:worker:check": "node scripts/build-pages-worker.mjs --check"
   },
   "browserslist": {
     "production": [

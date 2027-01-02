@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import api from "@/lib/api";
 import { tr, useI18n } from "@/contexts/I18nContext";
+import { useCountry } from "@/contexts/CountryContext";
 import { Icon } from "../components/ui";
 
 /**
@@ -35,11 +36,19 @@ const safeUrl = (v) => {
 
 export default function SiteBanner() {
     const { lang } = useI18n();
+    const { country } = useCountry();
     const [banner, setBanner] = useState(null);
     const [dismissed, setDismissed] = useState(false);
 
+    // Refetch per browsing country: the banner is country-scoped
+    // server-side, and this shell component survives a country
+    // switch, so a mount-only fetch pinned the previous country's
+    // notice (or hid the new country's) until reload. Dismissal
+    // resets with the country: it was for that country's notice.
     useEffect(() => {
         let cancelled = false;
+        setBanner(null);
+        setDismissed(false);
         try {
             api.get("/site/banner")
                 .then((res) => {
@@ -50,7 +59,7 @@ export default function SiteBanner() {
                 .catch(() => {});
         } catch { /* a synchronous api failure must not break the page */ }
         return () => { cancelled = true; };
-    }, []);
+    }, [country]);
 
     if (!banner || dismissed) return null;
     const text = lang === "ar"
