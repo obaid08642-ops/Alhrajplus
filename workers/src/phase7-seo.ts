@@ -3247,9 +3247,11 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
         robots_txt: robotsBody({ ...c, country: admin.country }),
       };
       const seoCaps: Record<string, number> = { site_title: 200, site_description: 500,
-        meta_keywords: 500, og_image: 500, robots_txt: 10000 };
+        meta_keywords: 500, og_image: 500 };
       const seoParity: Record<string, string> = { ...seoDefaults };
-      for (const k of Object.keys(seoDefaults)) {
+      // robots_txt is always the generated body this deployment
+      // serves; a legacy stored copy is never read back as if live.
+      for (const k of Object.keys(seoCaps)) {
         const v = settings[k];
         if (typeof v === 'string' && v.length <= seoCaps[k]!) seoParity[k] = v;
       }
@@ -3275,27 +3277,57 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
         return jsonNoStore({ country_code: admin.country, ...out });
       }
       // Panel historically posted the fields flat while this handler
-      // required {settings}: every save 400'd. Accept both shapes,
-      // allowlisted keys only either way.
+      // required {settings}: every save 400'd. Accept both shapes.
+      // Write gate (post-768 audit): only the four keys the edge
+      // shell actually consumes may store, at the caps the reader
+      // enforces. Anything else -- robots_txt/sitemap_url (served
+      // generated, never read back), unknown keys, over-cap or
+      // non-string values -- used to save "successfully" and change
+      // nothing. Partial saves merge over the stored document so
+      // one field's save never wipes the other three.
+      const SEO_CAPS: Record<string, number> = { site_title: 200,
+        site_description: 500, meta_keywords: 500, og_image: 500 };
       const flat: Row = {};
-      for (const k of ['site_title', 'site_description', 'meta_keywords',
-        'og_image', 'robots_txt']) {
+      for (const k of Object.keys(SEO_CAPS)) {
         if (body[k] !== undefined) flat[k] = body[k];
       }
-      const settings = isRow(body.settings) ? body.settings
+      const incoming = isRow(body.settings) ? body.settings
         : Object.keys(flat).length ? flat : null;
-      if (!settings) return errorJson(400, 'settings_invalid', 'settings_invalid');
-      const settingsJson = JSON.stringify(settings);
-      const badKey = (v: unknown, depth: number): boolean => {
-        if (depth > 5) return true;
-        if (Array.isArray(v)) return v.some((x) => badKey(x, depth + 1));
-        if (isRow(v)) return Object.entries(v).some(([k, x]) =>
-          k === '__proto__' || k === 'constructor' || k === 'prototype' || badKey(x, depth + 1));
-        return false;
-      };
-      if (settingsJson.length > 20000 || badKey(settings, 0)) {
-        return errorJson(400, 'settings_invalid', 'settings_invalid');
+      if (!incoming) return errorJson(400, 'settings_invalid', 'settings_invalid');
+      const patch: Row = {};
+      for (const [k, v] of Object.entries(incoming)) {
+        if (!(k in SEO_CAPS) || typeof v !== 'string' ||
+            v.length > SEO_CAPS[k]! ||
+            /[\u0000-\u001f\u007f]/.test(v)) {
+          return errorJson(400, 'settings_invalid', 'settings_invalid');
+        }
+        if (k === 'og_image' && v.trim() &&
+            !((/^\/[A-Za-z0-9._~%/-]*$/.test(v.trim()) &&
+              !v.trim().startsWith('//')) ||
+              /^https:\/\/[^\s"'<>]+$/.test(v.trim()))) {
+          return errorJson(400, 'settings_invalid', 'settings_invalid');
+        }
+        patch[k] = v;
       }
+      const existingRow = await admin.db.prepare(
+        'SELECT settings_json FROM seo_settings WHERE country_code = ?',
+      ).bind(admin.country).first<Row>().catch(() => null);
+      const merged: Row = {};
+      if (isRow(existingRow) && typeof existingRow.settings_json === 'string' &&
+          existingRow.settings_json.length <= 20000) {
+        try {
+          const parsed: unknown = JSON.parse(existingRow.settings_json);
+          if (isRow(parsed)) {
+            for (const k of Object.keys(SEO_CAPS)) {
+              const v = parsed[k];
+              if (typeof v === 'string' && v.length <= SEO_CAPS[k]! &&
+                  !/[\u0000-\u001f\u007f]/.test(v)) merged[k] = v;
+            }
+          }
+        } catch { /* poisoned stored doc merges as empty */ }
+      }
+      Object.assign(merged, patch);
+      const settingsJson = JSON.stringify(merged);
       const saveOut = await admin.db.prepare('INSERT INTO seo_settings (country_code, settings_json, updated_by, updated_at) VALUES (?,?,?,?) ' +
         'ON CONFLICT(country_code) DO UPDATE SET settings_json = excluded.settings_json, updated_by = excluded.updated_by, updated_at = excluded.updated_at')
         .bind(admin.country, settingsJson, admin.actorId, Date.now()).run();

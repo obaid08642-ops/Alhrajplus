@@ -19,9 +19,15 @@ const RECURRENCES=["none","daily","weekly"];
 const normTarget=(v)=>TARGETS.includes(v)?v:"all";
 const normRecurrence=(v)=>RECURRENCES.includes(v)?v:"none";
 const normCountry=(v)=>{const t=safeText(v,2).toUpperCase();return /^[A-Z]{2}$/.test(t)?t:"";};
-const normForm=(src)=>{const r=isRecord(src)?src:{};return{title:safeText(r.title,100),body:safeText(r.body,500),target:normTarget(r.target),country_code:normCountry(r.country_code),category:safeText(r.category,64).trim(),inactive_days:clampInt(r.inactive_days,1,365,14),user_id:safeText(r.user_id,128).trim(),url:safeText(r.url,300).trim(),image:safeText(r.image,400).trim()};};
+const normForm=(src)=>{const r=isRecord(src)?src:{};return{title:safeText(r.title,100),body:safeText(r.body,500),target:normTarget(r.target),country_code:normCountry(r.country_code),category:safeText(r.category_slug||r.category,64).trim(),inactive_days:clampInt(r.inactive_days,1,365,14),user_id:safeText(r.user_id,128).trim(),url:safeText(r.url,300).trim(),image:safeText(r.image,400).trim()};};
 const normRows=(list,cap,map)=>{if(!Array.isArray(list))return[];const seen=new Set(),out=[];for(const row of list){if(out.length>=cap)break;if(!isRecord(row))continue;const id=safeId(row.id);if(!id||seen.has(id))continue;seen.add(id);out.push(map(row,id));}return out;};
-const normTemplates=(list)=>normRows(list,100,(t,id)=>({...normForm(t),id,name:safeText(t.name,80),recurrence:normRecurrence(t.recurrence),builtin:Boolean(t.builtin)}));
+// Stored notification templates (kind overlays): {id,key,locale,
+// category,title,body,active}. The old broadcast-preset shape
+// {name,target,recurrence} never matched the server contract, so
+// "save as template" 400'd on every save (post-768 audit).
+const TEMPLATE_LOCALES=["ar","en","ur","hi","bn","fr"];
+const normTemplates=(list)=>normRows(list,100,(t,id)=>({id,key:safeText(t.key,100).trim(),locale:TEMPLATE_LOCALES.includes(t.locale)?t.locale:"ar",title:safeText(t.title,200),body:safeText(t.body,1000),active:t.active===1||t.active===true})).filter((t)=>t.key);
+const normBuiltinKeys=(list)=>{if(!Array.isArray(list))return[];const out=[];for(const t of list){if(isRecord(t)&&t.builtin===true){const k=safeText(t.key,100).trim();if(k&&!out.includes(k))out.push(k);}}return out.slice(0,100);};
 const normSchedules=(list)=>normRows(list,100,(t,id)=>({...normForm(t),id,send_at:(typeof t.send_at==="string"||typeof t.send_at==="number")&&!Number.isNaN(new Date(t.send_at).getTime())?t.send_at:"",recurrence:normRecurrence(t.recurrence)}));
 const normSuggestions=(list)=>{if(!Array.isArray(list))return[];return list.filter(isRecord).slice(0,20).map((x)=>({title:safeText(x.title,100),body:safeText(x.body,500)}));};
 const normPreview=(d)=>isRecord(d)?{will_receive:clampInt(d.will_receive,0,1000000000,0),push_devices:clampInt(d.push_devices,0,1000000000,0),skipped_optout:clampInt(d.skipped_optout,0,1000000000,0)}:null;
@@ -40,7 +46,9 @@ export default function AdminNotificationsPanel() {
     const [templates, setTemplates] = useState([]);
     const [templatesError, setTemplatesError] = useState("");
     const [schedulesError, setSchedulesError] = useState("");
-    const [templateName, setTemplateName] = useState("");
+    const [templateKey, setTemplateKey] = useState("");
+    const [templateLocale, setTemplateLocale] = useState("ar");
+    const [builtinKeys, setBuiltinKeys] = useState([]);
     const [editingTemplateId, setEditingTemplateId] = useState(null);
     const [editingScheduleId, setEditingScheduleId] = useState(null);
     const [preview, setPreview] = useState(null);
@@ -65,45 +73,67 @@ export default function AdminNotificationsPanel() {
     const resetForm = () => {
         setForm({ title: "", body: "", target: "all", country_code: "", category: "", inactive_days: 14, user_id: "", url: "", image: "" });
         setRecurrence("none"); setEditingScheduleId(null);
-        setEditingTemplateId(null); setTemplateName(""); setPreview(null);
+        setEditingTemplateId(null); setTemplateKey(""); setTemplateLocale("ar"); setPreview(null);
     };
     const loadTemplates = async () => {
         const seq = ++loadSeqRef.current.templates;
         setTemplatesError("");
         try {
             const { data } = await api.get("/admin/notifications/templates");
-            if (seq === loadSeqRef.current.templates) setTemplates(normTemplates(isRecord(data) ? data.templates : null));
+            if (seq === loadSeqRef.current.templates) {
+                setTemplates(normTemplates(isRecord(data) ? data.items : null));
+                setBuiltinKeys(normBuiltinKeys(isRecord(data) ? data.templates : null));
+            }
         } catch (e) { if (seq === loadSeqRef.current.templates) { setTemplates([]); setTemplatesError(errText(e, tr("تعذر تحميل البيانات"))); } }
     };
     const applyTemplate = (raw) => {
         if (!isRecord(raw)) return;
-        const t = { ...normForm(raw), id: safeId(raw.id), name: safeText(raw.name, 80), recurrence: normRecurrence(raw.recurrence), builtin: Boolean(raw.builtin) };
-        setForm(normForm(t));
-        setRecurrence(t.recurrence);
-        setTemplateName(t.builtin ? "" : t.name);
-        setEditingTemplateId(t.builtin || !t.id ? null : t.id);
+        const t = normTemplates([raw])[0];
+        if (!t) return;
+        setForm((f) => ({ ...f, title: safeText(t.title, 100), body: safeText(t.body, 500) }));
+        setTemplateKey(t.key);
+        setTemplateLocale(t.locale);
+        setEditingTemplateId(t.id);
         setEditingScheduleId(null); setPreview(null);
         toast.success(tr("تم تطبيق القالب — راجع ثم أرسل أو جدوِل"));
     };
     const saveTemplate = async () => {
         if (!form.title || !form.body) { toast.error(tr("املأ العنوان والنص")); return; }
+        const key = safeText(templateKey, 100).trim();
+        if (!key) { toast.error(tr("تعذر حفظ القالب")); return; }
         if (!acquire("save-template")) return;
-        const name = (safeText(templateName, 80).trim() || safeText(form.title, 80));
         try {
-            const body = { ...payload(), name, recurrence: normRecurrence(recurrence) };
             const editId = safeId(editingTemplateId);
-            if (editId) await api.put(`/admin/notifications/templates/${encodeURIComponent(editId)}`, body);
-            else await api.post("/admin/notifications/templates", body);
+            if (editId) {
+                await api.put(`/admin/notifications/templates/${encodeURIComponent(editId)}`,
+                    { title: safeText(form.title, 200), body: safeText(form.body, 1000) });
+            } else {
+                await api.post("/admin/notifications/templates", {
+                    key, locale: TEMPLATE_LOCALES.includes(templateLocale) ? templateLocale : "ar",
+                    title: safeText(form.title, 200), body: safeText(form.body, 1000),
+                    category: "broadcast",
+                });
+            }
             await loadTemplates();
             toast.success(tr("تم حفظ القالب"));
         } catch (e) { toast.error(errText(e, tr("تعذر حفظ القالب"))); }
         finally { release("save-template"); }
     };
+    const toggleTemplateActive = async (t) => {
+        const id = isRecord(t) ? safeId(t.id) : "";
+        if (!id || !acquire(`toggle-template-${id}`)) return;
+        try {
+            await api.put(`/admin/notifications/templates/${encodeURIComponent(id)}`,
+                { active: !t.active });
+            await loadTemplates();
+        } catch (e) { toast.error(errText(e, tr("تعذر حفظ القالب"))); }
+        finally { release(`toggle-template-${id}`); }
+    };
     const deleteTemplate = async (t) => {
         const id = isRecord(t) ? safeId(t.id) : "";
         if (!id || !acquire(`delete-template-${id}`)) return;
         try {
-            if (!await confirmDialog(`${tr("حذف القالب؟")} ${safeText(t.name, 80)}`)) return;
+            if (!await confirmDialog(`${tr("حذف القالب؟")} ${safeText(t.key, 100)}`)) return;
             await api.delete(`/admin/notifications/templates/${encodeURIComponent(id)}`);
             if (editingTemplateId === id) resetForm();
             await loadTemplates();
@@ -340,7 +370,13 @@ export default function AdminNotificationsPanel() {
                             </span>
                         )}
                         <div className="flex items-center gap-2 ms-auto">
-                            <input aria-label={tr("اسم القالب")} data-testid="notif-template-name" value={templateName} onChange={(e) => setTemplateName(e.target.value.slice(0, 80))} maxLength={80} placeholder={tr("اسم القالب")} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-xs border border-[var(--border)] outline-none text-[var(--text)]" />
+                            <select aria-label={tr("قوالب الإشعارات")} data-testid="notif-template-key" dir="ltr" value={templateKey} onChange={(e) => { setTemplateKey(e.target.value); setEditingTemplateId(null); }} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-xs border border-[var(--border)] outline-none text-[var(--text)]">
+                                <option value="">{tr("قوالب الإشعارات")}</option>
+                                {builtinKeys.map((k) => <option key={k} value={k}>{k}</option>)}
+                            </select>
+                            <select aria-label="locale" data-testid="notif-template-locale" dir="ltr" value={templateLocale} onChange={(e) => { setTemplateLocale(e.target.value); setEditingTemplateId(null); }} className="bg-[var(--surface-elevated)] rounded-xl px-2 py-2 text-xs border border-[var(--border)] outline-none text-[var(--text)]">
+                                {TEMPLATE_LOCALES.map((l) => <option key={l} value={l}>{l}</option>)}
+                            </select>
                             <button type="button" data-testid="notif-template-save" onClick={saveTemplate} className="px-4 py-2 min-h-[48px] rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs font-bold text-[var(--text)]">
                                 {editingTemplateId ? tr("حفظ تعديل القالب") : tr("حفظ كقالب")}
                             </button>
@@ -381,19 +417,16 @@ export default function AdminNotificationsPanel() {
                         {templates.map((t) => (
                             <div key={t.id} data-testid={`template-${t.id}`} className="bg-[var(--surface-elevated)] rounded-xl p-3 border border-[var(--border)] flex items-start justify-between gap-2">
                                 <div className="min-w-0 flex-1">
-                                    <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{t.name}</div>
+                                    <div className="font-bold text-sm text-[var(--text)] truncate" dir="ltr">{t.key} • {t.locale}</div>
                                     <div className="text-xs text-[var(--text-muted)] font-arabic-body line-clamp-2 mt-0.5">{t.title} — {t.body}</div>
                                     <div className="flex items-center gap-2 mt-2 flex-wrap text-xs font-arabic-body">
-                                        <span className="bg-[var(--primary)]/15 text-[var(--primary-text)] px-2 py-0.5 rounded-full font-bold">{t.target}{t.country_code ? ` • ${t.country_code}` : ""}</span>
-                                        {t.recurrence && t.recurrence !== "none" && <span className="bg-[var(--warning)]/15 text-[var(--warning)] px-2 py-0.5 rounded-full font-bold">{t.recurrence === "daily" ? tr("يومي") : tr("أسبوعي")}</span>}
-                                        {t.builtin && <span className="bg-[var(--surface)] px-2 py-0.5 rounded-full font-bold text-[var(--text-muted)]">{tr("جاهز")}</span>}
+                                        <span className="bg-[var(--primary)]/15 text-[var(--primary-text)] px-2 py-0.5 rounded-full font-bold">{t.active ? tr("مفعّل") : tr("معطّل")}</span>
                                     </div>
                                 </div>
                                 <div className="flex gap-1 shrink-0">
                                     <button type="button" data-testid={`template-apply-${t.id}`} onClick={() => applyTemplate(t)} className="bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1 min-h-[48px] rounded-full text-xs font-bold font-arabic">{tr("استخدم هذا")}</button>
-                                    {!t.builtin && (
-                                        <button type="button" data-testid={`template-delete-${t.id}`} onClick={() => deleteTemplate(t)} className="text-[var(--danger)] hover:bg-[var(--danger-bg)] hover:bg-[var(--danger)]/20 p-1.5 rounded-lg min-h-[48px] min-w-[48px] inline-flex items-center justify-center" title={tr("حذف")}><X className="w-4 h-4" /></button>
-                                    )}
+                                    <button type="button" data-testid={`template-toggle-${t.id}`} onClick={() => toggleTemplateActive(t)} className="bg-[var(--surface)] border border-[var(--border)] px-3 py-1 min-h-[48px] rounded-full text-xs font-bold font-arabic text-[var(--text)]">{t.active ? tr("إيقاف") : tr("تفعيل")}</button>
+                                    <button type="button" data-testid={`template-delete-${t.id}`} onClick={() => deleteTemplate(t)} className="text-[var(--danger)] hover:bg-[var(--danger-bg)] hover:bg-[var(--danger)]/20 p-1.5 rounded-lg min-h-[48px] min-w-[48px] inline-flex items-center justify-center" title={tr("حذف")}><X className="w-4 h-4" /></button>
                                 </div>
                             </div>
                         ))}
