@@ -1983,10 +1983,18 @@ async function reserveRequestRoute(
     return errorJson(409, 'listing_already_reserved',
       'listing_already_reserved');
   }
+  // Count only rows the mine list can show: a reservation whose
+  // seller is now blocked (either direction) is hidden there and
+  // the respond route refuses blocked pairs, so its id never
+  // surfaces to cancel it -- counting it filled the cap until
+  // expiry with an empty-looking list.
   const open = safeCount(await actor.db.prepare(
-    'SELECT COUNT(*) AS n FROM listing_reservations WHERE buyer_id = ? ' +
-    "AND country_code = ? AND status IN ('requested', 'reserved') " +
-    'AND expires_at > ?',
+    'SELECT COUNT(*) AS n FROM listing_reservations r WHERE r.buyer_id = ? ' +
+    "AND r.country_code = ? AND r.status IN ('requested', 'reserved') " +
+    'AND r.expires_at > ? AND NOT EXISTS (SELECT 1 FROM blocks b ' +
+    'WHERE b.country_code = r.country_code AND ' +
+    '((b.blocker_id = r.buyer_id AND b.blocked_id = r.seller_id) OR ' +
+    '(b.blocker_id = r.seller_id AND b.blocked_id = r.buyer_id)))',
   ).bind(actor.user.id, country, now).first());
   if (open === null) return internalError();
   if (open >= RESERVE_OPEN_CAP) {

@@ -2917,10 +2917,21 @@ async function createReceipt(actor: Actor, listingId: string, body: Body): Promi
   ).bind(listingId).first<{ id: string }>();
   if (confirmed) return err(409, 'deal_already_confirmed');
   const now = Date.now();
+  // Count only rows the mine list can show, in this country: a
+  // pending receipt whose counterparty is now blocked (either
+  // direction) is hidden there, so its id never surfaces to
+  // cancel it; receipts left behind in a previous account country
+  // are likewise invisible here and must not fill this cap.
   const open = await actor.db.prepare(
-    "SELECT COUNT(*) AS n FROM deal_receipts WHERE status = 'pending' " +
-    'AND expires_at > ? AND (seller_id = ? OR buyer_id = ?)',
-  ).bind(now, actor.user.id, actor.user.id).first<{ n: number }>();
+    "SELECT COUNT(*) AS n FROM deal_receipts r WHERE r.status = 'pending' " +
+    'AND r.country_code = ? AND r.expires_at > ? ' +
+    'AND (r.seller_id = ? OR r.buyer_id = ?) ' +
+    'AND NOT EXISTS (SELECT 1 FROM blocks b ' +
+    'WHERE b.country_code = r.country_code AND ' +
+    '((b.blocker_id = r.buyer_id AND b.blocked_id = r.seller_id) OR ' +
+    '(b.blocker_id = r.seller_id AND b.blocked_id = r.buyer_id)))',
+  ).bind(actor.country, now, actor.user.id, actor.user.id)
+    .first<{ n: number }>();
   if (countOf(open) >= 5) return invalid('receipt_too_many_open');
   const id = crypto.randomUUID();
   const code = randomTokenCode();

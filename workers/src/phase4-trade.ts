@@ -2963,9 +2963,18 @@ async function createRentalRoute(
     'WHERE renter_id = ? AND country_code = ? ' +
     "AND status = 'requested' AND start_date < ?",
   ).bind(now, actor.user.id, country, todayUtc(now)).run();
+  // Count only rows the mine list can show: a requested rental
+  // whose owner is now blocked (either direction) is hidden there
+  // and the respond route refuses blocked pairs, so its id never
+  // surfaces to cancel it -- counting it filled the cap until the
+  // start date passed with an empty-looking list.
   const pending = await actor.db.prepare(
-    'SELECT COUNT(*) AS n FROM rental_requests WHERE renter_id = ? ' +
-    "AND country_code = ? AND status = 'requested'",
+    'SELECT COUNT(*) AS n FROM rental_requests r WHERE r.renter_id = ? ' +
+    "AND r.country_code = ? AND r.status = 'requested' " +
+    'AND NOT EXISTS (SELECT 1 FROM blocks b ' +
+    'WHERE b.country_code = r.country_code AND ' +
+    '((b.blocker_id = r.renter_id AND b.blocked_id = r.owner_id) OR ' +
+    '(b.blocker_id = r.owner_id AND b.blocked_id = r.renter_id)))',
   ).bind(actor.user.id, country).first<{ n: number }>();
   if (countOf(pending) >= 10) {
     return errorJson(429, 'rental_pending_limit', 'rental_pending_limit');
