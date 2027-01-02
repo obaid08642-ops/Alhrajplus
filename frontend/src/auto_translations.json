@@ -895,12 +895,19 @@
     "bn": "আমরা বিক্রেতাকে ক্রেতার কাছাকাছি আনি",
     "fr": "Nous rapprochons le vendeur de l'acheteur"
   },
-  "عندنا هتلاقي": {
-    "en": "You'll find it with us",
-    "ur": "آپ کو ہمارے پاس ملے گا",
-    "hi": "आपको हमारे यहाँ मिलेगा",
-    "bn": "আমাদের কাছে পাবেন",
-    "fr": "Vous le trouverez chez nous"
+  "عندنا البايع والشاري": {
+    "en": "With us, you'll find both the seller and the buyer",
+    "ur": "ہمارے پاس بیچنے والا اور خریدار دونوں ملیں گے",
+    "hi": "हमारे यहाँ विक्रेता और खरीदार दोनों मिलेंगे",
+    "bn": "আমাদের কাছে বিক্রেতা ও ক্রেতা দুজনকেই পাবেন",
+    "fr": "Chez nous, vous trouverez le vendeur et l'acheteur"
+  },
+  "هتلاقي البايع والشاري": {
+    "en": "You'll find the seller and the buyer",
+    "ur": "آپ کو بیچنے والا اور خریدار دونوں ملیں گے",
+    "hi": "आपको विक्रेता और खरीदार दोनों मिलेंगे",
+    "bn": "বিক্রেতা ও ক্রেতা দুজনকেই পাবেন",
+    "fr": "Vous trouverez le vendeur et l'acheteur"
   },
   "فشل رفع الملف. حاول مرة أخرى": {
     "en": "File upload failed. Try again",
