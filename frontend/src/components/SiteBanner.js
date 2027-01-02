@@ -66,7 +66,19 @@ export default function SiteBanner() {
         ? (safeText(banner.text_ar) || safeText(banner.text_en))
         : (safeText(banner.text_en) || safeText(banner.text_ar));
     if (!text) return null;
-    const warning = banner.level === "warning";
+    // Server/panel accept info|warning|success|danger|error; every
+    // level must render as itself (a danger maintenance notice shown
+    // in info colours reads as a promotion). Unknown -> info.
+    const level = ["warning", "success", "danger", "error"].includes(banner.level)
+        ? banner.level : "info";
+    const warning = level === "warning" || level === "danger" || level === "error";
+    const levelCls = {
+        info: "bg-[var(--primary)] text-[var(--primary-fg)]",
+        warning: "bg-[var(--warning)] text-[var(--on-warning)]",
+        success: "bg-[var(--success)] text-[var(--on-success)]",
+        danger: "bg-[var(--danger)] text-[var(--on-danger)]",
+        error: "bg-[var(--danger)] text-[var(--on-danger)]",
+    }[level];
     const url = safeUrl(banner.url);
     const external = /^https?:\/\//i.test(url);
 
@@ -74,7 +86,7 @@ export default function SiteBanner() {
         <div
             role={warning ? "alert" : "status"}
             data-testid="site-banner"
-            className={`w-full px-3 py-2 flex items-center justify-center gap-2 text-center text-xs sm:text-sm font-arabic-body ${warning ? "bg-[var(--warning)] text-[var(--on-warning)]" : "bg-[var(--primary)] text-[var(--primary-fg)]"}`}
+            className={`w-full px-3 py-2 flex items-center justify-center gap-2 text-center text-xs sm:text-sm font-arabic-body ${levelCls}`}
         >
             <Icon name="megaphone" aria-hidden="true" className="w-4 h-4 shrink-0" />
             {url ? (

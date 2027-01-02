@@ -30,9 +30,14 @@ export function normalizeSiteBanner(data, lang) {
     const en = safeBannerText(data.text_en);
     const text = lang === "ar" ? (ar || en) : (en || ar);
     if (!text) return null;
+    // Every server level renders as itself (web parity): danger/error
+    // are alerts in danger colours, not info. Unknown -> info.
+    const level = ["warning", "success", "danger", "error"].includes(data.level)
+        ? data.level : "info";
     return {
         text,
-        warning: data.level === "warning",
+        level,
+        warning: level === "warning" || level === "danger" || level === "error",
         url: safeBannerUrl(data.url),
     };
 }

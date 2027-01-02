@@ -22,3 +22,10 @@ for (const head of ['"deal-stories"', '"real-estate"', '"trust-circle"']) {
   assert.ok(mob.includes(head), `${head} classified account`);
 }
 console.log("site banner post763: ok");
+
+// Post-764: every server level renders as itself on mobile too.
+const norm = read("mobile/src/siteBanner.js");
+assert.ok(norm.includes('"danger", "error"'), "danger/error levels recognised");
+assert.ok(banner.includes("palette.onDanger"), "danger colours used");
+assert.ok(banner.includes("palette.onSuccess"), "success colours used");
+console.log("site banner post764 levels: ok");
