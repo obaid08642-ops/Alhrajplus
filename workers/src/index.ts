@@ -58,7 +58,7 @@ import { handleDiscoveryRoute } from './discovery-routes.ts';
 import { handleSocialRoute } from './social-routes.ts';
 import { handleJobsRoute } from './jobs-routes.ts';
 import {
-  handleGroupARoute, sweepCarDocumentReminders,
+  handleGroupARoute, sweepCarDocumentReminders, sweepVacationAutoResume,
 } from './groupa-routes.ts';
 import { handleGroupBRoute } from './groupb-routes.ts';
 import { handleGroupCRoute } from './groupc-routes.ts';
@@ -2399,6 +2399,18 @@ export async function handleScheduled(
         }
       } catch {
         logCron({ event: 'cron.support_escalation_sweep_failed' });
+      }
+      // Vacation auto-resume: hourly, bounded 100 expired vacations
+      // per DB inside the sweep; without it a seller who never
+      // revisits the vacation page kept listings paused forever.
+      if (hourlyWork) try {
+        const vacationSwept = await sweepVacationAutoResume(
+          envWithDb(meteredEnv, db), db, now);
+        if (vacationSwept.resumed) {
+          logCron({ event: 'cron.vacation_resume_sweep', ...vacationSwept });
+        }
+      } catch {
+        logCron({ event: 'cron.vacation_resume_sweep_failed' });
       }
       // Offer expiry (S18): hourly, bounded 500 per DB inside the
       // sweep; both parties notified once per expired offer.
