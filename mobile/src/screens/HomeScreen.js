@@ -357,7 +357,11 @@ function TopBar(props) {
             <View style={styles.brandRow}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                     <ShaaryMark size={36} />
-                    <Text style={[styles.brandTitle, { color: palette.text }]}>{t("شاري")}</Text>
+                    <View>
+                        <Text style={[styles.brandTitle, { color: palette.text }]}>{t("شاري")}</Text>
+                        <Text style={[styles.brandSlogan, { color: palette.text }]} numberOfLines={1}>{t("بنقرب البايع بالشاري")}</Text>
+                        <Text style={[styles.brandSloganSub, { color: palette.textMuted }]} numberOfLines={1}>{t("عندنا هتلاقي")}</Text>
+                    </View>
                 </View>
                 {user ? <NotificationBell /> : (
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("دخول")} onPress={() => go("Login")} style={[styles.loginBtn, { backgroundColor: palette.primary }]} testID="home-login-btn">
@@ -757,6 +761,16 @@ const styles = StyleSheet.create({
   brandTitle: {
     fontSize: 20,
     fontWeight: "700",
+    lineHeight: 22,
+  },
+  brandSlogan: {
+    fontSize: 12,
+    fontWeight: "700",
+    lineHeight: 14,
+  },
+  brandSloganSub: {
+    fontSize: 12,
+    lineHeight: 14,
   },
   loginBtn: {
     minHeight: 48,

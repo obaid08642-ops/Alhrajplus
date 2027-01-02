@@ -2468,18 +2468,10 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     return htmlListingList(request, c, String(city.name_ar), `/city/${encodeURIComponent(m[0])}`,
       'AND loc.slug = ?', [m[0]]);
   }
-  m = seg(/^\/(?:market|model)\/([^/]+)\/([^/]+)\/([^/]+)$/);
-  if (m) {
-    if (!get) return methodNotAllowed(['GET', 'HEAD']);
-    if (!c.db) return dbNotConfigured();
-    if (!slugOk(m[0]) || !slugOk(m[1]) || !slugOk(m[2])) return notFoundPage();
-    const entity = await modelEntity(c.db, c, m[0], m[1], m[2]);
-    if (!entity) return notFoundPage();
-    return htmlListingList(request, c, entity.title,
-      `/${path.startsWith('/market/') ? 'market' : 'model'}/${encodeURIComponent(m[0])}/${encodeURIComponent(m[1])}/${encodeURIComponent(m[2])}`,
-      "AND c.slug = ? AND (l.title_norm LIKE ? ESCAPE '\\' OR l.desc_norm LIKE ? ESCAPE '\\')",
-      [m[0], likeContains(m[2]), likeContains(m[2])]);
-  }
+  // City-category landing BEFORE the market/model pattern below:
+  // /market/city/{slug}/{cat} also matches /(market)/{cat}/{make}/{model}
+  // with cat='city', which shadowed this route into a generic 404
+  // for every real city+category pair (post-754 route sweep).
   m = seg(/^\/market\/city\/([^/]+)\/([^/]+)$/);
   if (m) {
     if (!get) return methodNotAllowed(['GET', 'HEAD']);
@@ -2491,6 +2483,18 @@ async function handlePhase7RouteInner(request: Request, env: Env, url: URL): Pro
     return htmlListingList(request, c, `${String(cat.name_ar)} — ${String(city.name_ar)}`,
       `/market/city/${encodeURIComponent(m[0])}/${encodeURIComponent(m[1])}`,
       'AND loc.slug = ? AND c.slug = ?', [m[0], m[1]]);
+  }
+  m = seg(/^\/(?:market|model)\/([^/]+)\/([^/]+)\/([^/]+)$/);
+  if (m) {
+    if (!get) return methodNotAllowed(['GET', 'HEAD']);
+    if (!c.db) return dbNotConfigured();
+    if (!slugOk(m[0]) || !slugOk(m[1]) || !slugOk(m[2])) return notFoundPage();
+    const entity = await modelEntity(c.db, c, m[0], m[1], m[2]);
+    if (!entity) return notFoundPage();
+    return htmlListingList(request, c, entity.title,
+      `/${path.startsWith('/market/') ? 'market' : 'model'}/${encodeURIComponent(m[0])}/${encodeURIComponent(m[1])}/${encodeURIComponent(m[2])}`,
+      "AND c.slug = ? AND (l.title_norm LIKE ? ESCAPE '\\' OR l.desc_norm LIKE ? ESCAPE '\\')",
+      [m[0], likeContains(m[2]), likeContains(m[2])]);
   }
   m = seg(/^\/jobs\/([^/]+)$/);
   if (m) {

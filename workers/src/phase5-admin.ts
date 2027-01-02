@@ -515,8 +515,8 @@ const THEME_DEFAULTS: Record<string, string> = {
   logo_text: '\u0634\u0627\u0631\u064a',
   logo_suffix: '.net',
   site_name: '\u0634\u0627\u0631\u064a',
-  tagline_ar: '\u0628\u064a\u0639 \u0648 \u0627\u0634\u062a\u0631\u064a | \u062c\u062f\u064a\u062f \u0623\u0648 \u0645\u0633\u062a\u0639\u0645\u0644',
-  tagline_en: 'Buy & Sell | New or Used',
+  tagline_ar: '\u0628\u0646\u0642\u0631\u0628 \u0627\u0644\u0628\u0627\u064a\u0639 \u0628\u0627\u0644\u0634\u0627\u0631\u064a',
+  tagline_en: 'We bring the seller closer to the buyer',
 };
 const LEGACY_THEME_COLORS = new Set([
   '#89cff0', '#6daee0', '#0a1128', '#d4af37', '#4fb6e6', '#2196d9',
