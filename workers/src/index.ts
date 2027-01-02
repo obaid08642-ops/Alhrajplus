@@ -121,7 +121,9 @@ interface SharedResponse {
 }
 const inflightPublic = new Map<string, Promise<SharedResponse>>();
 const MAX_INFLIGHT = 1000;
-const MAX_SHARED_BYTES = 2 * 1024 * 1024;
+// 5MB: the full categories body is ~4.15MB (SA seed); at the old
+// 2MB cap anonymous stampedes on it never coalesced either.
+const MAX_SHARED_BYTES = 5 * 1024 * 1024;
 const MAX_URL_LENGTH = 8192;
 const BAD_TEXT = /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/;
 const ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -534,9 +536,28 @@ interface SharedSemiStatic {
 }
 const semiStaticMemory = new Map<string, SemiStaticEntry>();
 const inflightSemiStatic = new Map<string, Promise<SharedSemiStatic | null>>();
+// Last failed revalidation per semi-static key: while D1 is down /
+// capped, every request past the fresh window used to re-render
+// the origin (coalescing only helps concurrent bursts), hammering
+// the exact resource that just failed. Serve stale for 60s between
+// revalidation attempts instead.
+const semiStaleAttemptAt = new Map<string, number>();
+const SEMI_STALE_RETRY_MS = 60_000;
 const SEMI_STATIC_MAX_ENTRIES = 256;
-const SEMI_STATIC_MAX_BODY = 2 * 1024 * 1024;
-const SEMI_STATIC_MAX_BYTES = 32 * 1024 * 1024;
+// Body cap measured, not guessed (usage audit 2027-01-02): the
+// full /api/meta/categories body is 3.40M chars / 3.96MB (EG) and
+// 3.55M chars / 4.15MB (SA) with the real seed, so the old 2MiB
+// cap meant it was NEVER stored in memory or KV -- every request
+// re-ran the categories + taxonomy_options queries (263,255 rows
+// / 31 exec on 2027-01-02; KV miss 72-92%) while view=summary
+// (61k chars) cached fine. 5M chars admits the full tree with
+// headroom for seed growth; the total-chars budget below is the
+// memory bound (JS strings are UTF-16, so 24M chars ~= 48MB worst
+// case, inside the 128MB isolate limit alongside request work).
+// ~6 full country/lang variants fit; LRU keeps the hot ones and
+// KV (25MB value limit) backs cold isolates.
+const SEMI_STATIC_MAX_BODY = 5 * 1024 * 1024;
+const SEMI_STATIC_MAX_BYTES = 24 * 1024 * 1024;
 // Per-isolate KV write budget (UTC day): KV free tier allows 1,000
 // writes/day account-wide and many isolates share it, so one hot
 // isolate must not spend the whole budget minting variants. Memory
@@ -560,6 +581,7 @@ function semiKvWriteAllowed(): boolean {
 export function resetSemiStaticCache(): void {
   semiStaticMemory.clear();
   inflightSemiStatic.clear();
+  semiStaleAttemptAt.clear();
   semiKvWriteDay = '';
   semiKvWritesToday = 0;
 }
@@ -770,8 +792,18 @@ async function handleRequestChecked(
     // Country-independent public meta (handler takes no country input)
     // is shareable without a country param; every other route still
     // requires one explicit country so variants never cross countries.
-    const countryIndependent = url0.pathname === '/api/meta/countries';
-    cacheable = method === 'GET' && rawUrl.length <= 4096
+    // Bare robots/global-sitemap bodies are likewise proven
+    // country-independent (phase7 forcePublic) yet were never
+    // Cache-API eligible, so every crawler re-fetch re-ran the
+    // handler; a ?country= variant still keys separately via the
+    // canonical key. HEAD may serve a warm GET entry (body stripped
+    // below) but never stores/coalesces: crawler/uptime HEAD probes
+    // previously re-ran full D1 renders past a warm cache.
+    const countryIndependent = url0.pathname === '/api/meta/countries'
+      || /^\/(api\/)?(robots\.txt|sitemap\.xml)$/.test(url0.pathname)
+      || /^\/(api\/)?sitemaps\/global\.xml$/.test(url0.pathname);
+    cacheable = (method === 'GET' || method === 'HEAD')
+      && rawUrl.length <= 4096
       && !isPrivateCachePath(url0.pathname)
       && (countryIndependent || country !== null)
       && (countryIndependent || countryHeader === null
@@ -809,7 +841,10 @@ async function handleRequestChecked(
         const headers = copyHeaders(hit.headers,
           new Set([...DROP_RESPONSE_HEADERS, 'set-cookie', 'x-cache']));
         headers.set('x-cache', 'HIT');
-        return withSecurityHeaders(request, env, rewrapResponse(hit, headers));
+        return withSecurityHeaders(request, env,
+          method === 'HEAD'
+            ? rewrapResponse(hit, headers, null)
+            : rewrapResponse(hit, headers));
       }
       // A poisoned/garbage cache entry is ignored, never served.
     } catch { /* cache unavailable: fall through to origin */ }
@@ -871,6 +906,12 @@ async function handleRequestChecked(
         const stale = existing
           && now - existing.storedAt <= policy.staleSeconds * 1000
           ? existing : null;
+        if (stale) {
+          const lastAttempt = semiStaleAttemptAt.get(key) ?? 0;
+          if (now - lastAttempt < SEMI_STALE_RETRY_MS) {
+            return semiShared(stale, policy, true);
+          }
+        }
         const originRes = await handleRequestRouted(request, routedEnv);
         if (originRes.status === 200
             && !originRes.headers.get('set-cookie')
@@ -910,6 +951,7 @@ async function handleRequestChecked(
                 ? resCountry : country,
             };
             semiMemorySet(key, entry);
+            semiStaleAttemptAt.delete(key);
             const writeIntervalMs = Math.max(policy.freshSeconds, 3600) * 1000;
             if (kvAllowed && (!existing
                 || entry.storedAt - existing.storedAt >= writeIntervalMs)) {
@@ -938,6 +980,10 @@ async function handleRequestChecked(
         if (originRes.status >= 500 && stale) {
           // Stale-if-error: D1 cap/outage serves the last good
           // taxonomy instead of a 500 that blanks browse/posting.
+          if (semiStaleAttemptAt.size >= SEMI_STATIC_MAX_ENTRIES) {
+            semiStaleAttemptAt.clear();
+          }
+          semiStaleAttemptAt.set(key, Date.now());
           return semiShared(stale, policy, true);
         }
         const errBody = await originRes.clone().text().catch(() => null);
@@ -982,7 +1028,7 @@ async function handleRequestChecked(
   // receive a shareable public 200 or a 5xx (one origin failure
   // answers the burst instead of stampeding a sick D1); anything
   // private/personalized makes the waiter render its own.
-  const coalesceKey = cacheKey && acceptLanguage.length <= 512
+  const coalesceKey = method === 'GET' && cacheKey && acceptLanguage.length <= 512
     && accept.length <= 512 && acceptEncoding.length <= 256
     ? `${cacheKey}\n${acceptLanguage}\n${accept}\n${acceptEncoding}` : null;
   if (coalesceKey) {
@@ -1043,7 +1089,7 @@ async function handleRequestChecked(
   } else {
     res = await handleRequestRouted(request, routedEnv);
   }
-  if (cache && cacheKeyRequest && shareableResponse(res)) {
+  if (method === 'GET' && cache && cacheKeyRequest && shareableResponse(res)) {
     try {
       const storedHeaders = copyHeaders(res.headers,
         new Set([...DROP_RESPONSE_HEADERS, 'set-cookie', 'x-cache']));
@@ -1831,7 +1877,10 @@ function logCron(fields: Record<string, unknown>): void {
   try { console.error(JSON.stringify(fields)); } catch { /* logging is best-effort */ }
 }
 
-async function cleanupDb(env: Env, db: D1Database, now: number): Promise<void> {
+async function cleanupDb(
+  env: Env, db: D1Database, now: number,
+  opts: { retention?: boolean | 'hourly' } = {},
+): Promise<void> {
   const day = 24 * 60 * 60 * 1000;
   // Periodic listing expiry: flip active-but-past-24h rows in bounded
   // batches and ping IndexNow per country so expired canonical URLs
@@ -1875,6 +1924,14 @@ async function cleanupDb(env: Env, db: D1Database, now: number): Promise<void> {
   } catch {
     logCron({ event: 'cron.expiry_sweep_failed' });
   }
+  // Retention deletes with day-to-month age windows are daily
+  // work: running ~35 bounded DELETE probes 25x/day bought
+  // nothing (a row aging out at 10:00 is indistinguishable from
+  // one deleted at 03:00). The hourly tick keeps only the
+  // short-window security/privacy deletes (call SDP/ICE 1h,
+  // expired MFA/replay/state nonces) and earned-upgrade expiry,
+  // whose windows are hours, not days.
+  if (opts.retention === false) return;
   const statements: Array<[string, unknown[]]> = [
     ['DELETE FROM otp_challenges WHERE id IN (SELECT id FROM otp_challenges WHERE expires_at < ? LIMIT 500)', [now - day]],
     ['DELETE FROM sessions WHERE id IN (SELECT id FROM sessions WHERE expires_at < ? OR (revoked_at IS NOT NULL AND revoked_at < ?) LIMIT 500)', [now, now - 30 * day]],
@@ -1953,8 +2010,22 @@ async function cleanupDb(env: Env, db: D1Database, now: number): Promise<void> {
     // boost/showcase marker in bounded batches. A live upgrade
     // (boost_kind set, boosted_until in the future) is never touched.
     ['UPDATE listings SET boost_rank = 0, boosted_until = NULL, showcase_until = NULL, boost_kind = NULL, boost_product_id = NULL, boost_strength = 0 WHERE id IN (SELECT id FROM listings WHERE showcase_until IS NOT NULL OR (boosted_until IS NOT NULL AND (boost_kind IS NULL OR boosted_until <= ?)) OR (boost_rank = 1 AND (boosted_until IS NULL OR boosted_until <= ?)) LIMIT 500)', [now, now]],
+    // Ledgers with no retention at all (usage audit 2027-01-02):
+    // search_term_votes only dedupes within its UTC day (a vote
+    // older than 7 days can never block a recount -- the day is
+    // part of the PK); monitoring_snapshots appends a row per
+    // country per snapshot run and only the latest + admin
+    // history read it (90d is ample); processed outbox rows are
+    // never re-read (pending-only readers) after 30d.
+    ['DELETE FROM search_term_votes WHERE (identity_hash, country_code, q_norm, day) IN (SELECT identity_hash, country_code, q_norm, day FROM search_term_votes WHERE day < ? LIMIT 1000)', [new Date(now - 7 * day).toISOString().slice(0, 10)]],
+    ['DELETE FROM monitoring_snapshots WHERE id IN (SELECT id FROM monitoring_snapshots WHERE checked_at < ? LIMIT 1000)', [now - 90 * day]],
+    ['DELETE FROM outbox WHERE id IN (SELECT id FROM outbox WHERE processed_at IS NOT NULL AND processed_at < ? LIMIT 1000)', [now - 30 * day]],
   ];
-  for (const [sql, binds] of statements) {
+  const HOURLY_RETENTION = /FROM (call_signals|mfa_challenges|native_token_replays|oauth_state_nonces|apple_native_replays) |^UPDATE listings SET boost_rank/;
+  const due = opts.retention === 'hourly'
+    ? statements.filter(([sql]) => HOURLY_RETENTION.test(sql))
+    : statements;
+  for (const [sql, binds] of due) {
     try {
       // Bounded batches; a missing table in a partial deploy must not
       // abort the rest of the retention pass.
@@ -2133,6 +2204,19 @@ export async function handleScheduled(
   // enqueue stay on the hourly/daily ticks so the minute tick stays
   // inside free-tier invocation budgets.
   const minuteTick = summary.minute_tick;
+  // Cadence tiers (usage audit 2027-01-02): previously the daily
+  // 03:00 tick repeated the ENTIRE hourly set in the same minute
+  // as the 03:00 hourly tick, and day-scale work (retention
+  // deletes, demand/price-drop digests, snapshot regeneration,
+  // monitoring counts, coin clawback/expiry scans) ran 25x/day.
+  // Each job now runs in exactly one tier: minute = chat/call/
+  // broadcast drain; hourly = time-sensitive expiry/alerts;
+  // daily = day-scale sweeps; '' (manual full pass) = everything.
+  const tier = minuteTick ? 'minute'
+    : cron === '0 * * * *' ? 'hourly'
+    : cron === '0 3 * * *' ? 'daily' : 'full';
+  const hourlyWork = tier === 'hourly' || tier === 'full';
+  const dailyWork = tier === 'daily' || tier === 'full';
   // Hourly: (re)register the Telegram webhook from the planted
   // token+secret so the owner never calls setWebhook by hand --
   // replanting TELEGRAM_BOT_TOKEN is then the only owner step, and
@@ -2177,8 +2261,9 @@ export async function handleScheduled(
     seen.add(db);
     summary.dbs += 1;
     if (!minuteTick) {
-      await cleanupDb(envWithDb(meteredEnv, db), db, now);
-      try {
+      await cleanupDb(envWithDb(meteredEnv, db), db, now,
+        { retention: dailyWork ? true : 'hourly' });
+      if (dailyWork) try {
         await runDemandSweep(envWithDb(meteredEnv, db), db, now);
       } catch {
         logCron({ event: 'cron.demand_failed' });
@@ -2187,7 +2272,7 @@ export async function handleScheduled(
       // seller schedules + notify favoriters BEFORE the digest, so
       // a repricing wave is summarised in the same tick. Hourly,
       // bounded 200 schedules per DB inside the sweep.
-      try {
+      if (hourlyWork) try {
         const dropped = await runPriceDropSweep(
           db, (i) => notifyUser(envWithDb(meteredEnv, db), db, i), now);
         if (dropped.due) {
@@ -2202,7 +2287,7 @@ export async function handleScheduled(
       // the sweep; pre-0049 D1 reports erasure_not_ready and the
       // tick continues. Media bytes are deleted before the DB
       // batch inside eraseAccount (fail-closed without MEDIA).
-      try {
+      if (hourlyWork) try {
         const bucket = safeGet(safe, 'MEDIA');
         const swept = await runAccountErasureSweep(
           db, bucket && typeof bucket === 'object' ? bucket : null, now);
@@ -2219,7 +2304,7 @@ export async function handleScheduled(
       // Price-drop digest (migration 0033): hourly only, per DB.
       // runPriceDropDigest is fail-soft internally; this guard keeps
       // any unexpected throw from breaking the rest of the tick.
-      try {
+      if (dailyWork) try {
         await runPriceDropDigest(
           db, (i) => notifyUser(envWithDb(meteredEnv, db), db, i), now);
       } catch {
@@ -2227,7 +2312,7 @@ export async function handleScheduled(
       }
       // Saved-search sweep fallback (0037/0038): hourly, bounded
       // 48h/200 per DB inside the sweep; pre-0037 D1 reports zeros.
-      try {
+      if (hourlyWork) try {
         const swept = await sweepSavedSearchAlerts(
           envWithDb(meteredEnv, db), db, now);
         if (swept.listings) {
@@ -2239,7 +2324,7 @@ export async function handleScheduled(
       // S15 alert queue drain (0060): buy-match/follow/saved-search
       // overflow stays pending until sent -- hourly, bounded rounds
       // inside the sweep; pre-0060 D1 reports zeros.
-      try {
+      if (hourlyWork) try {
         const s15Swept = await sweepS15AlertQueue(envWithDb(meteredEnv, db), db);
         if (s15Swept.sent || s15Swept.skipped || s15Swept.pending) {
           logCron({ event: 'cron.s15_alert_sweep', ...s15Swept });
@@ -2252,7 +2337,7 @@ export async function handleScheduled(
       // content) after the 30-day restore window. Hourly, bounded
       // inside the sweep; pre-0062 D1 reports zeros, and a missing
       // R2 binding blocks purge instead of claiming bytes deleted.
-      try {
+      if (dailyWork) try {
         const retention = await sweepListingRetention(
           envWithDb(meteredEnv, db), db, now);
         if (retention.archived || retention.purged ||
@@ -2264,7 +2349,7 @@ export async function handleScheduled(
       }
       // Car-document expiry reminders (0039): hourly, bounded
       // 1000 cars per DB inside the sweep; pre-0039 reports zeros.
-      try {
+      if (dailyWork) try {
         const carSwept = await sweepCarDocumentReminders(
           envWithDb(meteredEnv, db), db, now);
         if (carSwept.sent || carSwept.duplicates) {
@@ -2275,7 +2360,7 @@ export async function handleScheduled(
       }
       // Listing expiry warn/expired seller notifications: hourly,
       // bounded 500+500 per DB inside the sweep, deduped per cycle.
-      try {
+      if (hourlyWork) try {
         const expirySwept = await sweepListingExpiryNotifications(
           envWithDb(meteredEnv, db), db, now);
         if (expirySwept.expiring_sent || expirySwept.expired_sent) {
@@ -2287,7 +2372,7 @@ export async function handleScheduled(
       // Stale-listing seller nudge: hourly, bounded 200 per DB
       // inside the sweep, 14-day per-listing cooldown + weekly
       // per-seller cap + marketing caps inside notifyUser.
-      try {
+      if (dailyWork) try {
         const staleSwept = await sweepStaleListingNotifications(
           envWithDb(meteredEnv, db), db, now);
         if (staleSwept.sent) {
@@ -2298,7 +2383,7 @@ export async function handleScheduled(
       }
       // S13 support SLA escalation sweep: hourly, bounded 50 per
       // country inside the sweep, 24h re-escalation cooldown.
-      try {
+      if (hourlyWork) try {
         let escalated = 0;
         for (const cc of ['SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'EG']) {
           const swept = await sweepSupportEscalations(
@@ -2313,7 +2398,7 @@ export async function handleScheduled(
       }
       // Offer expiry (S18): hourly, bounded 500 per DB inside the
       // sweep; both parties notified once per expired offer.
-      try {
+      if (hourlyWork) try {
         const offerSwept = await sweepOfferExpiry(
           envWithDb(meteredEnv, db), db, now);
         if (offerSwept.expired) {
@@ -2323,7 +2408,8 @@ export async function handleScheduled(
         logCron({ event: 'cron.offer_expiry_sweep_failed' });
       }
       try {
-        const phase5: unknown = await runPhase5Cron(envWithDb(meteredEnv, db), now);
+        const phase5: unknown = await runPhase5Cron(envWithDb(meteredEnv, db), now,
+          { tier: tier === 'full' ? 'full' : tier === 'daily' ? 'daily' : 'hourly' });
         const countries = isRecord(phase5) ? safeGet(phase5, 'countries') : undefined;
         if (!isRecord(countries)) {
           summary.phase5_errors.push('phase5_summary_malformed');
@@ -2348,7 +2434,9 @@ export async function handleScheduled(
       }
     }
     try {
-      await runPhase6Cron(envWithDb(meteredEnv, db), now, { digest: !minuteTick });
+      await runPhase6Cron(envWithDb(meteredEnv, db), now, {
+        digest: minuteTick ? false : tier === 'hourly' ? 'window' : 'force',
+      });
     } catch {
       summary.phase6_errors.push('phase6_failed');
       logCron({ event: 'cron.phase6_failed' });
@@ -2356,7 +2444,8 @@ export async function handleScheduled(
   }
   if (!minuteTick) {
     try {
-      const phase7: unknown = await runPhase7Cron(meteredEnv);
+      const phase7: unknown = await runPhase7Cron(meteredEnv,
+        { snapshots: dailyWork });
       const serialized = isRecord(phase7) ? JSON.stringify(phase7) : null;
       summary.phase7 = serialized !== null && serialized.length <= 16384
         ? phase7 : { error: 'phase7_summary_malformed' };

@@ -78,6 +78,12 @@ export async function handleQueueBatch(
     const raw: unknown = (batch as { messages?: unknown })?.messages;
     if (Array.isArray(raw)) messages = raw.slice(0, 100);
   } catch { messages = []; }
+  // Duplicate wake-ups in one batch (several producers can wake the
+  // same kind+country between consumer runs) drain identical work:
+  // the first drains a bounded chunk and requeues itself if it made
+  // progress, so later copies in the same batch only re-probe the
+  // same D1 job table. Ack them without a second drain.
+  const drained = new Set<string>();
   for (const message of messages) {
     let body: unknown;
     try { body = message?.body; } catch { body = undefined; }
@@ -88,6 +94,14 @@ export async function handleQueueBatch(
       try { message.ack(); } catch { /* already settled */ }
       continue;
     }
+    const wakeKey = `${msg.kind}:${msg.country}`;
+    if (drained.has(wakeKey)) {
+      summary.dropped += 1;
+      summary.acked += 1;
+      try { message.ack(); } catch { /* already settled */ }
+      continue;
+    }
+    drained.add(wakeKey);
     try {
       if (msg.kind === 'broadcast_drain') {
         const r = await deps.broadcastDrain(env, msg.country);

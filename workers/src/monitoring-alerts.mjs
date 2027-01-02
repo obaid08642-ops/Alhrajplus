@@ -309,6 +309,13 @@ export async function dispatchMonitoringAlert(env, summary, deps = {}) {
 
     if (issues.length === 0) {
       // Healthy: only speak up if a previous alert is outstanding.
+      // The minute tick skips the KV probe entirely (1,440 KV
+      // reads/day to learn nothing): a recovery email is not
+      // minute-urgent, and the next hourly/daily tick performs the
+      // same check and sends it then.
+      if (isRecord(summary) && summary.minute_tick === true) {
+        return { ...base, status: 'healthy' };
+      }
       if (!kv) return { ...base, status: 'healthy' };
       let active = null;
       try {

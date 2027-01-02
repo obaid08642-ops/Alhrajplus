@@ -358,47 +358,49 @@ async function count(db: D1Database, sql: string, ...binds: unknown[]): Promise<
   }
   return n;
 }
-// Schema probes scan all of sqlite_master (~1,155 rows read per
-// probe on the live schema, measured via D1 analytics 2027-01-02:
-// 139 health probes = 158,599 rows on 2027-01-01). Schema only
-// changes by migration, so cache per DB binding in-isolate: a
-// positive answer for 1h, a negative for 60s (a just-applied
-// migration surfaces within a minute). Counts share the cache.
-const schemaProbeCache = new WeakMap<object,
-  Map<string, { at: number; value: number }>>();
-function schemaProbeGet(db: D1Database, key: string,
-  ttlMs: number): number | null {
-  const hit = schemaProbeCache.get(db as object)?.get(key);
-  return hit && Date.now() - hit.at < ttlMs ? hit.value : null;
+// Schema probes (usage audit 2027-01-02): sqlite_master has no
+// index, so every probe scans all ~1,151 schema rows (100,107
+// rows / 87 exec that day from health + counter-flush + admin
+// counts). Schema changes only via migration, so cache per DB
+// binding in-isolate: positive 1h, negative 60s (a just-applied
+// migration surfaces within a minute; a dropped table is not a
+// runtime event). Counts share the same cache.
+const SCHEMA_CACHE_POSITIVE_MS = 3600_000;
+const SCHEMA_CACHE_NEGATIVE_MS = 60_000;
+const schemaCache = new WeakMap<object,
+  Map<string, { storedAt: number; value: number }>>();
+function schemaCacheGet(db: D1Database, key: string): number | null {
+  const hit = schemaCache.get(db)?.get(key);
+  if (!hit) return null;
+  const ttl = hit.value > 0
+    ? SCHEMA_CACHE_POSITIVE_MS : SCHEMA_CACHE_NEGATIVE_MS;
+  return Date.now() - hit.storedAt <= ttl ? hit.value : null;
 }
-function schemaProbeSet(db: D1Database, key: string, value: number): void {
-  let perDb = schemaProbeCache.get(db as object);
-  if (!perDb) { perDb = new Map(); schemaProbeCache.set(db as object, perDb); }
-  perDb.set(key, { at: Date.now(), value });
+function schemaCacheSet(db: D1Database, key: string, value: number): void {
+  let perDb = schemaCache.get(db);
+  if (!perDb) { perDb = new Map(); schemaCache.set(db, perDb); }
+  if (perDb.size >= 64) perDb.clear();
+  perDb.set(key, { storedAt: Date.now(), value });
 }
 async function tableExists(db: D1Database, name: string): Promise<boolean> {
-  const key = `table:${name}`;
-  const cached = schemaProbeGet(db, key, 3_600_000);
-  if (cached !== null) {
-    if (cached === 1) return true;
-    if (schemaProbeGet(db, key, 60_000) !== null) return false;
-  }
+  const cached = schemaCacheGet(db, `table:${name}`);
+  if (cached !== null) return cached > 0;
   const row: unknown = await db.prepare(
     "SELECT name FROM sqlite_master WHERE type='table' AND name = ?",
   ).bind(name).first();
   const exists = isPlainObj(row) && row.name === name;
-  schemaProbeSet(db, key, exists ? 1 : 0);
+  schemaCacheSet(db, `table:${name}`, exists ? 1 : 0);
   return exists;
 }
-async function schemaCount(db: D1Database, kind: 'index' | 'table'):
-  Promise<number> {
-  const key = `count:${kind}`;
-  const cached = schemaProbeGet(db, key, 3_600_000);
+async function schemaObjectCount(
+  db: D1Database, type: 'index' | 'table',
+): Promise<number> {
+  const cached = schemaCacheGet(db, `count:${type}`);
   if (cached !== null) return cached;
   const n = await count(db,
     'SELECT COUNT(*) n FROM sqlite_master WHERE type = ? ' +
-    "AND name NOT LIKE 'sqlite_%'", kind);
-  schemaProbeSet(db, key, n);
+    "AND name NOT LIKE 'sqlite_%'", type);
+  schemaCacheSet(db, `count:${type}`, n);
   return n;
 }
 async function listRows(
@@ -635,16 +637,56 @@ async function countryCounts(db: D1Database, country: string, now: number): Prom
   // Liquidity KPIs count REAL listings only; demo/sample rows are
   // reported separately as listings_demo, never mixed into the
   // market numbers the owner reads.
-  const [users, listings, active, pending, demo, reportsOpen, questionsPending] =
+  // One conditional-aggregate scan of the country's listings
+  // instead of four separate COUNT(*) scans (each re-read every
+  // listing index entry of the country; this runs per country on
+  // the monitoring snapshot + admin overview/metrics paths).
+  const listingCounts = async (): Promise<{
+    listings: number; active: number; pending: number; demo: number;
+  }> => {
+    const row: unknown = await db.prepare(
+      'SELECT ' +
+      'COALESCE(SUM(CASE WHEN COALESCE(is_demo, 0) = 0 THEN 1 ELSE 0 END), 0) AS listings, ' +
+      "COALESCE(SUM(CASE WHEN COALESCE(is_demo, 0) = 0 AND status = 'active' THEN 1 ELSE 0 END), 0) AS active, " +
+      "COALESCE(SUM(CASE WHEN COALESCE(is_demo, 0) = 0 AND status = 'pending_review' THEN 1 ELSE 0 END), 0) AS pending, " +
+      'COALESCE(SUM(CASE WHEN is_demo = 1 THEN 1 ELSE 0 END), 0) AS demo ' +
+      'FROM listings WHERE country_code = ? AND deleted_at IS NULL',
+    ).bind(country).first();
+    const num = (v: unknown): number => {
+      const n = typeof v === 'bigint' ? Number(v) : v;
+      if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) {
+        throw new Error('count_malformed');
+      }
+      return n;
+    };
+    if (!isPlainObj(row)) throw new Error('count_malformed');
+    return {
+      listings: num(row.listings), active: num(row.active),
+      pending: num(row.pending), demo: num(row.demo),
+    };
+  };
+  const listingCountsSafe = async () => {
+    try { return await listingCounts(); } catch (err) {
+      // Pre-0020 D1 (no is_demo): demo reads 0, real counts still
+      // answer -- the old per-count shape had the same fallback.
+      if (!/no such column.*is_demo|has no column named.*is_demo/i
+        .test(String(err))) throw err;
+      const [listings, active, pending] = await Promise.all([
+        count(db, 'SELECT COUNT(*) n FROM listings WHERE country_code = ? AND deleted_at IS NULL', country),
+        count(db, "SELECT COUNT(*) n FROM listings WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL", country),
+        count(db, "SELECT COUNT(*) n FROM listings WHERE country_code = ? AND status = 'pending_review' AND deleted_at IS NULL", country),
+      ]);
+      return { listings, active, pending, demo: 0 };
+    }
+  };
+  const [users, lc, reportsOpen, questionsPending] =
     await Promise.all([
       count(db, 'SELECT COUNT(*) n FROM users WHERE country_code = ? AND deleted_at IS NULL', country),
-      count(db, 'SELECT COUNT(*) n FROM listings WHERE country_code = ? AND deleted_at IS NULL AND COALESCE(is_demo, 0) = 0', country),
-      count(db, "SELECT COUNT(*) n FROM listings WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL AND COALESCE(is_demo, 0) = 0", country),
-      count(db, "SELECT COUNT(*) n FROM listings WHERE country_code = ? AND status = 'pending_review' AND deleted_at IS NULL AND COALESCE(is_demo, 0) = 0", country),
-      count(db, 'SELECT COUNT(*) n FROM listings WHERE country_code = ? AND deleted_at IS NULL AND is_demo = 1', country).catch(() => 0),
+      listingCountsSafe(),
       count(db, "SELECT COUNT(*) n FROM reports WHERE country_code = ? AND status IN ('open','reviewing')", country),
       count(db, "SELECT COUNT(*) n FROM listing_questions WHERE country_code = ? AND moderation_state = 'pending'", country),
     ]);
+  const { listings, active, pending, demo } = lc;
   void now;
   return {
     country, users, listings, listings_active: active, listings_pending: pending,
@@ -679,8 +721,8 @@ async function overview(ctx: Ctx): Promise<Response> {
     count(ctx.db, "SELECT COALESCE(SUM(delta),0) n FROM coins_ledger WHERE country_code = ? AND reason = 'referral' AND delta > 0 AND created_at >= ?", ctx.country, now - 7 * DAY).catch(() => 0),
     count(ctx.db, "SELECT COALESCE(SUM(-delta),0) n FROM coins_ledger WHERE country_code = ? AND reason IN ('boost_spend','feature_spend') AND created_at >= ?", ctx.country, now - 7 * DAY).catch(() => 0),
     count(ctx.db, 'SELECT COALESCE(SUM(click_count),0) n FROM listings WHERE country_code = ? AND deleted_at IS NULL', ctx.country),
-    schemaCount(ctx.db, 'index'),
-    schemaCount(ctx.db, 'table'),
+    schemaObjectCount(ctx.db, 'index'),
+    schemaObjectCount(ctx.db, 'table'),
   ]);
   const { results: topCats } = await ctx.db.prepare(
     "SELECT category_id AS category, COUNT(*) AS count FROM listings WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL AND COALESCE(is_demo, 0) = 0 " +
@@ -4546,14 +4588,23 @@ export interface Phase5CronSummary {
 }
 
 async function flushCounters(db: D1Database, country: string, now: number): Promise<number> {
-  // Reconcile denormalized counters for listings touched in the last day,
-  // then mark pending counter_flush outbox rows processed.
+  // Reconcile denormalized counters for listings touched in the last
+  // day, then mark pending counter_flush outbox rows processed.
+  // Write-amplification guard: the 24h window re-selected the same
+  // listings on every hourly tick, and the unconditional UPDATE
+  // rewrote each one (plus bumped updated_at, making a counter
+  // reconcile look like a seller edit) up to 24 times per
+  // view/click day. Only rows whose stored counts actually differ
+  // are written now, and updated_at is left alone; the wide window
+  // stays so a missed tick still self-heals within a day.
   const res = await db.prepare(
     'UPDATE listings SET favorite_count = (SELECT COUNT(*) FROM favorites f WHERE f.listing_id = listings.id), ' +
-    "comment_count = (SELECT COUNT(*) FROM listing_comments c WHERE c.listing_id = listings.id AND c.status = 'visible' AND c.deleted_at IS NULL), " +
-    'updated_at = ? WHERE country_code = ? AND deleted_at IS NULL AND id IN ' +
-    '(SELECT listing_id FROM listing_counter_events WHERE country_code = ? AND created_at >= ?)',
-  ).bind(now, country, country, now - DAY).run();
+    "comment_count = (SELECT COUNT(*) FROM listing_comments c WHERE c.listing_id = listings.id AND c.status = 'visible' AND c.deleted_at IS NULL) " +
+    'WHERE country_code = ? AND deleted_at IS NULL AND id IN ' +
+    '(SELECT listing_id FROM listing_counter_events WHERE country_code = ? AND created_at >= ?) ' +
+    'AND (favorite_count <> (SELECT COUNT(*) FROM favorites f WHERE f.listing_id = listings.id) ' +
+    "OR comment_count <> (SELECT COUNT(*) FROM listing_comments c WHERE c.listing_id = listings.id AND c.status = 'visible' AND c.deleted_at IS NULL))",
+  ).bind(country, country, now - DAY).run();
   let flushed = changesOf(res);
   if (await tableExists(db, 'outbox')) {
     const out = await db.prepare(
@@ -4565,7 +4616,21 @@ async function flushCounters(db: D1Database, country: string, now: number): Prom
   return flushed;
 }
 
-export async function runPhase5Cron(env: Env, now: number = Date.now()): Promise<Phase5CronSummary> {
+export async function runPhase5Cron(
+  env: Env, now: number = Date.now(),
+  opts: { tier?: 'hourly' | 'daily' | 'full' } = {},
+): Promise<Phase5CronSummary> {
+  // Cadence tiers (usage audit 2027-01-02): expiry/boost-clear/
+  // referral-qualify/counter-flush are time-sensitive (hourly);
+  // clawback (180d window scan), coin expiry/warnings (day-scale
+  // deadlines) and the monitoring snapshot (9 aggregate counts +
+  // a snapshot row per country) are daily work that previously ran
+  // 25x/day because the daily cron repeated the hourly set.
+  // Default 'full' preserves manual cron-route behavior.
+  const tier = opts.tier === 'hourly' || opts.tier === 'daily'
+    ? opts.tier : 'full';
+  const hourlyWork = tier !== 'daily';
+  const dailyWork = tier !== 'hourly';
   if (typeof now !== 'number' || !Number.isSafeInteger(now) || now < 0) {
     throw new RangeError('cron_now_invalid');
   }
@@ -4583,7 +4648,7 @@ export async function runPhase5Cron(env: Env, now: number = Date.now()): Promise
     try { db = dbForCountry(env, country); } catch { db = undefined; }
     if (!db) { entry.errors.push('db_not_configured'); continue; }
     if (!dbSane(db)) { entry.errors.push('db_malformed'); continue; }
-    try {
+    if (hourlyWork) try {
       for (let i = 0; i < 20; i += 1) {
         const rowsRes = await db.prepare(
           'SELECT id, slug FROM listings WHERE country_code = ? ' +
@@ -4612,7 +4677,7 @@ export async function runPhase5Cron(env: Env, now: number = Date.now()): Promise
         if (changed === 0) break;
       }
     } catch { entry.errors.push('listings_expire_failed'); }
-    try {
+    if (hourlyWork) try {
       const res = await db.prepare(
         'UPDATE listings SET boosted_until = NULL, boost_rank = 0, ' +
         'showcase_until = NULL, boost_kind = NULL, ' +
@@ -4626,22 +4691,30 @@ export async function runPhase5Cron(env: Env, now: number = Date.now()): Promise
     } catch { entry.errors.push('legacy_boost_markers_clear_failed'); }
     try {
       const cfg = await loadCoinsConfig(db, country);
-      entry.referrals_qualified =
-        await qualifyReferrals(db, country, cfg, now);
-      const claw = await clawbackReferralCoins(db, country, cfg, now);
-      entry.referrals_clawed_back = claw.clawed_back;
-      entry.coins_clawed_back = claw.coins_clawed;
-      entry.clawbacks_reversed = claw.reversed;
-      const expiry = await expireReferralCoins(db, country, cfg, now);
-      entry.coins_expired = expiry.coins_expired;
-      entry.coin_warnings_sent = expiry.warnings_sent;
+      if (hourlyWork) {
+        entry.referrals_qualified =
+          await qualifyReferrals(db, country, cfg, now);
+      }
+      if (dailyWork) {
+        const claw = await clawbackReferralCoins(db, country, cfg, now);
+        entry.referrals_clawed_back = claw.clawed_back;
+        entry.coins_clawed_back = claw.coins_clawed;
+        entry.clawbacks_reversed = claw.reversed;
+        const expiry = await expireReferralCoins(db, country, cfg, now);
+        entry.coins_expired = expiry.coins_expired;
+        entry.coin_warnings_sent = expiry.warnings_sent;
+      }
     } catch { entry.errors.push('referral_coins_cron_failed'); }
-    try { entry.counters_flushed = await flushCounters(db, country, now); }
-    catch { entry.errors.push('counters_flush_failed'); }
-    try {
-      await monitoringSnapshot(db, country, now);
-      entry.monitoring_snapshot = true;
-    } catch { entry.errors.push('monitoring_failed'); }
+    if (hourlyWork) {
+      try { entry.counters_flushed = await flushCounters(db, country, now); }
+      catch { entry.errors.push('counters_flush_failed'); }
+    }
+    if (dailyWork) {
+      try {
+        await monitoringSnapshot(db, country, now);
+        entry.monitoring_snapshot = true;
+      } catch { entry.errors.push('monitoring_failed'); }
+    }
   }
   return summary;
 }
@@ -4847,7 +4920,7 @@ async function metrics(ctx: Ctx, env: Env): Promise<Response> {
   } catch { activeBuckets = 0; }
   let securityIndexes: Row | null = null;
   try {
-    const indexes = await schemaCount(ctx.db, 'index');
+    const indexes = await schemaObjectCount(ctx.db, 'index');
     securityIndexes = { source: 'd1_sqlite_master', indexes };
   } catch { securityIndexes = null; }
   const dl = [...METRICS.durations_ms].sort((a, b) => a - b);

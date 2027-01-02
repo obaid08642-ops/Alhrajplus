@@ -75,6 +75,12 @@ const STORAGE_KEY = "hp_country";
 const SOURCE_KEY = "hp_country_source";
 const MANUAL_KEY = "hp_country_manual";
 const AUTO_KEY = "hp_country_auto";
+// Auto-detection revalidation stamp (web parity): fresh successful
+// detect reused 6h; failed detect retries after 15min. Skips the
+// GPS/IP chain (and its /geo request) on most cold starts.
+const DETECT_KEY = "hp_cc_detect_at";
+const DETECT_OK_TTL_MS = 6 * 60 * 60 * 1000;
+const DETECT_FAIL_TTL_MS = 15 * 60 * 1000;
 const STICKY_SOURCES = new Set(["explicit", "profile"]);
 async function persistCountry(code, source) {
     await safeAwait(() => AsyncStorage.setItem(STORAGE_KEY, code), null);
@@ -216,6 +222,17 @@ export function CountryProvider(props) {
                     await persistCountry(normalizedStored, "stored");
                     return;
                 }
+                const detectRaw = await safeAwait(
+                    () => AsyncStorage.getItem(DETECT_KEY), null);
+                const [detectAtRaw, detectOkRaw] = String(detectRaw || "").split(":");
+                const detectAt = Number(detectAtRaw);
+                if (supportedCodes.includes(normalizedStored)
+                    && Number.isFinite(detectAt) && detectAt > 0
+                    && Date.now() - detectAt < (detectOkRaw === "1"
+                        ? DETECT_OK_TTL_MS : DETECT_FAIL_TTL_MS)) {
+                    safeSet(setCountryState, normalizedStored);
+                    return;
+                }
                 // Show the stored value immediately while revalidating;
                 // a changed detection replaces it below.
                 if (supportedCodes.includes(normalizedStored)) {
@@ -248,8 +265,15 @@ export function CountryProvider(props) {
                 } catch (_) {}
                 let profile = "";
                 if (!gps && !ip && !device) {
-                    const me = await safeAwait(() => api.get("/auth/me"), null);
-                    profile = pick(safeGet(safeGet(me, "data"), "country_code"));
+                    // Cached profile only: AuthContext already owns
+                    // the /auth/me restore; a second one here was a
+                    // duplicate cold-start request.
+                    const rawCached = await safeAwait(
+                        () => AsyncStorage.getItem("hp_cached_user"), null);
+                    try {
+                        profile = pick(safeGet(
+                            JSON.parse(rawCached || "null"), "country_code"));
+                    } catch (_) { profile = ""; }
                 }
                 const { country: cc, source: ccSource } = resolveCountryChoice({
                     manual: false, stored: pick(normalizedStored), gps, profile, ip, device,
@@ -265,6 +289,8 @@ export function CountryProvider(props) {
                         return (Number.isFinite(n) ? Math.min(1000000000, Math.max(0, Math.floor(n))) : 0) + 1;
                     });
                 }
+                await safeAwait(() => AsyncStorage.setItem(
+                    DETECT_KEY, `${Date.now()}:${gps || ip ? 1 : 0}`), null);
                 safeSet(setCountryState, cc);
                 await persistCountry(cc, ccSource);
             } catch (_) {

@@ -3,6 +3,7 @@ import { AUTH_ERROR_KEYS } from "./authErrors";
 import { applyBrowseCountry } from "./browseCountry";
 import { dialectize } from "@/i18n/dialect";
 import { createSemiStaticCache, isSemiStaticGet } from "./semiStaticCache";
+import { createPublicReadCache, isPublicReadGet } from "./publicReadCache";
 
 // Backend URL resolution order:
 //   1. Runtime override (window.__APP_CONFIG__.BACKEND_URL) — set by
@@ -256,7 +257,7 @@ export function planRetry(err, config, opts = {}) {
     } catch (_) { return null; }
 }
 
-const NO_THROTTLE_RETRY_RE = /(^|\/)(search\/(suggest|trending)|meta\/[^/?]+(\/[^/?]+)?|locations\/(children|get\/[^/?]+|path\/[^/?]+)|site\/banner|voice\/calls\/[^/]+\/signals|notifications|chat\/(conversations|messages)|auctions\/[^/]+\/bids)(\/|$|\?)/;
+const NO_THROTTLE_RETRY_RE = /(^|\/)(search\/(suggest|trending)|meta\/[^/?]+(\/[^/?]+)?|locations\/(children|get\/[^/?]+|path\/[^/?]+)|site\/banner|voice\/calls\/[^/]+\/signals|notifications|chat\/(conversations|messages|presence)|auctions\/([^/]+\/bids|active)|listings(\/(trending|stories|recent|recommended))?|discovery\/listings|deals\/today)(\/|$|\?)/;
 function isNoRetryOnThrottle(config) {
     try {
         return typeof config?.url === "string"
@@ -623,9 +624,35 @@ function browsingCountryCode() {
             ? raw.trim().toUpperCase() : "";
     } catch (_) { return ""; }
 }
+// Public-read dedupe + 30s TTL (publicReadCache.js): home/search
+// rails and existence probes shared across mounts/revisits.
+const publicReadCache = createPublicReadCache({
+    fetchFresh: (url, cfg) => rawApiGet(url, cfg),
+});
 api.get = (url, config) => (isSemiStaticGet(url, config)
     ? semiStaticCache.get(url, config, browsingCountryCode(), preferredLanguage())
-    : rawApiGet(url, config));
+    : isPublicReadGet(url, config)
+        ? publicReadCache.get(url, config, browsingCountryCode(),
+            preferredLanguage(), sessionGeneration)
+        : rawApiGet(url, config));
+// A successful content mutation (post/edit/favorite/bid/login...)
+// clears the public-read TTL so the user's own change is visible
+// immediately; telemetry/presence/view beacons must not clear it
+// (they fire constantly and change no public payload).
+const CACHE_KEEP_MUTATION_RE = /(^|\/)(analytics\/events|chat\/presence|search\/(log|event|empty)|users\/me\/search-event)(\/|$|\?)|\/(view|click|open|receipts)(\?|$)/;
+for (const method of ["post", "put", "patch", "delete"]) {
+    const raw = api[method].bind(api);
+    api[method] = async (url, ...rest) => {
+        const res = await raw(url, ...rest);
+        try {
+            if (typeof url !== "string" || !CACHE_KEEP_MUTATION_RE.test(url)) {
+                publicReadCache.clear();
+            }
+        } catch (_) { /* cache hygiene never fails a mutation */ }
+        return res;
+    };
+}
+export const clearPublicReadCache = () => publicReadCache.clear();
 // Admin theme/banner saves and logout hygiene: drop every cached
 // semi-static copy so the next read is network-fresh.
 export const clearSemiStaticCache = () => semiStaticCache.clear();

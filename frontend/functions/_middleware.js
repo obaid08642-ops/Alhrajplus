@@ -663,6 +663,22 @@ async function profileExists(pathname) {
     : m[1] === "seller"
       ? `/api/sellers/${m[2]}`
       : `/api/employers/${m[2]}`;
+  // Usage audit 2027-01-02: cache the existence verdict at the edge
+  // (Cache API, this PoP). Every crawler/share hit on a seller/store
+  // URL otherwise costs a second Worker invocation + D1 read on top
+  // of this Pages invocation. Only definitive verdicts are stored:
+  // exists 300s, definitive 404 60s (a just-created store heals
+  // within a minute); 5xx/network/timeout fail open and are never
+  // cached. Key is the exact API path, so countries never cross.
+  const cacheKey = new Request(new URL(apiPath, API_ORIGIN).toString());
+  const edgeCache = typeof caches !== "undefined" && caches.default
+    ? caches.default : null;
+  if (edgeCache) {
+    try {
+      const hit = await edgeCache.match(cacheKey);
+      if (hit) return hit.headers.get("x-profile-exists") === "1";
+    } catch (_) { /* cache down: fall through to the API check */ }
+  }
   try {
     const res = await fetch(new URL(apiPath, API_ORIGIN), {
       method: "GET",
@@ -672,7 +688,18 @@ async function profileExists(pathname) {
         ? AbortSignal.timeout(2500)
         : undefined,
     });
-    return res.status !== 404;
+    const exists = res.status !== 404;
+    if (edgeCache && (res.status === 200 || res.status === 404)) {
+      try {
+        await edgeCache.put(cacheKey, new Response(null, {
+          headers: {
+            "cache-control": `public, max-age=${exists ? 300 : 60}`,
+            "x-profile-exists": exists ? "1" : "0",
+          },
+        }));
+      } catch (_) { /* best-effort: verdict already decided */ }
+    }
+    return exists;
   } catch (_) {
     return true;
   }
@@ -839,6 +866,48 @@ async function fetchSeoSettings(country) {
 
 export { shellCsp, applySeoSettings };
 
+// Usage audit 2027-01-02: proven-public discovery documents may be
+// stored by the edge cache in front of api.shaary.net (the Worker
+// already labels them public/s-maxage=3600 and country-independent:
+// bare robots/sitemap index are forcePublic, .well-known/auth.md/
+// openapi are static metadata, /sitemaps/* and /{cc}/robots|sitemap
+// carry the country in the path). Live check 2027-01-02: robots.txt
+// was a cache HIT but sitemap.xml was DYNAMIC despite s-maxage --
+// XML/text is not cache-eligible by default, cacheEverything makes
+// it eligible while still respecting the origin Cache-Control.
+// Deliberately NOT eligible: llms/feed (bare forms are IP-country
+// resolved and labelled private -- shared-caching them could cross
+// countries), /api/* (mixed private/public), page sections (merged
+// shell must stay fresh), and anything credentialed.
+const EDGE_CACHE_EXACT = new Set([
+  "/robots.txt", "/sitemap.xml", "/auth.md", "/openapi.json",
+]);
+function edgeCacheableDoc(pathname, request) {
+  if (request.method !== "GET" && request.method !== "HEAD") return false;
+  if (request.headers.get("cookie") ||
+      request.headers.get("authorization")) return false;
+  if (EDGE_CACHE_EXACT.has(pathname)) return true;
+  if (pathname.startsWith("/.well-known/") ||
+      pathname.startsWith("/sitemaps/")) return true;
+  const parts = pathname.split("/").filter(Boolean);
+  return parts.length >= 2 && COUNTRIES.has(parts[0]) &&
+    (parts[1] === "robots.txt" || parts[1] === "sitemap.xml" ||
+     parts[1] === "sitemaps");
+}
+
+// Vulnerability-scanner paths (usage audit 2027-01-02): these never
+// match an SPA route or a public asset in this app, yet each one
+// previously cost a full shell fetch + head rewrite to answer 404.
+// Answer cheaply and label it public-cacheable so a zone cache rule
+// (owner step, docs/CF-FREE-TIER-USAGE-2027-01-02.md) can absorb
+// repeat scans before they reach the Function at all. Extensions
+// that could be real future public assets (.js/.css/.png/...) are
+// deliberately not listed: those still fall through to the shell
+// classification so a new static file can never be masked.
+const SCAN_PATH = /^(?:\/(?:wp-admin|wp-login\.php|wp-content|wp-includes|xmlrpc\.php|\.env(?:\.[a-z0-9]+)?|\.git|\.aws|phpmyadmin|adminer)(?:\/.*)?|.*\.(?:php|asp|aspx|jsp|env|sql|bak|old|swp))$/i;
+
+export { edgeCacheableDoc, SCAN_PATH };
+
 export async function onRequest(context) {
   const url = new URL(context.request.url);
   // Static security.txt (see proxyPath): serve the deployed asset
@@ -884,6 +953,9 @@ export async function onRequest(context) {
       headers,
       redirect: "manual",
     };
+    if (edgeCacheableDoc(url.pathname, context.request)) {
+      init.cf = { cacheEverything: true };
+    }
     if (context.request.method !== "GET" && context.request.method !== "HEAD") {
       init.body = context.request.body;
     }
@@ -979,6 +1051,16 @@ export async function onRequest(context) {
 
   if (context.request.method !== "GET" && context.request.method !== "HEAD") {
     return context.next();
+  }
+
+  if (SCAN_PATH.test(url.pathname)) {
+    const scanHeaders = await applySecurityHeaders(new Headers(), null);
+    scanHeaders.set("content-type", "text/plain; charset=utf-8");
+    scanHeaders.set("cache-control", "public, max-age=3600");
+    scanHeaders.set("x-robots-tag", "noindex, follow");
+    return new Response(
+      context.request.method === "HEAD" ? null : "not found\n",
+      { status: 404, headers: scanHeaders });
   }
 
   let meta = seoMetaFor(url.pathname);

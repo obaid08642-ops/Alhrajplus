@@ -763,21 +763,32 @@ async function isMuted(db: D1Database, userId: string, kind: string, params: Row
     const v = cleanId(params[key], 200);
     if (v) targets.push([scope, v]);
   }
-  for (const [scope, target] of targets) {
-    const row: unknown = await db.prepare('SELECT 1 AS x FROM notification_mutes WHERE user_id = ? AND scope = ? AND target_id = ?')
-      .bind(userId, scope, target).first<Row>();
-    if (isPlainObject(row) && row.x === 1) return true;
-  }
-  return false;
+  // One probe for all scopes instead of up to 13 sequential
+  // round-trips per notification (chat push paid 4).
+  const unique = [...new Map(targets.map(
+    ([scope, target]) => [`${scope}\0${target}`, [scope, target]] as const,
+  )).values()];
+  const pairs = unique.map(() => '(scope = ? AND target_id = ?)').join(' OR ');
+  const row: unknown = await db.prepare(
+    `SELECT 1 AS x FROM notification_mutes WHERE user_id = ? AND (${pairs}) LIMIT 1`,
+  ).bind(userId, ...unique.flat()).first<Row>();
+  return isPlainObject(row) && row.x === 1;
 }
 async function capExceeded(db: D1Database, userId: string, now: number): Promise<boolean> {
   const marks = CAPPED_CATEGORIES.map(() => '?').join(',');
-  const day: unknown = await db.prepare(`SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND category IN (${marks}) AND created_at >= ?`)
-    .bind(userId, ...CAPPED_CATEGORIES, now - DAY).first<{ n: number }>();
-  if (countLimit(day) >= CAP_PER_DAY) return true;
-  const week: unknown = await db.prepare(`SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND category IN (${marks}) AND created_at >= ?`)
-    .bind(userId, ...CAPPED_CATEGORIES, now - 7 * DAY).first<{ n: number }>();
-  return countLimit(week) >= CAP_PER_WEEK;
+  // One week-window scan with a conditional day count instead of
+  // scanning the day subset and then the whole week again.
+  const row: unknown = await db.prepare(
+    `SELECT COUNT(*) AS week_n, ` +
+    `COALESCE(SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END), 0) AS day_n ` +
+    `FROM notifications WHERE user_id = ? AND category IN (${marks}) AND created_at >= ?`,
+  ).bind(now - DAY, userId, ...CAPPED_CATEGORIES, now - 7 * DAY)
+    .first<{ week_n: number; day_n: number }>();
+  if (!isPlainObject(row)) return true; // garbage count: fail closed
+  const dayN = countLimit({ n: row.day_n });
+  const weekN = countLimit({ n: row.week_n });
+  if (!Number.isFinite(dayN) || !Number.isFinite(weekN)) return true;
+  return dayN >= CAP_PER_DAY || weekN >= CAP_PER_WEEK;
 }
 async function recordDelivery(db: D1Database, nId: string | null, userId: string, country: string, channel: string, status: string, provider = '', error = ''): Promise<void> {
   try {
@@ -1895,7 +1906,7 @@ export async function enqueueBroadcastJob(
   const w = segmentWhere(opts.segment, country);
   if ('error' in w) return w;
   const now = Date.now();
-  await db.prepare(
+  const inserted: unknown = await db.prepare(
     'INSERT OR IGNORE INTO notification_broadcast_jobs (id, country_code, dedupe_prefix, kind, template_key, category, title, body, segment_json, schedule_id, status, audience_cap, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
   ).bind(crypto.randomUUID(), country, dedupePrefix, kind,
     templateKey, category, title, body,
@@ -1903,9 +1914,14 @@ export async function enqueueBroadcastJob(
     BROADCAST_MAX_AUDIENCE, createdBy, now, now).run();
   const job: unknown = await db.prepare('SELECT * FROM notification_broadcast_jobs WHERE dedupe_prefix = ? AND country_code = ?')
     .bind(dedupePrefix, country).first<Row>();
+  // `inserted` lets cron callers wake the queue only for a genuinely
+  // new job: the hourly digest re-enqueue used to send 7 queue
+  // wake-ups/hour (168/day) for jobs that already existed, each
+  // costing a consumer invocation + a broadcast-jobs probe.
   return isPlainObject(job) && job.dedupe_prefix === dedupePrefix &&
     job.country_code === country && cleanId(job.id) !== null
-    ? job : { error: errorJson(500, 'broadcast_enqueue_failed', 'broadcast_enqueue_failed') };
+    ? { ...job, inserted: changesOf(inserted) > 0 }
+    : { error: errorJson(500, 'broadcast_enqueue_failed', 'broadcast_enqueue_failed') };
 }
 function jobView(job: Row): Row {
   return {
@@ -2130,7 +2146,7 @@ export async function runDailyDigest(
   };
 }
 export async function runPhase6Cron(
-  env: Env, now = Date.now(), opts: { digest?: boolean } = {},
+  env: Env, now = Date.now(), opts: { digest?: boolean | 'window' | 'force' } = {},
 ): Promise<void> {
   try {
     const db: unknown = env?.DB;
@@ -2191,18 +2207,29 @@ export async function runPhase6Cron(
     // minute throttle (based on a missing-index claim) only delayed
     // quiet-hours pushes for no read saving.
     try { await flushDeferredPushes(env, db, now); } catch { /* contained */ }
-    // Daily digest: enqueue once per country per local day (job dedupe
-    // makes hourly re-runs a single lookup); minute cron drains chunks.
+    // Daily digest: enqueue once per country per local day; minute
+    // cron drains chunks. 'window' (hourly tick) enqueues only in
+    // the first local hour -- exactly when the old hourly re-enqueue
+    // first created the day's job, so digest timing is unchanged --
+    // instead of 7 INSERT+SELECT probes every hour (336 statements
+    // + 168 queue wake-ups/day for 7 real jobs). 'force' (daily
+    // tick / manual) is the fallback if that hour's tick was missed;
+    // job dedupe makes it a no-op when the job already exists, and
+    // the queue wake fires only for a genuinely inserted job (the
+    // minute cron remains the drain fallback either way).
     if (opts.digest !== false) {
       for (const cc of ['SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'EG']) {
+        if (opts.digest === 'window' && localHour(cc, now) !== 0) continue;
         const cdb = safeDbForCountry(env, cc);
         if (!cdb) continue;
         try {
-          await enqueueBroadcastJob(cdb, cc, {
+          const job = await enqueueBroadcastJob(cdb, cc, {
             title: '', body: '', category: 'digest', segment: {}, kind: 'digest',
             dedupePrefix: `digest:${cc}:${localDayKey(cc, now)}`,
           });
-          await enqueueJobWake(env, 'broadcast_drain', cc);
+          if (!('error' in job) && job.inserted === true) {
+            await enqueueJobWake(env, 'broadcast_drain', cc);
+          }
         } catch { /* tables pending */ }
       }
     }

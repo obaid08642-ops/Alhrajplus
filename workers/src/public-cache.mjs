@@ -594,8 +594,12 @@ const SEMI_STATIC = Object.freeze([
   // writes/day. The router additionally keeps locations/children
   // parent_id/cursor/q variants memory-only (see index.ts).
   [/^\/api\/meta\/countries$/, 21600, 86400, true, true, [], 'ignore'],
+  // category=<root slug> scopes the tree + option read server-side;
+  // it MUST be in the key or a scoped body would serve as the full
+  // tree (and vice versa). Unknown slugs 400, so KV variants stay
+  // bounded by real roots x country x lang.
   [/^\/api\/meta\/categories$/, 21600, 86400, false, true,
-    ['parent_id', 'view'], 'categories'],
+    ['parent_id', 'view', 'category'], 'categories'],
   [/^\/api\/locations\/children$/, 21600, 86400, false, true,
     ['parent_id', 'limit', 'level', 'q', 'cursor'], 'children'],
   [/^\/api\/locations\/(get|path)\/[^/]+$/, 21600, 86400, false, false,

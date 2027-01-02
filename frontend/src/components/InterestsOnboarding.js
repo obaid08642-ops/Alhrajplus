@@ -8,7 +8,7 @@ import { getAnalyticsConsent } from "@/lib/analytics";
 import {
     INTERESTS_MAX, cleanInterestSlugs, readGuestInterests,
     writeGuestInterests, markInterestsPickerDone,
-    shouldShowInterestsPicker,
+    shouldShowInterestsPicker, interestsPickerDone,
 } from "@/lib/interests";
 
 // Onboarding interest picker: shown once (dismissible, never blocks
@@ -47,7 +47,7 @@ export default function InterestsOnboarding() {
     useEffect(() => {
         if (!cc || loading) return undefined;
         let cancelled = false;
-        if (user) {
+        if (user && !interestsPickerDone(storage, cc)) {
             api.get("/users/me/interests")
                 .then(({ data }) => {
                     if (!cancelled) {
@@ -60,7 +60,7 @@ export default function InterestsOnboarding() {
             setAccountSlugs(null);
         }
         return () => { cancelled = true; };
-    }, [cc, user, loading]);
+    }, [cc, user, loading, storage]);
 
     useEffect(() => {
         if (!open || categories.length) return undefined;
