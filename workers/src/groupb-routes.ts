@@ -1966,6 +1966,15 @@ async function reserveRequestRoute(
   if (await blockedBetween(actor.db, actor.user.id, row.seller_id, country)) {
     return errorJson(403, 'interaction_blocked', 'interaction_blocked');
   }
+  // The buyer's own stale open row on this listing must not block
+  // a fresh request forever: uq_reservation_open has no expiry, so
+  // expire it first (same condition the mine/respond paths use).
+  // Live rows still conflict below / at the unique index.
+  await actor.db.prepare(
+    "UPDATE listing_reservations SET status = 'expired', updated_at = ? " +
+    'WHERE listing_id = ? AND country_code = ? AND buyer_id = ? ' +
+    "AND status IN ('requested', 'reserved') AND expires_at <= ?",
+  ).bind(now, id, country, actor.user.id, now).run();
   const held: unknown = await actor.db.prepare(
     'SELECT 1 AS x FROM listing_reservations WHERE listing_id = ? ' +
     "AND country_code = ? AND status = 'reserved' AND expires_at > ?",
