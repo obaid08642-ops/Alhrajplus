@@ -211,10 +211,12 @@ export async function loadSynonymMap(db, country, options = {}) {
   const hit = perDb?.get(cacheKey);
   // Return a copy: the cached map is shared across requests, and a
   // caller mutating its result must not poison later searches.
-  // Empty-table results cache for 60s only (below): long enough to
-  // stop a D1 probe on every search while unseeded, short enough
-  // that a fresh seed is visible within a minute.
-  const hitTtlMs = hit?.empty ? 60 * 1000 : 5 * 60 * 1000;
+  // Empty-table results cache for 60s only: long enough to stop a
+  // D1 probe on every search while unseeded, short enough that a
+  // fresh seed is visible within a minute. Non-empty: 30min (was
+  // 5; one load scans ~930 synonym rows, D1 analytics 2027-01-02;
+  // synonyms change by seed/admin edit, not per minute).
+  const hitTtlMs = hit?.empty ? 60 * 1000 : 30 * 60 * 1000;
   if (hit && Date.now() - hit.atMs < hitTtlMs) {
     return mergeSynonymMaps(hit.map);
   }

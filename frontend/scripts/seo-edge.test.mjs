@@ -247,6 +247,54 @@ test("Worker-proxied routes untouched by SEO rewrite", async () => {
   assert.equal(proxyPath("/seller/abc"), null);
 });
 
+test("security.txt served from static asset, other .well-known proxied", async () => {
+  // Post-756 live defect: "/.well-known/" proxied security.txt to
+  // api.shaary.net (JSON 404) despite the file being deployed and
+  // _routes.json excluding it (ignored in advanced-mode _worker.js).
+  const txt = readFileSync(
+    join(here, "..", "public", ".well-known", "security.txt"), "utf8");
+  for (const method of ["GET", "HEAD"]) {
+    proxiedTo = null;
+    const res = await onRequest({
+      request: new Request(
+        "https://www.shaary.net/.well-known/security.txt", { method }),
+      next: async () => new Response(txt, {
+        status: 200,
+        headers: { "content-type": "text/plain" },
+      }),
+    });
+    assert.equal(res.status, 200, method);
+    assert.equal(proxiedTo, null, `${method} must not proxy to the Worker`);
+    assert.equal(res.headers.get("content-type"),
+      "text/plain; charset=utf-8", method);
+    assert.equal(res.headers.get("cache-control"),
+      "public, max-age=86400, stale-while-revalidate=604800", method);
+    assert.equal(res.headers.get("x-content-type-options"), "nosniff", method);
+    const body = await res.text();
+    if (method === "GET") {
+      assert.ok(body.includes("Contact: https://www.shaary.net/contact"));
+      assert.ok(body.includes(
+        "Canonical: https://www.shaary.net/.well-known/security.txt"));
+    } else {
+      assert.equal(body, "");
+    }
+  }
+  // Exact-path exemption only: Worker-owned .well-known documents
+  // (app-link association files, discovery metadata) keep proxying,
+  // as do near-miss variants of the security.txt path itself.
+  assert.equal(proxyPath("/.well-known/security.txt"), null);
+  for (const p of ["/.well-known/apple-app-site-association",
+                   "/.well-known/assetlinks.json",
+                   "/.well-known/oauth-authorization-server",
+                   "/.well-known/ai-catalog.json",
+                   "/.well-known/security.txt/",
+                   "/.well-known/security.txt.bak"]) {
+    assert.equal(proxyPath(p), p, p);
+    const { proxiedTo: to } = await get(p);
+    assert.equal(to, `https://api.shaary.net${p}`, p);
+  }
+});
+
 test("cache-safety + security headers preserved, etag dropped", async () => {
   const { res } = await get("/sa");
   assert.equal(res.headers.get("cache-control"),

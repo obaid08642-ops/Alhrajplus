@@ -7093,6 +7093,18 @@ async function metaCountries(env: Env): Promise<Response> {
 // options remain, so the form never loses its lists.
 type DbOptionMap = Map<string, Array<Record<string, unknown>>>;
 
+// Raw taxonomy option rows per country, cached in-isolate for the
+// taxonomy fresh window (6h, same as the semi-static edge tier):
+// one origin render scans ~4,494 rows (D1 analytics 2027-01-02,
+// 26 renders = 116,856 rows in 3h across country/lang variants),
+// and every lang variant of the same country re-scanned the same
+// rows. Lang is applied after the cache, so variants share one
+// scan per isolate per country. Admin taxonomy edits surface
+// within the same 6h bound the edge tier already imposes.
+const optionRowsCache = new WeakMap<object,
+  Map<string, { at: number; rows: Record<string, unknown>[] }>>();
+const OPTION_ROWS_TTL_MS = 6 * 3600_000;
+
 async function loadDbOptionMap(
   db: ReturnType<typeof dbForCountry>, country: string, lang: string,
   rootSlug: string | null = null,
@@ -7110,9 +7122,20 @@ async function loadDbOptionMap(
     // '/' is the byte after '.', so [slug+'.', slug+'/') is exactly
     // the `slug.` prefix. rootSlug is a validated category slug
     // from the country's own categories rows, never raw input.
+    // In-isolate cache (post-756 quota audit) is keyed by scope:
+    // a scoped row set must never answer an unscoped request; an
+    // unscoped set is a superset and may answer a scoped one.
     const scoped = rootSlug !== null
       && /^[a-z0-9_-]{1,64}$/.test(rootSlug);
-    const { results } = await db.prepare(
+    const cacheKey = scoped ? `${country}|${rootSlug}` : `${country}|*`;
+    const perDbCache = optionRowsCache.get(db as object);
+    const hit = perDbCache?.get(cacheKey)
+      ?? (scoped ? perDbCache?.get(`${country}|*`) : undefined);
+    let results: Record<string, unknown>[];
+    if (hit && Date.now() - hit.at < OPTION_ROWS_TTL_MS) {
+      results = hit.rows;
+    } else {
+    const res = await db.prepare(
       'SELECT country_code, set_key, subcategory_key, parent_value, ' +
       'value_key, label_ar, label_en, labels_json, sort_order, ' +
       'is_active FROM taxonomy_options ' +
@@ -7123,6 +7146,15 @@ async function loadDbOptionMap(
     ).bind(country,
       ...(scoped ? [`${rootSlug}.`, `${rootSlug}/`] : []))
       .all<Record<string, unknown>>();
+    results = Array.isArray(res.results) ? res.results : [];
+    // Cache only non-empty: an unseeded table may be seeded a
+    // moment later and must not hide options for 6h.
+    if (results.length) {
+      let perDb = optionRowsCache.get(db as object);
+      if (!perDb) { perDb = new Map(); optionRowsCache.set(db as object, perDb); }
+      perDb.set(cacheKey, { at: Date.now(), rows: results });
+    }
+    }
     const bySet = new Map<string, Record<string, unknown>[]>();
     for (const row of Array.isArray(results) ? results : []) {
       const setKey = typeof row.set_key === 'string' ? row.set_key : '';
