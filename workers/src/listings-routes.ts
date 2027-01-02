@@ -114,6 +114,11 @@ import {
 } from './auction-terms.mjs';
 import { regulatedGateDecision } from './regulated-gate.mjs';
 import {
+  applyCatalogOverrides, moderationNeedsReview, readPausedCountries,
+  readSiteControl, readWriteGateControls,
+} from './site-controls.mjs';
+import { computeTrust } from './trust-truth.ts';
+import {
   auctionView, sweepAuction, type AuctionRow,
 } from './chat-engine.ts';
 import {
@@ -2689,6 +2694,8 @@ interface TaxonomyCheck {
   error: Response | null;
   regionId: string | null;
   districtId: string | null;
+  categorySlug: string | null;
+  parentSlug: string | null;
 }
 
 /** Category + city (+ optional district) must be active rows of THIS
@@ -2709,13 +2716,15 @@ async function validateCategoryCity(
     error: errorJson(400, code, code, { country }),
     regionId: null,
     districtId: null,
+    categorySlug: null,
+    parentSlug: null,
   });
   const category = await db
     .prepare(
-      'SELECT id FROM categories WHERE id = ? AND country_code = ? AND is_active = 1',
+      'SELECT id, slug, parent_id FROM categories WHERE id = ? AND country_code = ? AND is_active = 1',
     )
     .bind(categoryId, country)
-    .first<{ id: string }>();
+    .first<{ id: string; slug: string; parent_id: string | null }>();
   if (!category || category.id !== categoryId) return fail('category_not_in_country');
   const city = await db
     .prepare(
@@ -2742,7 +2751,46 @@ async function validateCategoryCity(
       .first<{ id: string }>();
     if (!district || district.id !== districtId) return fail('district_not_in_city');
   }
-  return { error: null, regionId, districtId };
+  let parentSlug: string | null = null;
+  if (category.parent_id) {
+    const parent = await db.prepare(
+      'SELECT slug FROM categories WHERE id = ? AND country_code = ?',
+    ).bind(category.parent_id, country).first<{ slug: string }>()
+      .catch(() => null);
+    parentSlug = typeof parent?.slug === 'string' ? parent.slug : null;
+  }
+  return {
+    error: null, regionId, districtId,
+    categorySlug: typeof category.slug === 'string' ? category.slug : null,
+    parentSlug,
+  };
+}
+
+/** Site-controls write gate (post-765 audit): a paused country
+ *  accepts no new listing writes and an admin-disabled category
+ *  refuses posting — both controls were stored but never read.
+ *  One bounded admin_controls query; storage failure fails open
+ *  (legacy law). Drafts are exempt at the call sites. */
+async function siteControlWriteGate(
+  db: D1Database, country: string,
+  slugs: Array<string | null>,
+  opts: { checkCatalog: boolean },
+): Promise<Response | null> {
+  const { catalog, paused } = await readWriteGateControls(db, country);
+  if (paused.has(country)) {
+    return errorJson(403, 'country_paused', 'country_paused', { country });
+  }
+  if (opts.checkCatalog && catalog) {
+    const disabled = new Set(
+      Array.isArray(catalog.disabled)
+        ? catalog.disabled.filter((k): k is string => typeof k === 'string')
+        : []);
+    if (slugs.some((slug) => slug !== null && disabled.has(slug))) {
+      return errorJson(422, 'category_disabled', 'category_disabled',
+        { country });
+    }
+  }
+  return null;
 }
 
 
@@ -4567,6 +4615,78 @@ export async function maybeAutoApprove(
       aiScore: input.ai?.score,
     });
     if (!decision.approve) return false;
+    // Site-controls moderation hold: require_review_new_sellers was
+    // stored by the panel and read by nobody, so auto-approve waved
+    // brand-new sellers straight through. Only paid for (one control
+    // row + seller signals) when the toggle is actually on; a held
+    // listing simply stays pending_review for a human.
+    const moderation = await readSiteControl(db, input.country, 'moderation');
+    if (moderation?.require_review_new_sellers === true) {
+      const seller = await db.prepare(
+        'SELECT created_at, phone_verified_at, phone_proof_method, ' +
+        'email_verified_at FROM users WHERE id = ? AND country_code = ?',
+      ).bind(input.sellerId, input.country).first<{
+        created_at: number; phone_verified_at: number | null;
+        phone_proof_method: string | null;
+        email_verified_at: number | null }>().catch(() => null);
+      const count = async (sql: string): Promise<number> => {
+        const row = await db.prepare(sql)
+          .bind(input.sellerId, input.country)
+          .first<{ n: number }>().catch(() => null);
+        return typeof row?.n === 'number' && Number.isFinite(row.n)
+          ? row.n : 0;
+      };
+      const [approved, deals, active, reports, ratingRow] =
+        await Promise.all([
+          count('SELECT COUNT(*) n FROM listings WHERE seller_id = ? ' +
+            'AND country_code = ? AND published_at IS NOT NULL ' +
+            'AND deleted_at IS NULL'),
+          count("SELECT COUNT(*) n FROM deal_confirmations " +
+            "WHERE seller_id = ? AND country_code = ? AND status = 'confirmed'"),
+          count("SELECT COUNT(*) n FROM listings WHERE seller_id = ? " +
+            "AND country_code = ? AND status = 'active'"),
+          count("SELECT COUNT(*) n FROM reports WHERE target_id = ? " +
+            "AND country_code = ? AND target_type = 'user' " +
+            "AND status IN ('open','reviewing')"),
+          db.prepare(
+            'SELECT COALESCE(AVG(stars),0) AS avg, COUNT(*) AS n ' +
+            'FROM deal_ratings WHERE subject_id = ? AND country_code = ? ' +
+            "AND status = 'revealed'",
+          ).bind(input.sellerId, input.country)
+            .first<{ avg: number; n: number }>().catch(() => null),
+        ]);
+      const phoneProven = typeof seller?.phone_verified_at === 'number'
+        && (seller.phone_proof_method === 'telegram_contact'
+          || seller.phone_proof_method === 'sms_otp');
+      const ageDays = typeof seller?.created_at === 'number'
+        ? Math.max(0, Math.floor((Date.now() - seller.created_at) / 86_400_000))
+        : 0;
+      const trust = computeTrust({
+        accountAgeDays: ageDays,
+        emailVerified: typeof seller?.email_verified_at === 'number',
+        phoneProven,
+        phoneVerifiedAt: typeof seller?.phone_verified_at === 'number'
+          ? seller.phone_verified_at : null,
+        identityVerified: false,
+        identityExpiresAt: null,
+        licenceVerified: false,
+        licenceExpiresAt: null,
+        confirmedDeals: deals,
+        dealRatingAvg: ratingRow && ratingRow.n > 0 ? ratingRow.avg : null,
+        dealRatingCount: ratingRow?.n ?? 0,
+        activeListings: active,
+        vouchesReceived: 0,
+        openReports: reports,
+      });
+      if (moderationNeedsReview(moderation, {
+        created_at: seller?.created_at,
+        // The listing being decided is not yet approved, so the
+        // published count is exactly the prior-approved signal.
+        approved_listings_count: approved,
+        phone_verified: phoneProven,
+        trust_score: trust.score,
+      }, Date.now())) return false;
+    }
     // S30: auto-approve never activates a regulated-category
     // listing the gate blocks (legacy rows included).
     const gateRow = await db.prepare(
@@ -5212,6 +5332,13 @@ async function createListing(request: Request, env: Env): Promise<Response> {
     value.district_id ?? null,
   );
   if (taxonomy.error) return taxonomy.error;
+  if (!value.draft) {
+    const controlGate = await siteControlWriteGate(
+      actor.db, country,
+      [taxonomy.categorySlug, taxonomy.parentSlug],
+      { checkCatalog: true });
+    if (controlGate) return controlGate;
+  }
   if (value.client_id) {
     const existing = await actor.db
       .prepare('SELECT id FROM listings WHERE seller_id = ? AND client_id = ? AND country_code = ? AND deleted_at IS NULL')
@@ -5512,6 +5639,7 @@ async function editListing(
       ? null
       : (existing.district_id ?? null);
   let regionId = existing.region_id ?? null;
+  let editSlugs: Array<string | null> = [null, null];
   if (value.category_id !== undefined || value.city_id !== undefined ||
       value.district_id !== undefined) {
     const taxonomy = await validateCategoryCity(
@@ -5519,6 +5647,7 @@ async function editListing(
     );
     if (taxonomy.error) return taxonomy.error;
     regionId = taxonomy.regionId;
+    editSlugs = [taxonomy.categorySlug, taxonomy.parentSlug];
   }
   const priceType = value.price_type ?? existing.price_type;
   let priceMinor = value.price_minor !== undefined ? value.price_minor : existing.price_minor;
@@ -5584,6 +5713,12 @@ async function editListing(
   if (typeof statusRaw !== 'string' || statusRaw.length > 32) return internalError();
   const statusBeforeRisk = statusRaw;
   if (statusBeforeRisk !== 'draft') {
+    // Paused country binds edits like creates; moving INTO a
+    // disabled category is refused, staying in one is not trapped.
+    const controlGate = await siteControlWriteGate(
+      actor.db, existing.country_code, editSlugs,
+      { checkCatalog: categoryId !== existing.category_id });
+    if (controlGate) return controlGate;
     const gateError = await regulatedGateError(
       env, actor.db, existing.country_code, categoryId,
       identifiers.attrs);
@@ -6131,6 +6266,29 @@ async function ownerAction(
       env, actor.db, existing.country_code, existing.category_id,
       parseAttrsJson(existing.attrs_json));
     if (gateError) return gateError;
+    // Site controls: a paused country accepts no publish/renew
+    // writes (pause/mark-sold above stay allowed); a draft's first
+    // publish into a disabled category is refused like create,
+    // while an already-posted listing is never trapped by a later
+    // disable. Draft publish must not bypass the create gate.
+    if (['publish', 'republish', 'resume', 'renew'].includes(action)) {
+      let slugs: Array<string | null> = [null, null];
+      if (existing.status === 'draft') {
+        const cat = await actor.db.prepare(
+          'SELECT c.slug AS slug, p.slug AS parent_slug FROM categories c ' +
+          'LEFT JOIN categories p ON p.id = c.parent_id ' +
+          'AND p.country_code = c.country_code ' +
+          'WHERE c.id = ? AND c.country_code = ?',
+        ).bind(existing.category_id, existing.country_code)
+          .first<{ slug: string; parent_slug: string | null }>()
+          .catch(() => null);
+        slugs = [cat?.slug ?? null, cat?.parent_slug ?? null];
+      }
+      const controlGate = await siteControlWriteGate(
+        actor.db, existing.country_code, slugs,
+        { checkCatalog: existing.status === 'draft' });
+      if (controlGate) return controlGate;
+    }
   }
   const now = Date.now();
   // One free bump per 24h (renewGate): an early renew of a live
@@ -7066,7 +7224,11 @@ async function metaCountries(env: Env): Promise<Response> {
         'WHERE is_active = 1 ORDER BY sort_order ASC, code ASC',
     )
     .all<Record<string, unknown>>();
+  // Admin-paused markets are not offered as selectable (posting
+  // refuses them); one bounded union read, fail-open.
+  const paused = await readPausedCountries(db);
   const items = safeRows<Record<string, unknown>>(results)
+    .filter((r) => !(typeof r.code === 'string' && paused.has(r.code)))
     .filter((r) => isPlainObj(r) && typeof r.code === 'string' &&
       COUNTRY_RE.test(r.code) &&
       typeof r.name_ar === 'string' && r.name_ar.length <= 100 &&
@@ -7374,7 +7536,13 @@ async function metaCategories(
     }
     // Orphan child (parent inactive/missing): never promoted to root.
   }
-  let items = roots;
+  // Admin catalog control (disabled/order/custom) for THIS country:
+  // stored by the panel, previously read by nobody. One indexed row
+  // on the taxonomy-cached origin path.
+  const catalogControl = await readSiteControl(db, country, 'catalog');
+  const visibleRoots = catalogControl
+    ? applyCatalogOverrides(roots, catalogControl) : roots;
+  let items = visibleRoots;
   if (parentId !== null && parentId !== '') {
     const parent = byId.get(parentId);
     if (!parent) {
@@ -7383,8 +7551,13 @@ async function metaCategories(
       });
     }
     items = parent.subcategories as Record<string, unknown>[];
+    if (catalogControl && Array.isArray(catalogControl.disabled)) {
+      const disabled = new Set(catalogControl.disabled);
+      items = items.filter((n) => !disabled.has(n.key as string)
+        && !disabled.has(n.slug as string));
+    }
   } else if (categoryRaw !== null) {
-    items = roots.filter((n) => n.slug === categoryRaw);
+    items = visibleRoots.filter((n) => n.slug === categoryRaw);
   }
   return json(
     { items, country,
