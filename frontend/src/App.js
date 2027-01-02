@@ -1,6 +1,5 @@
 import "@/App.css";
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useParams, useNavigationType } from "react-router-dom";
-import { Toaster } from "sonner";
 import { useEffect, useRef, useState, lazy, Suspense } from "react";
 import { HelmetProvider } from "react-helmet-async";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
@@ -36,6 +35,10 @@ const NameOnboardingGate = lazy(() => import("@/components/NameOnboardingGate"))
 const InterestsOnboarding = lazy(() => import("@/components/InterestsOnboarding"));
 const KeyboardShortcuts = lazy(() => import("@/components/KeyboardShortcuts"));
 const BottomNav = lazy(() => import("@/components/layout/BottomNav"));
+// Sonner (~62 KB source) must not sit in the entry chunk for a toast
+// surface that is empty at first paint: LazyToaster loads at boot in
+// parallel and flushes queued lib/toast calls on mount.
+const LazyToaster = lazy(() => import("@/components/LazyToaster"));
 // Speed budget (entry gzip ceiling): these render null for the
 // overwhelmingly common first paint, so they must not sit in the
 // entry chunk. SessionUnknownCard only shows when the session is
@@ -711,7 +714,7 @@ function App() {
                             <FeatureFlagsProvider>
                                 {showSplash && <SplashScreen />}
                                 <BrowserRouter>
-                                    <Toaster position="top-center" richColors closeButton />
+                                    <Suspense fallback={null}><LazyToaster /></Suspense>
                                     <ScrollToTop />
                                     <AnalyticsRouteTracker />
                                     {consentUndecided && (<Suspense fallback={null}><AnalyticsConsentBanner /></Suspense>)}

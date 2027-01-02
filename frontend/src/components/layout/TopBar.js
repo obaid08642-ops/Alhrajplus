@@ -10,7 +10,7 @@ import api from "@/lib/api";
 import { fetchSuggestions, fetchSearchPanel, clearSearchPanelCache } from "@/lib/searchSuggest";
 import { useCountry } from "@/contexts/CountryContext";
 import { magneticOffsetOf } from "@/lib/chromeMotion";
-import { toast } from "sonner";
+import { toastError } from "@/lib/toast"; // lazy sonner bridge: entry chunk must not carry sonner
 // Search-suggestion highlighting only renders inside the open
 // suggestions dropdown: lazy so it stays out of the entry chunk.
 const HighlightedText = lazy(() => import("@/lib/highlight"));
@@ -220,7 +220,7 @@ export default function TopBar() {
             await api.delete("/search/history", { data: { query: hid } });
             clearSearchPanelCache();
             setHistory((h) => h.filter((x) => x.id !== hid));
-        } catch (err) { toast.error(tr("تعذر تنفيذ الإجراء")); } finally { historyBusyRef.current.delete(hid); }
+        } catch (err) { toastError(tr("تعذر تنفيذ الإجراء")); } finally { historyBusyRef.current.delete(hid); }
     };
 
     const clearAllHistory = async () => {
@@ -230,7 +230,7 @@ export default function TopBar() {
             await api.delete("/search/history", { data: { all: true } });
             clearSearchPanelCache();
             setHistory([]);
-        } catch (err) { toast.error(tr("تعذر تنفيذ الإجراء")); } finally { clearBusyRef.current = false; }
+        } catch (err) { toastError(tr("تعذر تنفيذ الإجراء")); } finally { clearBusyRef.current = false; }
     };
 
     const startVoice = () => {
