@@ -619,14 +619,18 @@ export default function AccountSettingsScreen({ navigation, route }) { const { p
         if (code === user.country_code) return;
         showFeedback(
             t("نقل دولة الحساب"),
-            t("نقل الحساب يغيّر دولة حسابك ويمسح مدينتك المحفوظة، ولا يغيّر إعلاناتك الحالية. هل أنت متأكد؟"),
+            t("نقل الحساب يغيّر دولة حسابك ويمسح مدينتك المحفوظة، ويوقف إعلاناتك النشطة في الدولة الحالية مؤقتًا، وستحتاج لتسجيل الدخول من جديد. هل أنت متأكد؟"),
             [
                 { text: t("إلغاء"), style: "cancel" },
                 {
                     text: t("نقل الحساب"), style: "destructive",
                     onPress: () => run("move-country", async () => {
-                        await moveAccountCountry(code);
-                        await auth.refresh();
+                        const data = await moveAccountCountry(code);
+                        if (data && data.requires_relogin === true) {
+                            await auth.logout();
+                        } else {
+                            await auth.refresh();
+                        }
                     }, t("تم نقل دولة الحساب.")),
                 },
             ],
