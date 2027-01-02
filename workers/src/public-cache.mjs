@@ -464,7 +464,10 @@ export function purgeTagsForMutation(method, pathname, known) {
   // same taxonomy tag their public reads carry.
   if (pathname === '/api/admin/theme'
       || pathname === '/api/admin/feature-flags'
-      || /^\/api\/admin\/controls\/(theme|feature_flags|site_banner)$/
+      // 'banner' is the key the panel actually saves (site_banner is
+      // the canonical row); catalog/countries/lifecycle now feed the
+      // taxonomy-tagged meta reads, so their saves purge it too.
+      || /^\/api\/admin\/controls\/(theme|feature_flags|site_banner|banner|catalog|countries|lifecycle|moderation)$/
         .test(pathname)
       || pathname === '/api/admin/seo'
       || pathname.startsWith('/api/admin/seo/')) {
@@ -729,8 +732,18 @@ export function semiStaticInvalidationPrefixes(method, pathname) {
       || pathname === '/api/admin/controls/feature_flags') {
     return [`${p}/api/meta/feature-flags`];
   }
-  if (pathname === '/api/admin/controls/site_banner') {
+  if (pathname === '/api/admin/controls/site_banner'
+      || pathname === '/api/admin/controls/banner') {
     return [`${p}/api/site/banner`];
+  }
+  if (pathname === '/api/admin/controls/catalog') {
+    return [`${p}/api/meta/categories`];
+  }
+  if (pathname === '/api/admin/controls/countries') {
+    return [`${p}/api/meta/countries`];
+  }
+  if (pathname === '/api/admin/controls/lifecycle') {
+    return [`${p}/api/meta/lifecycle`];
   }
   if (pathname === '/api/admin/seo' || pathname.startsWith('/api/admin/seo/')) {
     return [`${p}/api/static-pages/`];

@@ -38,7 +38,10 @@ const normBanner=(v)=>{const o=isObj(v)?v:{};const b={enabled:o.enabled===true,t
 const bannerLocalInput=(ms)=>{if(!ms)return "";const d=new Date(ms);const p=(n)=>String(n).padStart(2,"0");return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;};
 const bannerFromLocalInput=(v)=>{const t=typeof v==="string"&&v?new Date(v).getTime():NaN;return Number.isFinite(t)?t:null;};
 const normModeration=(v)=>{const o=isObj(v)?v:{};return{require_review_new_sellers:o.require_review_new_sellers===true,require_phone_verified:o.require_phone_verified!==false,min_trust_score:clampInt(o.min_trust_score,0,100,60)};};
-const normLifecycle=(v)=>{const o=isObj(v)?v:{};const m=isObj(o.masked_numbers)?o.masked_numbers:{};return{reminder_days:clampInt(o.reminder_days,0,30,3),default_lifetime_days:clampInt(o.default_lifetime_days,1,365,45),masked_numbers:{enabled:m.enabled===true,provider:safeText(m.provider,64).trim(),countries:normCountries({disabled:m.countries}).disabled}};};
+const normLifetimes=(v)=>{const o=isObj(v)?v:{};const out={};for(const[k,days]of Object.entries(o).slice(0,100)){const key=safeText(k,80).trim().toLowerCase();if(/^[a-z0-9][a-z0-9_-]{0,79}$/.test(key))out[key]=clampInt(days,1,365,45);}return out;};
+// lifetimes round-trip: dropping them here silently erased the stored
+// per-category lifetimes on every panel save (banner-window class).
+const normLifecycle=(v)=>{const o=isObj(v)?v:{};const m=isObj(o.masked_numbers)?o.masked_numbers:{};return{lifetimes:normLifetimes(o.lifetimes),reminder_days:clampInt(o.reminder_days,0,30,3),default_lifetime_days:clampInt(o.default_lifetime_days,1,365,45),masked_numbers:{enabled:m.enabled===true,provider:safeText(m.provider,64).trim(),countries:normCountries({disabled:m.countries}).disabled}};};
 const normControl=(key,v)=>key==="catalog"?normCatalog(v):key==="countries"?normCountries(v):key==="banner"?normBanner(v):key==="moderation"?normModeration(v):key==="lifecycle"?normLifecycle(v):null;
 const csv=(arr)=>Array.isArray(arr)?arr.filter((x)=>typeof x==="string").join(", "):"";
 const parseCsv=(v)=>csvList(safeText(v,8000).split(","),100);
@@ -48,7 +51,7 @@ export default function ControlsPanel() {
     const [countries, setCountries] = useState({ disabled: [] });
     const [banner, setBanner] = useState({ enabled: false, text_ar: "", text_en: "", url: "", level: "info", starts_at: null, ends_at: null });
     const [moderation, setModeration] = useState({ require_review_new_sellers: false, require_phone_verified: true, min_trust_score: 60 });
-    const [lifecycle, setLifecycle] = useState({ reminder_days: 3, default_lifetime_days: 45, masked_numbers: { enabled: false, provider: "", countries: [] } });
+    const [lifecycle, setLifecycle] = useState({ lifetimes: {}, reminder_days: 3, default_lifetime_days: 45, masked_numbers: { enabled: false, provider: "", countries: [] } });
     const [saved, setSaved] = useState("");
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(true);
@@ -183,12 +186,10 @@ export default function ControlsPanel() {
 
             <section className={sectionCls} data-testid="admin-lifecycle-controls">
                 <h3 className="font-arabic font-bold text-[var(--text)]">{tr("انتهاء الإعلانات وتجديدها")}</h3>
-                <label className="block text-xs text-[var(--text-muted)]">{tr("مدة الإعلان الافتراضية (يوم)")}
-                    <input type="number" min="1" max="365" className={inputCls} value={lifecycle.default_lifetime_days} inputMode="numeric" onChange={(e) => setLifecycle({ ...lifecycle, default_lifetime_days: e.target.value.slice(0, 3) })} />
-                </label>
-                <label className="block text-xs text-[var(--text-muted)]">{tr("تذكير قبل الانتهاء (يوم)")}
-                    <input type="number" min="0" max="30" className={inputCls} value={lifecycle.reminder_days} inputMode="numeric" onChange={(e) => setLifecycle({ ...lifecycle, reminder_days: e.target.value.slice(0, 2) })} />
-                </label>
+                {/* Listing expiry is the free 24h renew model for
+                    everyone; lifetime/reminder values round-trip in
+                    the stored document but are not editable here —
+                    presenting them as working controls was false. */}
                 {/* Renewal is always free (owner model); no renew charge exists to configure. */}
                 <label className="flex items-center gap-2 text-sm min-h-12 text-[var(--text)]">
                     <input type="checkbox" checked={lifecycle.masked_numbers.enabled} onChange={(e) => setLifecycle({ ...lifecycle, masked_numbers: { ...lifecycle.masked_numbers, enabled: e.target.checked } })} />
@@ -196,6 +197,9 @@ export default function ControlsPanel() {
                 </label>
                 <label className="block text-xs text-[var(--text-muted)]">{tr("مزود الرقم المقنّع")}
                     <input dir="ltr" className={inputCls} value={lifecycle.masked_numbers.provider} maxLength={64} onChange={(e) => setLifecycle({ ...lifecycle, masked_numbers: { ...lifecycle.masked_numbers, provider: e.target.value.slice(0, 64) } })} placeholder="provider-name" />
+                </label>
+                <label className="block text-xs text-[var(--text-muted)]">{tr("دول الرقم المقنّع")}
+                    <input aria-label={tr("دول الرقم المقنّع")} dir="ltr" className={inputCls} value={csv(lifecycle.masked_numbers.countries)} maxLength={8000} onChange={(e) => setLifecycle({ ...lifecycle, masked_numbers: { ...lifecycle.masked_numbers, countries: parseCsv(e.target.value.toUpperCase()) } })} placeholder="EG, SA" />
                 </label>
                 <button type="button" disabled={!!busyKeys.lifecycle} onClick={() => save("lifecycle", lifecycle)} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 min-h-12 text-xs font-bold disabled:opacity-50">{tr("حفظ التحكمات")}</button>
             </section>

@@ -44,6 +44,7 @@ import { majorToMinor, minorToMajor } from './currency.mjs';
 import { MEDIA_CAPS, mediaPublicUrl } from './media.mjs';
 import { expandedFtsQuery, loadSynonymMap } from './search-expand.mjs';
 import { economyGate } from './no-payments.ts';
+import { lifecycleView, readSiteControl } from './site-controls.mjs';
 import {
   detectListingContentFlags, loadCountryBannedWords,
   persistContentFlags,
@@ -2114,10 +2115,19 @@ async function metaBrandModel(
   );
 }
 
-function metaLifecycle(request: Request, env: Env, url: URL): Response {
+async function metaLifecycle(
+  request: Request, env: Env, url: URL,
+): Promise<Response> {
   const resolved = resolveRequestCountry(request, url, env);
   if ('error' in resolved) return resolved.error;
-  return json(lifecycleBody(resolved.country), 200, {
+  // Admin lifecycle control (masked numbers / lifetimes) for this
+  // country; previously the panel saved it and this endpoint served
+  // hardcoded defaults forever. No DB binding -> honest defaults.
+  const db = dbForCountry(env, resolved.country);
+  const stored = db
+    ? await readSiteControl(db, resolved.country, 'lifecycle') : null;
+  return json(stored ? lifecycleView(stored, resolved.country)
+    : lifecycleBody(resolved.country), 200, {
     'cache-control': resolved.explicit ? 'public, max-age=60, s-maxage=60, stale-while-revalidate=300, stale-if-error=3600' : 'private, max-age=60',
     'x-country-code': resolved.country,
   });
