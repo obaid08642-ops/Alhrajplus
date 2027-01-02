@@ -1818,10 +1818,17 @@ async function spendOnListing(
       'AND (expires_at IS NULL OR expires_at > ?) ' +
       'AND COALESCE(boosted_until, 0) <= ?) ' +
       // Concurrent upgraded-listing limit (extending an already
-      // upgraded listing never counts against itself).
+      // upgraded listing never counts against itself). Count only
+      // live featured listings -- the same predicate
+      // concurrent_featured_current reports: a listing whose own
+      // expiry passed (or marked demo after boosting) is invisible
+      // in search on every client, so counting it blocked the cap
+      // while the surface reported current below the limit.
       'AND ((SELECT COUNT(*) FROM listings WHERE seller_id = ? ' +
       'AND country_code = ? AND id <> ? ' +
       "AND status = 'active' AND deleted_at IS NULL " +
+      'AND COALESCE(is_demo, 0) = 0 ' +
+      'AND (expires_at IS NULL OR expires_at > ?) ' +
       'AND boost_kind IS NOT NULL AND boosted_until > ?) < ? ' +
       'OR EXISTS (SELECT 1 FROM listings WHERE id = ? ' +
       'AND boost_kind IS NOT NULL AND boosted_until > ?))',
@@ -1838,7 +1845,7 @@ async function spendOnListing(
       idempotencyKey,
       listingId, actor.user.country_code, actor.user.id, now,
       now + MAX_BOOST_STACK_MS - durationMs,
-      actor.user.id, actor.user.country_code, listingId, now,
+      actor.user.id, actor.user.country_code, listingId, now, now,
       cfg.concurrent_featured_limit,
       listingId, now,
     ),
