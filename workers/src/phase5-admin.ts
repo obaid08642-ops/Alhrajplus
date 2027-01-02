@@ -1347,6 +1347,10 @@ function normalizeBannerControl(raw: unknown): Row | null {
     if (n === null) return null;
     clean[k] = n;
   }
+  // An inverted/empty window can never show: reject the save instead
+  // of storing a banner the admin believes is scheduled.
+  if (typeof clean.starts_at === 'number' && typeof clean.ends_at === 'number'
+      && clean.ends_at <= clean.starts_at) return null;
   return clean;
 }
 async function getBannerControl(db: D1Database, country: string): Promise<Row | null> {

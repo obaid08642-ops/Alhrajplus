@@ -44,8 +44,14 @@ export default function SiteBannerMobile() {
 
     const view = dismissed ? null : normalizeSiteBanner(banner, lang);
     if (!view) return null;
-    const bg = view.warning ? palette.warning : palette.primary;
-    const fg = view.warning ? palette.onWarning : palette.primaryFg;
+    const levelColors = {
+        info: [palette.primary, palette.primaryFg],
+        warning: [palette.warning, palette.onWarning],
+        success: [palette.success, palette.onSuccess],
+        danger: [palette.danger, palette.onDanger],
+        error: [palette.danger, palette.onDanger],
+    };
+    const [bg, fg] = levelColors[view.level] || levelColors.info;
     const open = () => {
         if (!view.url) return;
         const target = view.url.startsWith("/") ? `${SITE_URL}${view.url}` : view.url;

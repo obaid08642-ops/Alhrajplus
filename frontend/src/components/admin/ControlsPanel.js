@@ -31,7 +31,12 @@ const csvList=(v,max=100,pattern=null)=>{if(!Array.isArray(v))return [];const ou
 const normCatalog=(v)=>{const o=isObj(v)?v:{};return{disabled:csvList(o.disabled,100,/^[A-Za-z0-9._~-]+$/),order:csvList(o.order,100,/^[A-Za-z0-9._~-]+$/),custom:safeList(o.custom,100)};};
 const normCountries=(v)=>{const o=isObj(v)?v:{};return{disabled:csvList((Array.isArray(o.disabled)?o.disabled:[]).map((x)=>safeText(x,80).trim().toUpperCase()),250,/^[A-Z]{2}$/)};};
 const BANNER_LEVELS=["info","warning","success","danger","error"];
-const normBanner=(v)=>{const o=isObj(v)?v:{};return{enabled:o.enabled===true,text_ar:safeText(o.text_ar,300),text_en:safeText(o.text_en,300),url:safeUrl(o.url),level:BANNER_LEVELS.includes(o.level)?o.level:"info"};};
+const normBannerMs=(v)=>{const n=typeof v==="number"?v:Number(v);return Number.isFinite(n)&&n>0&&n<=4102444800000?Math.floor(n):null;};
+// starts_at/ends_at round-trip: dropping them here silently erased a
+// scheduled window on every panel save.
+const normBanner=(v)=>{const o=isObj(v)?v:{};const b={enabled:o.enabled===true,text_ar:safeText(o.text_ar,300),text_en:safeText(o.text_en,300),url:safeUrl(o.url),level:BANNER_LEVELS.includes(o.level)?o.level:"info"};const s=normBannerMs(o.starts_at),e=normBannerMs(o.ends_at);if(s!==null)b.starts_at=s;if(e!==null)b.ends_at=e;return b;};
+const bannerLocalInput=(ms)=>{if(!ms)return "";const d=new Date(ms);const p=(n)=>String(n).padStart(2,"0");return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;};
+const bannerFromLocalInput=(v)=>{const t=typeof v==="string"&&v?new Date(v).getTime():NaN;return Number.isFinite(t)?t:null;};
 const normModeration=(v)=>{const o=isObj(v)?v:{};return{require_review_new_sellers:o.require_review_new_sellers===true,require_phone_verified:o.require_phone_verified!==false,min_trust_score:clampInt(o.min_trust_score,0,100,60)};};
 const normLifecycle=(v)=>{const o=isObj(v)?v:{};const m=isObj(o.masked_numbers)?o.masked_numbers:{};return{reminder_days:clampInt(o.reminder_days,0,30,3),default_lifetime_days:clampInt(o.default_lifetime_days,1,365,45),masked_numbers:{enabled:m.enabled===true,provider:safeText(m.provider,64).trim(),countries:normCountries({disabled:m.countries}).disabled}};};
 const normControl=(key,v)=>key==="catalog"?normCatalog(v):key==="countries"?normCountries(v):key==="banner"?normBanner(v):key==="moderation"?normModeration(v):key==="lifecycle"?normLifecycle(v):null;
@@ -41,7 +46,7 @@ const parseCsv=(v)=>csvList(safeText(v,8000).split(","),100);
 export default function ControlsPanel() {
     const [catalog, setCatalog] = useState({ disabled: [], order: [], custom: [] });
     const [countries, setCountries] = useState({ disabled: [] });
-    const [banner, setBanner] = useState({ enabled: false, text_ar: "", text_en: "", url: "", level: "info" });
+    const [banner, setBanner] = useState({ enabled: false, text_ar: "", text_en: "", url: "", level: "info", starts_at: null, ends_at: null });
     const [moderation, setModeration] = useState({ require_review_new_sellers: false, require_phone_verified: true, min_trust_score: 60 });
     const [lifecycle, setLifecycle] = useState({ reminder_days: 3, default_lifetime_days: 45, masked_numbers: { enabled: false, provider: "", countries: [] } });
     const [saved, setSaved] = useState("");
@@ -79,6 +84,9 @@ export default function ControlsPanel() {
         if (!norm || busyRef.current.has(key)) return;
         if (key === "banner" && typeof value?.url === "string" && value.url.trim() && !norm.url) {
             setSaved(""); setError(tr("رابط البانر (اختياري)")); return;
+        }
+        if (key === "banner" && norm.starts_at && norm.ends_at && norm.ends_at <= norm.starts_at) {
+            setSaved(""); setError(tr("نهاية البانر بعد بدايته")); return;
         }
         busyRef.current.add(key);
         setBusyKeys((b) => ({ ...b, [key]: true }));
@@ -139,6 +147,21 @@ export default function ControlsPanel() {
                 <input aria-label={tr("نص البانر بالعربية")} className={inputCls} value={banner.text_ar} maxLength={300} onChange={(e) => setBanner({ ...banner, text_ar: e.target.value.slice(0, 300) })} placeholder={tr("نص البانر بالعربية")} />
                 <input aria-label={tr("نص البانر بالإنجليزية")} dir="ltr" className={inputCls} value={banner.text_en} maxLength={300} onChange={(e) => setBanner({ ...banner, text_en: e.target.value.slice(0, 300) })} placeholder={tr("نص البانر بالإنجليزية")} />
                 <input aria-label={tr("رابط البانر (اختياري)")} dir="ltr" className={inputCls} value={banner.url} maxLength={1000} onChange={(e) => setBanner({ ...banner, url: e.target.value.slice(0, 1000) })} placeholder={tr("رابط البانر (اختياري)")} />
+                <label className="block text-xs text-[var(--text-muted)]">{tr("مستوى البانر")}
+                    <select aria-label={tr("مستوى البانر")} className={inputCls} value={banner.level} onChange={(e) => setBanner({ ...banner, level: e.target.value })}>
+                        <option value="info">{tr("معلومة")}</option>
+                        <option value="warning">{tr("تنبيه")}</option>
+                        <option value="success">{tr("نجاح")}</option>
+                        <option value="danger">{tr("خطر")}</option>
+                        <option value="error">{tr("خطأ")}</option>
+                    </select>
+                </label>
+                <label className="block text-xs text-[var(--text-muted)]">{tr("بداية البانر (اختياري)")}
+                    <input aria-label={tr("بداية البانر (اختياري)")} type="datetime-local" dir="ltr" className={inputCls} value={bannerLocalInput(banner.starts_at)} onChange={(e) => setBanner({ ...banner, starts_at: bannerFromLocalInput(e.target.value) })} />
+                </label>
+                <label className="block text-xs text-[var(--text-muted)]">{tr("نهاية البانر (اختياري)")}
+                    <input aria-label={tr("نهاية البانر (اختياري)")} type="datetime-local" dir="ltr" className={inputCls} value={bannerLocalInput(banner.ends_at)} onChange={(e) => setBanner({ ...banner, ends_at: bannerFromLocalInput(e.target.value) })} />
+                </label>
                 <button type="button" disabled={!!busyKeys.banner} onClick={() => save("banner", banner)} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 min-h-12 text-xs font-bold disabled:opacity-50">{tr("حفظ التحكمات")}</button>
             </section>
 

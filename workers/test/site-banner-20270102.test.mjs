@@ -156,3 +156,28 @@ test('malformed banner saves are rejected without writes', async () => {
   }
   assert.equal(db.prepare('SELECT COUNT(*) n FROM admin_controls').get().n, 0);
 });
+
+test('scheduled window round-trips; inverted window is rejected', async () => {
+  const db = makeDb();
+  const tok = await adminTok();
+  const now = Date.now();
+  const put = await call(db, '/api/admin/controls/banner', {
+    method: 'PUT', tok,
+    body: { value: { enabled: true, text_ar: 'صيانة مجدولة', text_en: '', url: '', level: 'danger', starts_at: now - 1000, ends_at: now + 3_600_000 } },
+  });
+  assert.equal(put.status, 200);
+  const pub = await call(db, '/api/site/banner?country_code=EG');
+  assert.equal(pub.json.level, 'danger');
+  assert.equal(pub.json.text_ar, 'صيانة مجدولة');
+  const back = await call(db, '/api/admin/controls/banner', { tok });
+  assert.equal(back.json.value.starts_at, now - 1000);
+  assert.equal(back.json.value.ends_at, now + 3_600_000);
+  // Inverted window can never show: rejected, stored banner untouched.
+  const bad = await call(db, '/api/admin/controls/banner', {
+    method: 'PUT', tok,
+    body: { value: { enabled: true, text_ar: 'x', level: 'info', starts_at: now + 2000, ends_at: now + 1000 } },
+  });
+  assert.equal(bad.status, 400);
+  const still = await call(db, '/api/site/banner?country_code=EG');
+  assert.equal(still.json.text_ar, 'صيانة مجدولة');
+});
