@@ -781,8 +781,15 @@ async function watches(
     'SELECT id, created_at FROM watches WHERE user_id = ? AND listing_id = ? AND country_code = ?',
   ).bind(user.id, id, country).first();
   if (!isRow(existing)) {
+    // Count only live watches -- the same join the list above uses.
+    // Watches on sold/paused/deleted listings (or inactive rows) are
+    // invisible in both clients and cannot be removed there, so
+    // counting them filled the cap forever with an empty watchlist.
     const count: unknown = await db.prepare(
-      'SELECT COUNT(*) AS n FROM watches WHERE user_id = ? AND country_code = ?',
+      'SELECT COUNT(*) AS n FROM watches w JOIN listings l ' +
+      'ON l.id = w.listing_id AND l.country_code = w.country_code ' +
+      "AND l.status = 'active' AND l.deleted_at IS NULL " +
+      'WHERE w.user_id = ? AND w.country_code = ? AND w.active = 1',
     ).bind(user.id, country).first();
     if (isRow(count) && typeof count.n === 'number' && count.n >= ROW_CAP) {
       return err(422, 'row_cap', 'وصلت لحد المتابعة الأقصى (200)');
